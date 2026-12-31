@@ -1,0 +1,9 @@
+Tablas de color derivadas de los perfiles de spektrafilm 0.3.4, de Andrea Volpato.
+https://github.com/andreavolpato/spektrafilm  (commit 3bb2c2d2801ff68b92019cf1dbcbb133d60832bc)
+Licencia: CC BY-SA 4.0. Texto completo en SPEKTRAFILM_LICENSE.txt.
+
+Cambios respecto al original:
+- Perfiles convertidos a tablas 3D en tres pasos (negativo, luz sobre el papel, copia).
+- Ajuste de blanco y negro de escáner en la última tabla.
+- Luz de copia (o exposición, en diapositivas) calibrada para dejar el gris medio en 0,18.
+Se generan con herramientas/generar_peliculas.py. Estas tablas conservan la misma licencia.

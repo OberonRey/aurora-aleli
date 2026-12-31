@@ -1,0 +1,1 @@
+{ "identifier": "principal", "description": "La ventana solo escucha avisos del programa; no accede al disco por su cuenta.", "windows": ["main"], "permissions": ["core:event:allow-listen"] }

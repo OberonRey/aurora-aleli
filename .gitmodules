@@ -1,0 +1,4 @@
+[submodule "src-tauri/libraw"]
+	path = src-tauri/libraw
+	url = https://github.com/LibRaw/LibRaw.git
+	shallow = true

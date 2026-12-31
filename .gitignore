@@ -1,0 +1,29 @@
+# Compilación
+/src-tauri/target/
+/src-tauri/gen/schemas/
+*.exe
+
+# Descargas, cachés y entorno de Python: solo se guarda el script propio
+/herramientas/*
+!/herramientas/generar_peliculas.py
+
+# Ajustes locales y secretos
+/.claude/settings.local.json
+.env*
+node_modules/
+
+# Fotos: nunca se suben por accidente
+*.cr2
+*.cr3
+*.nef
+*.arw
+*.raf
+*.orf
+*.rw2
+*.dng
+*.tif
+*.tiff
+*.jpg
+*.jpeg
+Thumbs.db
+desktop.ini
