@@ -1,6 +1,6 @@
 [package]
 name = "aurora-aleli"
-version = "0.1.0"
+version = "0.2.0"
 license = "MIT"
 edition = "2021"
 publish = false
@@ -19,9 +19,10 @@ moxcms = "0.9"
 tiff = "0.11"
 rfd = "0.18"
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Media_FaceAnalysis", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Win32_Foundation", "Win32_System_Time"] }
+windows = { version = "0.62", features = ["Media_FaceAnalysis", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Win32_Foundation", "Win32_System_Time", "Win32_System_LibraryLoader"] }
 kamadak-exif = "0.6"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "directml", "half", "api-24"] }
 libz-sys = { version = "1", features = ["static"] }
 
 [features]

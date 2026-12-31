@@ -54,7 +54,7 @@ export async function leerFoto(motor, fuente, { completo = false } = {}) {
   const con = (x) => ({ ...x, meta, perfil, lente: !!perfil && ES_RAW.test(titulo) });
   if (ES_RAW.test(titulo)) {
     const f = await nativo.abrirRaw(fuente, completo);
-    return con({ img: f, color: { espacio: 'rec2020', curva: 'srgb', lineal: true, base: await exposicionBase(f) }, rapida: !completo });
+    return con({ img: f, color: { espacio: 'rec2020', curva: 'srgb', lineal: true, base: await exposicionBase(f) }, rapida: completo !== true });
   }
   if (ES_TIFF.test(titulo)) {
     const f = await nativo.abrirTiff(fuente);

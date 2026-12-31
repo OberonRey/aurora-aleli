@@ -1,0 +1,32 @@
+// Fotos acabadas para componer: la versión revelada, su silueta y, al exportar, una copia más grande.
+import * as nativo from './nativo.js';
+import * as ia from './ia.js';
+import { enFondo } from './mapas.js';
+import { conFoto } from './taller.js';
+import { aLienzo } from './motor/exportar.js';
+
+const guardadas = new Map(), siluetas = new Map(); let version = Date.now();
+/** Olvida lo cargado: las fotos pueden haberse revelado de otra forma. */
+export function renovar() { version = Date.now(); guardadas.clear(); siluetas.clear(); }
+export function imagen(id) {
+  if (!guardadas.has(id)) {
+    const p = (async () => { const r = await fetch(nativo.urlFoto(id, { lado: 1600, v: version })); if (!r.ok) throw new Error('No se encuentra una de las fotos.'); return createImageBitmap(await r.blob()); })();
+    guardadas.set(id, p); p.then((b) => { p.lista = b; }, () => guardadas.delete(id)); if (guardadas.size > 120) guardadas.delete(guardadas.keys().next().value);
+  }
+  return guardadas.get(id);
+}
+/** La imagen si ya está cargada; si no, la pide y avisa con `luego`. */
+export function yaCargada(id, luego) { const p = imagen(id); if (p.lista) return p.lista; p.then(luego, () => {}); return null; }
+/** Opacidad del sujeto en un lienzo del tamaño de la foto, o null si no se puede separar. */
+export function silueta(id) {
+  if (!siluetas.has(id)) {
+    const p = (async () => {
+      if (!(await ia.estado()).sujeto) return null; const im = await imagen(id), k = Math.min(1, 1200 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+      const px = g.getImageData(0, 0, w, h), { m } = await enFondo({ w, h, rgba: px.data, sujeto: await ia.sujeto(im) }), o = new ImageData(w, h); for (let i = 0; i < m.length; i++) o.data[i * 4 + 3] = m[i] * 255; g.clearRect(0, 0, w, h); g.putImageData(o, 0, 0); return c;
+    })(); siluetas.set(id, p); p.then((b) => { p.lista = b; }, () => siluetas.delete(id)); if (siluetas.size > 110) siluetas.delete(siluetas.keys().next().value);
+  }
+  return siluetas.get(id);
+}
+export function yaSilueta(id, luego) { const p = silueta(id); if ('lista' in p) return p.lista; p.then(luego, () => {}); return null; }
+/** Copia revelada con el lado largo de `lado` píxeles, para exportar. */
+export async function grande(id, lado, { rapido = false } = {}) { const im = await imagen(id); if (id.startsWith('r:') || lado <= Math.max(im.width, im.height) * 1.04) return im; return conFoto(id, (m, a, { capa }) => aLienzo(m, a, { lado, capa }), { final: !rapido, rapido }); }

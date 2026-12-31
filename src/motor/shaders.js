@@ -24,9 +24,10 @@ vec3 codificar(vec3 c) {
 
 `;
 
-const COMUN = `#version 300 es
+export const COMUN = `#version 300 es
 precision highp float;
 precision highp int;
+${UTIL}
 const float GRIS = 0.18;
 const float W2 = 16.0;
 
@@ -85,13 +86,15 @@ vec3 muestra(vec2 s, float paso) {
 }
 vec2 fuente(vec2 px) { vec3 q = u_mapa * vec3(px, 1.0); return q.xy / q.z; }
 float g_luz = 1.0;         // compensa el viñeteo de la lente; lo deja preparado leer()
+vec2 g_sitio;              // de qué punto del archivo ha leído
 vec3 leer(vec2 px, float paso) {
   vec2 s = fuente(px);
-  g_luz = 1.0;
+  g_luz = 1.0; g_sitio = s;
   if (!u_lente) return muestra(s, paso);
   vec2 medio = 0.5 * u_tamF, c = (s - medio) * u_radios.z;
   float r = length(c) * u_radios.x;
   c *= u_dist.w + r * (u_dist.z + r * (u_dist.y + r * (u_dist.x + r * u_dist4)));
+  g_sitio = medio + c;
   float v = dot(c, c) * u_radios.y * u_radios.y;
   g_luz = 1.0 / max(1.0 + v * (u_vin.x + v * (u_vin.y + v * u_vin.z)), 0.1);
   if (u_tcaR == vec3(1.0, 0.0, 0.0) && u_tcaB == vec3(1.0, 0.0, 0.0)) return muestra(medio + c, paso);
@@ -105,13 +108,30 @@ vec3 aEscena(vec3 foto) {
   if (u_lineal) return foto * u_base;
   return u_curvaATrabajo * curvaInversa(max(u_fotoACurva * foto, 0.0));
 }
-vec3 escena(vec3 foto) {
-  vec3 x = max(u_balance * aEscena(foto), 0.0) * (u_exposicion * g_luz);
+// Sitio del archivo, de 0 a 1, que cae en un punto de la foto encuadrada. Es donde viven las máscaras.
+vec2 enArchivo(vec2 px) {
+  vec2 s = fuente(px);
+  if (u_lente) {
+    vec2 medio = 0.5 * u_tamF, c = (s - medio) * u_radios.z; float r = length(c) * u_radios.x;
+    s = medio + c * (u_dist.w + r * (u_dist.z + r * (u_dist.y + r * (u_dist.x + r * u_dist4))));
+  }
+  return s / u_tamF;
+}
+uniform sampler2D u_mascara;     // sujeto, resplandor, vidrio pintado
+// Con lentes, vidrios o luces añadidas, la escena llega ya calculada: aquí mismo a su tamaño, y entera en pequeño.
+uniform bool u_conOptica;
+uniform sampler2D u_cruda, u_crudaBaja;
+vec3 ajustada(vec3 x) {
+  x = max(u_balance * x, 0.0) * u_exposicion;
   if (u_tonal.x != 0.0 || u_tonal.y != 0.0) {      // luces y sombras: cambian la luz, no el color
     float e = log2(max(dot(x, vec3(0.2627, 0.6780, 0.0593)), 1e-5) / GRIS);
     x *= exp2(u_tonal.x * 1.6 * smoothstep(-0.5, 3.0, e) + u_tonal.y * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e));
   }
   return u_contraste == 1.0 ? x : GRIS * pow(x / GRIS, vec3(u_contraste));
+}
+vec3 escena(vec2 px, float paso) {
+  if (u_conOptica) return ajustada(texture(u_crudaBaja, px / u_tam).rgb);
+  vec3 x = aEscena(leer(px, paso)); return ajustada(x * g_luz);
 }
 // Luz que llega a toda la película por igual o según la posición.
 vec3 ambiente(vec3 x, vec2 px) {
@@ -128,7 +148,7 @@ export const LUCES = `${COMUN}
 uniform float u_paso;
 out vec4 sale;
 void main() {
-  vec3 x = escena(leer(gl_FragCoord.xy * u_paso, u_paso));
+  vec3 x = escena(gl_FragCoord.xy * u_paso, u_paso);
   float e = dot(x, vec3(0.60, 0.35, 0.05));
   float s = u_camara || u_lineal ? 1.8 * max(e - 0.6, 0.0) : max(e - 1.1, 0.0);   // cada escala tiene su blanco
   sale = vec4(min(s * s / (s + 0.6), 14.0), 0.0, 0.0, 1.0);
@@ -158,16 +178,17 @@ void main() {
   sale = vec4(suma / peso, 1.0);
 }`;
 
-export const REVELADO = `${COMUN}${UTIL}
+export const REVELADO = `${COMUN}
 uniform sampler2D u_luces, u_cerca, u_lejos;
 uniform vec2 u_desp;       // píxel de salida -> píxel de la vista
 uniform vec2 u_origen;     // esquina de la foto dentro del marco
 uniform bool u_conTono, u_conCapa, u_conMezcla, u_limita;
-uniform sampler2D u_tono;  // curvas y ruedas, una tabla por canal
+uniform sampler2D u_tono;  // niveles, curvas y ruedas, una tabla por canal
+uniform highp sampler3D u_lut; uniform bool u_conLut; uniform float u_fuerzaLut;
 uniform sampler2D u_capa;  // marco y textos, ya dibujados al tamaño de este bloque
 uniform vec3 u_mezcla[8];  // por familia de color: tono, saturación y luz
 // Óptica: ocurre antes de la película
-uniform sampler2D u_niebla, u_rayos, u_mascara;
+uniform sampler2D u_niebla, u_rayos;
 uniform vec4 u_optica;     // niebla, rayos, movimiento, resplandor
 uniform vec3 u_mov;        // tipo, dirección
 uniform vec3 u_tonoLuz;    // color del resplandor
@@ -265,10 +286,10 @@ vec3 movimiento(vec2 px, vec3 x) {
     vec2 q = px + d * t;
     if (u_mov.x > 1.5) { float g = (largo / lado) * 2.0 * t; q = 0.5 * u_tam + mat2(cos(g), sin(g), -sin(g), cos(g)) * c; }
     q = clamp(q, vec2(0.5), u_tam - 0.5);
-    float w = 1.02 - texture(u_mascara, fuente(q) / u_tamF).r;     // el sujeto no deja estela
-    suma += w * escena(leer(q, sep)); peso += w;
+    float w = 1.02 - texture(u_mascara, enArchivo(q)).r;     // el sujeto no deja estela
+    suma += w * escena(q, sep); peso += w;
   }
-  return mix(suma / peso, x, texture(u_mascara, fuente(px) / u_tamF).r);
+  return mix(suma / peso, x, texture(u_mascara, enArchivo(px)).r);
 }
 // Luz que entra por el chasis. Se suma antes de la película, así que satura como en una foto velada.
 vec3 fuga(vec2 px) {
@@ -323,15 +344,13 @@ void main() {
   if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(u_fondo * (1.0 - capa.a) + capa.rgb, 1.0); return; }
 
   if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(u_fondo, 1.0); return; } }
-  vec3 foto = leer(px, u_paso);
-  vec3 y = u_lineal ? aPantalla(aEscena(foto)) : u_curvaASrgb * u_fotoACurva * foto;
+  vec3 y;
   if (f.x >= u_corte) {
-    vec3 x = escena(foto);
-    vec2 uvF = fuente(px) / u_tamF;
+    vec3 x = u_conOptica ? ajustada(texelFetch(u_cruda, ivec2(gl_FragCoord.xy), 0).rgb) : escena(px, u_paso);
     if (u_optica.z > 0.0) x = movimiento(px, x);
     if (u_optica.x > 0.0) x = mix(x, texture(u_niebla, px / u_tam).rgb, 0.30 * u_optica.x) + 0.30 * u_optica.x * max(texture(u_niebla, px / u_tam).rgb - 0.25, 0.0);
     if (u_optica.w > 0.0) {                   // el sujeto se enciende y la escena cae a la noche
-      vec2 m = texture(u_mascara, uvF).rg;
+      vec2 m = texture(u_mascara, enArchivo(px)).rg;
       vec3 noche = dot(x, vec3(0.26, 0.68, 0.06)) * u_tonoLuz * 0.10 + x * 0.035;
       vec3 y = mix(noche + u_tonoLuz * m.g * m.g * 0.85, x * mix(vec3(1.0), u_tonoLuz, 0.25) * 1.5 + u_tonoLuz * 0.05, m.r);
       x = mix(x, y, u_optica.w);
@@ -354,7 +373,11 @@ void main() {
       vec3 t = (y * 1023.0 + 0.5) / 1024.0;
       y = vec3(texture(u_tono, vec2(t.r, 0.5)).r, texture(u_tono, vec2(t.g, 0.5)).g, texture(u_tono, vec2(t.b, 0.5)).b);
     }
-  } else y = codificar(y);
+    if (u_conLut) { float n = float(textureSize(u_lut, 0).x); y = mix(y, texture(u_lut, (clamp(y, 0.0, 1.0) * (n - 1.0) + 0.5) / n).rgb, u_fuerzaLut); }
+  } else {
+    vec3 foto = leer(px, u_paso);
+    y = codificar(u_lineal ? aPantalla(aEscena(foto)) : u_curvaASrgb * u_fotoACurva * foto);
+  }
   if (u_trama == 1) {
     uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r);
     y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0;
@@ -370,7 +393,7 @@ uniform sampler2D u_lejos;
 out vec4 sale;
 void main() {
   vec2 px = gl_FragCoord.xy * u_paso;
-  vec3 x = min(escena(leer(px, u_paso)), 40.0);
+  vec3 x = min(escena(px, u_paso), 40.0);
   if (u_puntos) {        // solo focos pequeños: un cielo blanco no da rayos
     float l = max(x.r, max(x.g, x.b));
     float techo = u_camara || u_lineal ? 0.75 : 1.6;
@@ -384,7 +407,8 @@ export const RAYO = `#version 300 es
 precision highp float;
 uniform sampler2D u_entra;
 uniform vec2 u_pixel, u_dir;
-uniform float u_salto, u_caida, u_peso;
+uniform float u_salto, u_caida;
+uniform vec3 u_peso;
 out vec4 sale;
 void main() {
   vec2 uv = gl_FragCoord.xy * u_pixel;
@@ -397,7 +421,8 @@ void main() {
 export const PREVIO = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D u_foto, u_mascara, u_fina, u_ancha;
+uniform sampler2D u_foto, u_mascara, u_fina, u_ancha, u_limpia;
+uniform vec2 u_ia;           // cantidad, y 1 si la versión limpia es de media resolución
 uniform vec2 u_tamF;
 uniform float u_escala;     // exposición de partida, para trabajar en tonos visibles
 uniform vec3 u_detalle;     // ruido de luz, ruido de color, nitidez
@@ -409,7 +434,14 @@ uniform vec2 u_parches[48]; // de dónde se copia
 out vec4 sale;
 vec3 ver(vec3 c) { return pow(max(c * u_escala, 0.0), vec3(1.0 / 2.2)); }
 vec3 luz(vec3 c) { return pow(max(c, 0.0), vec3(2.2)) / u_escala; }
-vec3 pun(vec2 p) { return ver(textureLod(u_foto, p / u_tamF, 0.0).rgb); }
+vec3 pun(vec2 p) {
+  vec2 uv = p / u_tamF; vec3 c = ver(textureLod(u_foto, uv, 0.0).rgb);
+  if (u_ia.x <= 0.0) return c;
+  vec3 l = texture(u_limpia, uv).rgb;
+  if (u_ia.y > 0.5) { vec3 d = c - ver(textureLod(u_foto, uv, 1.0).rgb); float m = max(abs(d.r), max(abs(d.g), abs(d.b))); float t = mix(0.10, 0.035, smoothstep(0.08, 0.40, dot(l, vec3(0.3, 0.6, 0.1)))); l += d * smoothstep(t, t + 0.085, m); }   // solo vuelve el detalle que supera al ruido
+  float alto = max(c.r, max(c.g, c.b));
+  return mix(c, l, u_ia.x * (1.0 - smoothstep(0.93, 1.0, alto)));
+}
 float Y(vec3 c) { return dot(c, vec3(0.2627, 0.6780, 0.0593)); }
 void main() {
   vec2 p = gl_FragCoord.xy, uv = p / u_tamF;
@@ -568,3 +600,19 @@ uniform vec2 u_pixel;
 uniform float u_lod, u_escala;
 out vec4 sale;
 void main() { sale = vec4(pow(max(textureLod(u_foto, gl_FragCoord.xy * u_pixel, u_lod).rgb * u_escala, 0.0), vec3(1.0 / 2.2)), 1.0); }`;
+
+// Trozo de la foto en tonos visibles, para el modelo de ruido, y su vuelta a la tarjeta gráfica.
+export const TROZO = `#version 300 es
+precision highp float;
+uniform sampler2D u_foto;
+uniform vec2 u_pixel, u_desp;
+uniform float u_lod, u_escala;
+out vec4 sale;
+void main() { sale = vec4(clamp(pow(max(textureLod(u_foto, (gl_FragCoord.xy + u_desp) * u_pixel, u_lod).rgb * u_escala, 0.0), vec3(1.0 / 2.2)), 0.0, 1.0), 1.0); }`;
+export const PEGAR = `#version 300 es
+precision highp float;
+uniform sampler2D u_foto;
+uniform vec2 u_desp;
+out vec4 sale;
+float r(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main() { sale = vec4(texelFetch(u_foto, ivec2(gl_FragCoord.xy - u_desp), 0).rgb + (r(gl_FragCoord.xy) - 0.5) / 1023.0, 1.0); }`;

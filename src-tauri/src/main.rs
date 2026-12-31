@@ -6,6 +6,7 @@ mod biblioteca;
 mod caras;
 mod compartir;
 mod foto;
+mod ia;
 mod meta;
 mod raw;
 mod tif;
@@ -107,7 +108,7 @@ fn abrir_raw(ventana: WebviewWindow, request: Request<'_>, rutas: State<'_, Ruta
         return compartir::enviar(&ventana, id(&request), raw::abrir(&d, false)?);
     }
     let f = raw::abrir(&d, true)?;
-    {
+    if cabecera(&request, "completo") != "2" {
         // Si se abrieron dos fotos seguidas, manda la última que se pidió, no la que tardó más.
         let mut a = abierto.0.lock().unwrap();
         if id(&request) >= a.0 {
@@ -129,6 +130,28 @@ fn abrir_tiff(ventana: WebviewWindow, request: Request<'_>, rutas: State<'_, Rut
 fn buscar_caras(request: Request<'_>) -> Result<Vec<[f32; 4]>, String> {
     let n = |k| cabecera(&request, k).parse().unwrap_or(0);
     caras::buscar(cuerpo(&request)?, n("ancho"), n("alto"))
+}
+
+// ---- IA en este PC ----
+#[tauri::command]
+fn ia_estado() -> Value {
+    ia::estado()
+}
+/// `cual`: distancia, sujeto o ruido. El cuerpo es la imagen y la respuesta, su mapa.
+#[tauri::command(async)]
+fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, String> {
+    let n = |k| cabecera(&request, k).parse::<usize>().unwrap_or(0);
+    let (d, w, h) = (cuerpo(&request)?, n("ancho"), n("alto"));
+    match cabecera(&request, "cual").as_str() {
+        "distancia" => m.distancia(d, w, h),
+        "sujeto" => m.sujeto(d),
+        "ruido" => m.ruido(d, w, h),
+        _ => Err("Modelo desconocido.".into()),
+    }.map(Response::new)
+}
+#[tauri::command(async)]
+fn ia_soltar(cual: String, m: State<'_, ia::Ia>) {
+    m.soltar(&cual);
 }
 
 // ---- Biblioteca ----
@@ -164,6 +187,19 @@ fn guardar_vista(request: Request<'_>, b: State<'_, Biblioteca>) -> Result<(), S
     b.guardar_vista(&cabecera(&request, "foto"), cuerpo(&request)?)
 }
 #[tauri::command(async)]
+fn guardar_referencia(request: Request<'_>, b: State<'_, Biblioteca>) -> Result<Value, String> {
+    b.guardar_referencia(&cabecera(&request, "id"), cuerpo(&request)?)
+}
+const VIDEOS: &[&str] = &["mp4", "m4v", "mov", "webm", "mkv"];
+const SONIDOS: &[&str] = &["mp3", "m4a", "aac", "wav", "ogg", "opus", "flac"];
+#[tauri::command(async)]
+fn elegir_medios(sonido: bool, b: State<'_, Biblioteca>) -> Result<Vec<Value>, String> {
+    let (t, n, e) = if sonido { ("Añadir música o sonido", "Sonido", SONIDOS) } else { ("Añadir vídeos", "Vídeo", VIDEOS) };
+    let d = rfd::FileDialog::new().set_title(t).add_filter(n, e);
+    let l = if sonido { d.pick_file().map(|p| vec![p]) } else { d.pick_files() };
+    b.anotar_medios(&l.unwrap_or_default())
+}
+#[tauri::command(async)]
 fn leer_datos(nombre: String, b: State<'_, Biblioteca>) -> Result<String, String> {
     b.leer_datos(&nombre)
 }
@@ -177,7 +213,7 @@ fn guardar_datos(nombre: String, texto: String, b: State<'_, Biblioteca>) -> Res
 fn elegir_destino(nombre: String, extension: String, rutas: State<'_, Rutas>) -> bool {
     let carpeta = rutas.foto.lock().unwrap().as_deref().and_then(Path::parent).map(Path::to_owned);
     let mut d = rfd::FileDialog::new()
-        .set_title("Exportar foto")
+        .set_title(if extension == "mp4" { "Guardar vídeo" } else { "Exportar foto" })
         .set_file_name(&nombre)
         .add_filter(extension.to_uppercase(), &[&extension]);
     if let Some(c) = carpeta {
@@ -249,12 +285,42 @@ fn perfil_srgb() -> Result<Response, String> {
     p.encode().map(Response::new).map_err(|e| format!("{e:?}"))
 }
 
-/// http://foto.localhost/<vista|original>/<id>?l=<lado>
-fn servir(b: &Biblioteca, uri: &tauri::http::Uri) -> tauri::http::Response<Vec<u8>> {
+/// Un trozo de un vídeo o sonido: el reproductor pide solo lo que necesita.
+fn servir_medio(b: &Biblioteca, id: &str, rango: Option<&str>) -> Result<tauri::http::Response<Vec<u8>>, String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let p = b.medios().remove(id).ok_or("Archivo desconocido.")?;
+    let mut f = std::fs::File::open(&p).map_err(|_| "El archivo ya no está en su sitio.")?;
+    let total = f.metadata().map_err(|e| e.to_string())?.len();
+    let r = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*").header("Accept-Ranges", "bytes").header("Content-Type", match meta::extension(&p).as_str() {
+        "webm" => "video/webm", "mkv" => "video/x-matroska", "mp4" | "m4v" | "mov" => "video/mp4",
+        "mp3" => "audio/mpeg", "wav" => "audio/wav", "ogg" | "opus" => "audio/ogg", "flac" => "audio/flac", _ => "audio/mp4",
+    });
+    let (a, z) = rango.and_then(|r| r.strip_prefix("bytes=")).and_then(|r| r.split_once('-')).map_or((0, None), |(a, z)| (a.parse::<u64>().unwrap_or(0), z.parse::<u64>().ok()));
+    if a >= total {
+        return r.status(416).header("Content-Range", format!("bytes */{total}")).body(vec![]).map_err(|e| e.to_string());
+    }
+    if rango.is_none() && total > 800 << 20 {
+        return r.status(413).body(vec![]).map_err(|e| e.to_string());
+    }
+    let tope = if rango.is_some() { a + (4 << 20) - 1 } else { total - 1 };
+    let z = z.unwrap_or(u64::MAX).min(total - 1).min(tope);
+    let mut d = vec![0; (z - a + 1) as usize];
+    f.seek(SeekFrom::Start(a)).and_then(|_| f.read_exact(&mut d)).map_err(|e| e.to_string())?;
+    let r = if rango.is_some() { r.status(206).header("Content-Range", format!("bytes {a}-{z}/{total}")) } else { r };
+    r.body(d).map_err(|e| e.to_string())
+}
+
+/// http://foto.localhost/<vista|original|ref|medio>/<id>?l=<lado>
+fn servir(b: &Biblioteca, pide: &tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
+    let uri = pide.uri();
     let mut t = uri.path().trim_start_matches('/').split('/');
     let (tipo, id) = (t.next().unwrap_or_default(), t.next().unwrap_or_default());
     let lado = uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("l="))).and_then(|v| v.parse().ok()).unwrap_or(400);
     let r = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+    if tipo == "medio" {
+        let rango = pide.headers().get("range").and_then(|v| v.to_str().ok());
+        return servir_medio(b, id, rango).unwrap_or_else(|e| r.status(404).header("Content-Type", "text/plain; charset=utf-8").body(e.into_bytes()).unwrap());
+    }
     match b.miniatura(tipo, id, lado) {
         Ok(j) => r.header("Content-Type", "image/jpeg").header("Cache-Control", "max-age=86400").body(j),
         Err(e) => r.status(404).header("Content-Type", "text/plain; charset=utf-8").body(e.into_bytes()),
@@ -267,6 +333,10 @@ fn main() {
     if a.len() == 3 && a[1] == "--medir" {
         return medir(Path::new(&a[2]));
     }
+    // Medición de la IA: aurora-aleli.exe --medir-ia ancho alto entrada salida (RGBA o RGB de 16 bits)
+    if a.len() == 7 && a[1] == "--medir-ia" {
+        return medir_ia(&a[2], a[3].parse().unwrap_or(0), a[4].parse().unwrap_or(0), &a[5], &a[6]);
+    }
     let rutas = Rutas::default();
     *rutas.foto.lock().unwrap() = a.get(1).map(PathBuf::from).filter(|p| p.is_file());
     let raiz = biblioteca::raiz_datos();
@@ -276,10 +346,11 @@ fn main() {
     tauri::Builder::default()
         .manage(Abierto::default())
         .manage(rutas)
+        .manage(ia::Ia::default())
         .manage(Biblioteca::nueva(raiz.clone()))
         .register_asynchronous_uri_scheme_protocol("foto", move |ctx, pide, responde| {
             let app = ctx.app_handle().clone();
-            pool.spawn(move || responde.respond(servir(&app.state::<Biblioteca>(), pide.uri())));
+            pool.spawn(move || responde.respond(servir(&app.state::<Biblioteca>(), &pide)));
         })
         .setup(move |app| {
             let c = app.config().app.windows[0].clone();
@@ -304,7 +375,7 @@ fn main() {
                         return;
                     }
                     let Some(p) = paths.iter().find(|p| p.is_file()) else { return };
-                    let x = elegida(p, &b);
+                    let x: Vec<Value> = paths.iter().filter(|p| p.is_file()).map(|p| elegida(p, &b)).collect();
                     *v.state::<Rutas>().foto.lock().unwrap() = Some(p.clone());
                     v.emit("soltada", x)
                 }
@@ -313,8 +384,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             elegir_foto, foto_inicial, elegir_id, leer_foto, abrir_raw, completar_raw, abrir_tiff, buscar_caras,
-            listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, leer_datos, guardar_datos,
-            elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_srgb
+            listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, leer_datos, guardar_datos,
+            elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_srgb,
+            ia_estado, ia_mirar, ia_soltar
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la ventana");
@@ -330,6 +402,16 @@ fn medir(ruta: &Path) {
             Ok(f) => println!("rapido={rapido} {:?} {}", t.elapsed(), f.cabecera()),
             Err(e) => println!("rapido={rapido} error: {e}"),
         }
+    }
+}
+
+fn medir_ia(cual: &str, w: usize, h: usize, entra: &str, sale: &str) {
+    let (m, d) = (ia::Ia::default(), std::fs::read(entra).expect("no se pudo leer"));
+    for vez in 0..3 {
+        let t = std::time::Instant::now();
+        let r = match cual { "distancia" => m.distancia(&d, w, h), "sujeto" => m.sujeto(&d), _ => m.ruido(&d, w, h) };
+        println!("{cual} {vez}: {:?} {:?}", t.elapsed(), r.as_ref().map(Vec::len));
+        if let (0, Ok(r)) = (vez, r) { std::fs::write(sale, r).expect("no se pudo guardar"); }
     }
 }
 

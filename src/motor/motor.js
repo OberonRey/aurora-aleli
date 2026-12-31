@@ -1,4 +1,6 @@
-import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO } from './shaders.js';
+import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR } from './shaders.js';
+import { cruda } from './optica.js';
+import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
 import { A_TRABAJO, abrirTablas, balance, inversa, mulM, preparar } from './curva.js';
 import { PELICULAS, porId } from './peliculas.js';
 import { encuadre, lente } from './geometria.js';
@@ -23,7 +25,30 @@ export const AJUSTES = Object.freeze({
   piel: 0, ojos: 0, cejas: 0, labios: 0, colorLabios: '#b5485a',
   caras: null, trazos: null, manchas: null,
   marco: '', grosorMarco: 100, rotulo: '', textos: null,
+  optica: '', desenfoque: 45, foco: null, margenFoco: 5, brilloLente: 50, formaLente: 'burbuja',
+  tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
+  anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
+  vidrio: '', anchoVidrio: 35, fuerzaVidrio: 50, giroVidrio: 0, zonaVidrio: 'todo', corteVidrio: 'hexagono', centroVidrio: null, tamVidrio: 50,
+  reluz: null, niveles: null, lut: null, fuerzaLut: 100, ruidoIA: 0, ruidoMedio: true, pausa: null,
 });
+/** Efectos que se pueden pausar o quitar enteros: el ajuste que los enciende. */
+export const EFECTO_DE = { optica: '', vidrio: '', reluz: null, estrella: 0, niebla: 0, movimiento: 0, resplandor: 0, fuga: 0, preexp: 0, efecto: '' };
+/** Los ajustes tal como se ven: sin los efectos en pausa. */
+export const activos = (a) => (a.pausa?.length ? { ...a, ...Object.fromEntries(a.pausa.map((k) => [k, EFECTO_DE[k]])) } : a);
+
+export const LENTES = {
+  '': { nombre: 'Ninguna' }, moderna: { nombre: 'Moderna', n: 1 }, clasica: { nombre: 'Clásica', n: 2 }, remolino: { nombre: 'Remolino', n: 3 }, formas: { nombre: 'Formas', n: 4 },
+  anamorfica: { nombre: 'Anamórfica', n: 5 }, maqueta: { nombre: 'Maqueta', n: 6 }, ojo: { nombre: 'Ojo de pez', n: 7 }, petalos: { nombre: 'Pétalos', n: 8 },
+};
+export const FORMAS = ['burbuja', 'corazon', 'estrella', 'aro'];
+export const VIDRIOS = ['', 'acanalado', 'esmerilado', 'cristal'];
+export const CORTES = ['cuna', 'mitades', 'triangulo', 'cuadrado', 'hexagono', 'gema'];
+const ZONAS_VIDRIO = ['todo', 'fondo', 'ventana', 'pintado'];
+const TONO_ANAM = { azul: [0.16, 0.42, 1.6], oro: [1.5, 0.78, 0.22], limpio: [0.9, 0.95, 1.0] };
+/** Lentes que necesitan saber a qué distancia está cada cosa. */
+export const conDistancia = (a) => ['moderna', 'clasica', 'remolino', 'formas', 'anamorfica'].includes(a.optica);
+const linealDe = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+const LADO_LENTE = 1600;
 
 // Color de la luz en Rec.2020 lineal, y resolución a la que graba cada aparato.
 const LUZ_SUJETO = { luna: [0.62, 0.80, 1.35], mar: [0.35, 1.05, 0.98], natural: [1.12, 0.98, 0.80] };
@@ -75,12 +100,16 @@ export class Motor {
     this.pCopia = this.#programa(COPIA);
     this.pPrevio = this.#programa(PREVIO);
     this.pEfecto = this.#programa(EFECTO);
+    this.pTrozo = this.#programa(TROZO); this.pPegar = this.#programa(PEGAR);
+    this.pLente = null; this.pCruda = {};          // las lentes se compilan la primera vez que se usan
+    this.luts = new Map(); this.focoAuto = null;
     gl.bindVertexArray(gl.createVertexArray());
     this.fbo = gl.createFramebuffer();
     this.destinos = {};
     this.tablas = new Map();
     this.foto = null;
-    this.claveHalo = this.claveOptica = this.clavePrevia = this.claveTono = '';
+    this.claveHalo = this.claveOptica = this.clavePrevia = this.claveTono = this.claveLente = this.claveReluz = '';
+    this.versionFoto = 0;
     this.perfil = null;          // corrección de la lente con la que se hizo la foto
     this.mascaras = {};
     this.vacia = this.#lisa([0, 0, 0, 0]);
@@ -110,7 +139,34 @@ export class Motor {
       for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
       this.mascaras[cual] = { tex };
     }
-    this.clavePrevia = '';
+    this.clavePrevia = ''; this.versionFoto++;
+  }
+  /** Mapa de cercanía de 0 a 1, en coordenadas del archivo, y la cercanía que se enfoca si no se elige otra. */
+  ponerDistancia(w, h, datos, foco = null) {
+    const { gl } = this, previa = this.mascaras.distancia;
+    if (previa) gl.deleteTexture(previa.tex);
+    delete this.mascaras.distancia; this.focoAuto = foco; this.versionFoto++;
+    if (!datos) return;
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16F, w, h);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.FLOAT, datos);
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    this.mascaras.distancia = { tex };
+  }
+  /** Tabla de color importada: n³ valores RGB de 16 bits. */
+  ponerLut(id, n, datos) {
+    if (this.luts.has(id)) return;
+    const { gl } = this, tex = gl.createTexture(), f = new Float32Array(datos.length);
+    for (let i = 0; i < f.length; i++) f[i] = datos[i] / 65535;
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, tex);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGB16F, n, n, n);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, n, n, n, gl.RGB, gl.FLOAT, f);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    this.luts.set(id, tex);
   }
 
   /** Medidas de la foto acabada: encuadre (w × h) y total con marco (W × H, foto en x, y). */
@@ -142,10 +198,10 @@ export class Motor {
     return t;
   }
 
-  #programa(fragmento) {
+  #programa(fragmento, vertice = VERTICE) {
     const { gl } = this;
     const prog = gl.createProgram();
-    for (const [tipo, texto] of [[gl.VERTEX_SHADER, VERTICE], [gl.FRAGMENT_SHADER, fragmento]]) {
+    for (const [tipo, texto] of [[gl.VERTEX_SHADER, vertice], [gl.FRAGMENT_SHADER, fragmento]]) {
       const s = gl.createShader(tipo);
       gl.shaderSource(s, texto);
       gl.compileShader(s);
@@ -207,7 +263,7 @@ export class Motor {
   cargar(imagen, { espacio = 'srgb', curva = espacio, lineal = false, base = 1 } = {}) {
     const { gl } = this;
     const { datos } = imagen, w = imagen.w ?? imagen.width, h = imagen.h ?? imagen.height;
-    if (this.foto) { gl.deleteTexture(this.foto.tex); if (this.foto.previa) gl.deleteTexture(this.foto.previa); }
+    if (this.foto) for (const t of [this.foto.tex, this.foto.previa, this.foto.limpia?.tex]) if (t) gl.deleteTexture(t);
     const tex = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -228,7 +284,14 @@ export class Motor {
       fotoACurva: mulM(aCurva, A_TRABAJO[espacio]),
       curvaASrgb: mulM(inversa(A_TRABAJO.srgb), desdeCurva),
     };
-    this.claveHalo = this.claveOptica = this.clavePrevia = '';
+    this.claveHalo = this.claveOptica = this.clavePrevia = ''; this.versionFoto++;
+  }
+
+  /** Suelta la foto y los lienzos grandes, pero conserva los programas ya compilados: volver a empezar es inmediato. */
+  soltarFoto() {
+    this.cargar({ w: 1, h: 1, datos: new Uint16Array(4) }, { lineal: true });
+    for (const [n, d] of Object.entries(this.destinos)) if (d.w * d.h > 1e6) { this.gl.deleteTexture(d.tex); delete this.destinos[n]; }
+    this.claveHalo = this.claveOptica = this.clavePrevia = this.claveTono = this.claveLente = this.claveReluz = '';
   }
 
   #comunes(u, a, original = false) {
@@ -255,13 +318,38 @@ export class Motor {
     gl.uniform1i(u.u_camara, porId(a.pelicula).datos ? 1 : 0);
     gl.uniform1f(u.u_exposicion, 2 ** a.exposicion);
     gl.uniform1f(u.u_contraste, 2 ** (a.contraste / 125));
+    this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara);
+  }
+  #conCruda(u, exacta) {
+    const { gl } = this;
+    gl.uniform1i(u.u_conOptica, this.conOptica ? 1 : 0);
+    this.#textura(13, (this.conOptica && exacta?.tex) || this.vacia, u.u_cruda);
+    this.#textura(14, this.conOptica ? this.destinos['cruda-baja'].tex : this.vacia, u.u_crudaBaja);
+  }
+  /** Escena con lentes, vidrios y luces, en la luz original de la foto. */
+  #cruda(a, nombre, w, h, { paso, desp = [0, 0], origen = [0, 0], alto = 0 }) {
+    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), hay = this.hayLente, ojo = a.optica === 'ojo', tipo = VIDRIOS.indexOf(a.vidrio), k = `${+hay}${tipo}${+ojo}`;
+    const { prog, u } = (this.pCruda[k] ??= this.#programa(cruda({ lente: hay, vidrio: tipo, ojo }))), lado = Math.max(e.w, e.h), d = this.#destino(nombre, w, h, gl.RGBA16F);
+    gl.useProgram(prog); this.#comunes(u, a);
+    gl.uniform2f(u.u_desp, desp[0], desp[1]); gl.uniform2f(u.u_origen, origen[0], origen[1]); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_alto, alto);
+    this.#textura(13, hay ? this.destinos.lente.tex : this.vacia, u.u_capaLente);
+    this.#textura(14, a.reluz ? this.destinos.reluz.tex : this.vacia, u.u_reluz);
+    gl.uniform1i(u.u_conReluz, a.reluz ? 1 : 0);
+    gl.uniform4f(u.u_lenteFx, hay ? 1 : 0, lado / LADO_LENTE, ojo ? 0.15 + (a.fuerzaOjo / 100) * 1.15 : 0, a.ojoRedondo ? 1 : 0);
+    gl.uniform4f(u.u_vidrio, tipo, lado * (tipo === 1 ? 0.006 + 0.075 * (a.anchoVidrio / 100) ** 1.5 : 0.004 + 0.03 * (a.anchoVidrio / 100)), a.fuerzaVidrio / 100, (a.giroVidrio * Math.PI) / 180);
+    const [vx, vy] = a.centroVidrio ?? [0.5, 0.5];
+    gl.uniform4f(u.u_vidrio2, vx * e.w, vy * e.h, (a.tamVidrio / 100) * Math.min(e.w, e.h) * (tipo === 3 ? 0.85 : 0.6), tipo === 3 ? 0 : ZONAS_VIDRIO.indexOf(a.zonaVidrio));
+    gl.uniform1i(u.u_corteVidrio, CORTES.indexOf(a.corteVidrio));
+    this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
   }
 
   /** Ruido, manchas, retrato y nitidez: se aplican al archivo entero y se guardan hasta que cambien. */
   #previo(a) {
+    const foto0 = this.foto;
     const conMascara = this.mascaras.retrato && (a.piel || a.ojos || a.cejas || a.labios);
-    const hace = a.ruidoLuz || a.ruidoColor || a.nitidez || a.manchas?.length || conMascara;
-    const clave = hace ? JSON.stringify([a.ruidoLuz, a.ruidoColor, a.nitidez, a.manchas, conMascara && [a.piel, a.ojos, a.cejas, a.labios, a.colorLabios, a.caras]]) : 'no';
+    const ia = a.ruidoIA > 0 && foto0.limpia ? a.ruidoIA : 0;
+    const hace = ia || a.ruidoLuz || a.ruidoColor || a.nitidez || a.manchas?.length || conMascara;
+    const clave = hace ? JSON.stringify([ia, foto0.limpia?.turno, a.ruidoLuz, a.ruidoColor, a.nitidez, a.manchas, conMascara && [a.piel, a.ojos, a.cejas, a.labios, a.colorLabios, a.caras]]) : 'no';
     if (clave === this.clavePrevia) return;
     this.clavePrevia = clave; this.claveHalo = this.claveOptica = '';
     const { gl, foto } = this;
@@ -293,6 +381,8 @@ export class Motor {
     this.#textura(1, this.mascaras.retrato?.tex ?? this.vacia, u.u_mascara);
     this.#textura(2, conMascara ? this.destinos.fina.tex : this.vacia, u.u_fina);
     this.#textura(3, conMascara ? this.destinos.ancha.tex : this.vacia, u.u_ancha);
+    this.#textura(4, ia ? foto.limpia.tex : this.vacia, u.u_limpia);
+    gl.uniform2f(u.u_ia, ia / 100, foto.limpia?.medio ? 1 : 0);
     gl.uniform2f(u.u_tamF, foto.w, foto.h);
     gl.uniform1f(u.u_escala, escala);
     gl.uniform3f(u.u_detalle, a.ruidoLuz / 100, a.ruidoColor / 100, a.nitidez / 100);
@@ -315,17 +405,20 @@ export class Motor {
   /** Halo de luz. Se rehace solo si cambia algo que influye en él. */
   #halo(a) {
     const { gl, foto } = this;
-    const geo = [a.giro, a.voltear, a.angulo, a.perspV, a.perspH, a.recorte, a.lente, a.distorsion, a.aberracion, a.vinLente];
-    const clave = JSON.stringify([a.exposicion, a.contraste, a.luces, a.sombras, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo]);
+    const geo = this.#geometria(a);
+    this.#luces(a); this.#lente(a, geo);
+    this.conOptica = this.hayLente || !!a.reluz || !!a.vidrio || a.optica === 'ojo';
+    const clave = JSON.stringify([a.exposicion, a.contraste, a.luces, a.sombras, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, this.versionFoto]]);
     if (clave !== this.claveHalo) {
       this.claveHalo = clave; this.claveOptica = '';
       const e = encuadre(a, foto.w, foto.h);
       const paso = Math.max(1, Math.max(e.w, e.h) / LADO_HALO);
       const w = Math.max(1, Math.round(e.w / paso)), h = Math.max(1, Math.round(e.h / paso));
       const w4 = Math.max(1, Math.ceil(w / 4)), h4 = Math.max(1, Math.ceil(h / 4));
+      if (this.conOptica) { const L = LADO_LENTE / Math.max(e.w, e.h); this.#cruda(a, 'cruda-baja', Math.max(1, Math.round(e.w * L)), Math.max(1, Math.round(e.h * L)), { paso: 1 / L }); }
       const luces = this.#destino('luces', w, h, gl.R16F);
       gl.useProgram(this.pLuces.prog);
-      this.#comunes(this.pLuces.u, a);
+      this.#comunes(this.pLuces.u, a); this.#conCruda(this.pLuces.u);
       gl.uniform1f(this.pLuces.u.u_paso, paso);
       this.#hacia(luces);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -335,8 +428,10 @@ export class Motor {
       this.#desenfocar(this.destinos.cerca, 'lejos', w4, h4, (sigma * 3.6) / 4);
       this.pasoHalo = paso;
     }
-    if (!a.niebla && !a.estrella) return;
-    const optica = [!!a.niebla, !!a.estrella, a.puntas, a.largoEstrella, a.giroEstrella].join();
+    const luces = this.hayLente && (a.optica === 'anamorfica' || a.optica === 'clasica');
+    this.hayRayos = !!a.estrella || luces;
+    if (!a.niebla && !this.hayRayos) return;
+    const optica = [!!a.niebla, a.estrella, a.puntas, a.largoEstrella, a.giroEstrella, luces && [a.optica, a.destello, a.reflejo, a.tonoAnam, a.haloClasica]].join();
     if (optica === this.claveOptica) return;
     this.claveOptica = optica;
     const { w, h } = this.destinos.luces;
@@ -344,12 +439,141 @@ export class Motor {
       const n = this.#escena(a, 'niebla-0', Math.ceil(w / 4), Math.ceil(h / 4), this.pasoHalo * 4, 0);
       this.#desenfocar(n, 'niebla', n.w, n.h, Math.max(n.w, n.h) * 0.028);
     }
-    if (a.estrella) this.#rayos(a, this.#escena(a, 'puntos', w, h, this.pasoHalo, 1));
+    if (this.hayRayos) {
+      this.#hacia(this.#destino('rayos', w, h, gl.RGBA16F)); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      if (a.estrella) this.#rayos(a, this.#escena(a, 'puntos', w, h, this.pasoHalo, 1));
+      if (luces) this.#destellos(a);
+    }
+  }
+  #geometria(a) { return [a.giro, a.voltear, a.angulo, a.perspV, a.perspH, a.recorte, a.lente, a.distorsion, a.aberracion, a.vinLente]; }
+
+  /** Luces añadidas: cuánto multiplica cada punto del archivo la luz que ya tenía. */
+  #luces(a) {
+    const { gl, foto } = this, q = a.reluz; if (!q) { this.claveReluz = ''; return; }
+    const clave = JSON.stringify([q, this.versionFoto]); if (clave === this.claveReluz) return;
+    this.claveReluz = clave; this.#compilarLentes();
+    const L = Math.max(foto.w, foto.h), k = Math.min(1, 1280 / L), w = Math.round(foto.w * k), h = Math.round(foto.h * k), { prog, u } = this.pLente.reluz, d = this.#destino('reluz', w, h, gl.RGBA16F);
+    gl.useProgram(prog);
+    this.#textura(0, foto.tex, u.u_foto); this.#textura(1, this.mascaras.distancia?.tex ?? this.vacia, u.u_distancia); this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara);
+    gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform2f(u.u_medida, foto.w / L, foto.h / L); gl.uniform1i(u.u_hayMapa, this.mascaras.distancia ? 1 : 0);
+    gl.uniform1f(u.u_lodLuz, Math.log2(L / 40)); gl.uniform1f(u.u_escala, foto.lineal ? foto.base : 0.5);
+    const col = (c) => { const v = linealDe(c), y = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], t = v.map((x) => x / Math.max(y, 0.08)), S = A_TRABAJO.srgb; return [0, 3, 6].map((i) => S[i] * t[0] + S[i + 1] * t[1] + S[i + 2] * t[2]); };
+    gl.uniform4f(u.u_cuarto, ...col(q.cuarto?.c ?? '#ffffff'), (q.cuarto?.f ?? 100) / 100);
+    gl.uniform4f(u.u_fondo, ...col(q.fondo?.c ?? '#ffffff'), ((q.fondo?.f ?? 0) / 100) * 2.2);
+    const l = (q.luces ?? []).filter((x) => !x.apagada).slice(0, 4); gl.uniform1i(u.u_n, l.length);
+    if (l.length) {
+      gl.uniform4fv(u['u_sitio[0]'], l.flatMap((x) => [x.x, x.y, (x.z / 100) * 0.9, 0.06 + (x.t / 100) * 0.75]));
+      gl.uniform4fv(u['u_color[0]'], l.flatMap((x) => [...col(x.c), (x.f / 100) ** 1.5 * 7]));
+      gl.uniform4fv(u['u_barra[0]'], l.flatMap((x) => { const t = ((x.ang ?? 0) * Math.PI) / 180; return [x.barra ? 1 : 0, Math.cos(t), Math.sin(t), ((x.largo ?? 40) / 100) * 0.6]; }));
+    }
+    this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  #compilarLentes() {
+    this.pLente ??= { foco: this.#programa(L_FOCO), puntos: this.#programa(L_PUNTOS), cerca: this.#programa(L_CERCA), reunir: this.#programa(L_REUNIR), alisar: this.#programa(L_ALISAR), luz: this.#programa(L_LUZ_F, L_LUZ_V), reflejo: this.#programa(L_REFLEJO), suma: this.#programa(L_SUMA), reluz: this.#programa(L_RELUZ) };
+  }
+  /** Foto desenfocada con la lente elegida. Se rehace solo si cambia algo suyo: la exposición no le afecta. */
+  #lente(a, geo) {
+    const { gl, foto } = this, tipo = LENTES[a.optica]?.n ?? 0; this.hayLente = false;
+    const mide = conDistancia(a) && !!(this.mascaras.distancia || this.mascaras.sujeto);
+    if (!tipo || tipo === 7 || (!mide && tipo !== 6 && tipo !== 8) || (!a.desenfoque && tipo !== 5 && tipo !== 2)) { this.claveLente = ''; return; }
+    this.hayLente = true;
+    const camara = !!porId(a.pelicula).datos, clave = JSON.stringify([geo, a.optica, a.desenfoque, a.foco, a.margenFoco, a.brilloLente, a.formaLente, a.centroLente, a.radioPetalo, a.anchoMaqueta, a.giroMaqueta, camara, this.claveReluz, this.versionFoto, this.clavePrevia]);
+    if (clave === this.claveLente) return;
+    this.claveLente = clave; this.#compilarLentes();
+    const P = this.pLente, e = encuadre(a, foto.w, foto.h), paso = Math.max(e.w, e.h) / LADO_LENTE, w = Math.max(8, Math.round(e.w / paso)), h = Math.max(8, Math.round(e.h / paso)), F = gl.RGBA16F;
+    const radio = Math.max(0.01, (a.desenfoque / 100) ** 1.3 * 0.046 * LADO_LENTE), asp = e.w / e.h, [cx, cy] = a.centroLente ?? [0.5, 0.5];
+    const forma = (u) => { gl.uniform1i(u.u_tipoLente, tipo); gl.uniform1i(u.u_forma, FORMAS.indexOf(a.formaLente)); gl.uniform2f(u.u_centro, cx, cy); gl.uniform1f(u.u_aspecto, asp); };
+    const pasa = (p, d, entra, mas) => { const { prog, u } = p; gl.useProgram(prog); gl.uniform2f(u.u_pixel, 1 / d.w, 1 / d.h); gl.uniform1f(u.u_radio, radio); if (entra) this.#textura(1, entra.tex, u.u_entra); mas?.(u); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d; };
+    const foco = this.#destino('lente-foco', w, h, F), puntos = this.#mips('lente-puntos', w, h);
+    gl.useProgram(P.foco.prog); this.#comunes(P.foco.u, a); this.#textura(14, a.reluz ? this.destinos.reluz.tex : this.vacia, P.foco.u.u_reluz); gl.uniform1i(P.foco.u.u_conReluz, a.reluz ? 1 : 0);
+    { const { u } = P.foco; this.#textura(1, this.mascaras.distancia?.tex ?? this.vacia, u.u_distancia); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_radio, radio); forma(u);
+      gl.uniform4f(u.u_foco, a.foco ?? this.focoAuto ?? 1, (a.margenFoco / 100) * 0.6, this.mascaras.distancia ? 1 : 0, a.foco == null ? 1 : 0);
+      gl.uniform4f(u.u_zonaLente, cx, cy, tipo === 6 ? (a.anchoMaqueta / 100) * 1.0 : (a.radioPetalo / 100) * 0.9, (a.giroMaqueta * Math.PI) / 180); }
+    this.#hacia(foco); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const brillo = tipo === 2 ? 0.35 : a.brilloLente / 100;
+    pasa(P.puntos, puntos, foco, (u) => gl.uniform1f(u.u_umbral, (camara || foto.lineal ? 0.8 : 1.5) * (1 - 0.45 * brillo)));
+    const reducir = (t) => { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.generateMipmap(gl.TEXTURE_2D); };
+    reducir(puntos);
+    // Los destellos salen solo de luces de verdad, no de una pared al sol.
+    if (tipo === 5) reducir(pasa(P.puntos, this.#mips('lente-focos', w, h), foco, (u) => gl.uniform1f(u.u_umbral, foto.lineal ? Math.max(1.2, 0.42 * foto.base) : camara ? 1.25 : 2.6)));
+    const tw = Math.ceil(w / 16), th = Math.ceil(h / 16), c1 = pasa(P.cerca, this.#destino('lente-c1', tw, th, gl.R16F), foco, (u) => gl.uniform1i(u.u_ensancha, 0)), c2 = pasa(P.cerca, this.#destino('lente-c2', tw, th, gl.R16F), c1, (u) => gl.uniform1i(u.u_ensancha, 1));
+    const reunida = pasa(P.reunir, this.#destino('lente-1', w, h, F), foco, (u) => { forma(u); this.#textura(2, puntos.tex, u.u_puntos); this.#textura(3, c2.tex, u.u_cercania); });
+    const fin = pasa(P.alisar, this.#destino('lente', w, h, F), reunida);
+    // Las luces, una a una y sumadas
+    const { prog, u } = P.luz, rw = Math.ceil(w / 2), rh = Math.ceil(h / 2);
+    gl.useProgram(prog); forma(u); this.#textura(1, foco.tex, u.u_entra); this.#textura(2, puntos.tex, u.u_puntos);
+    gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform2i(u.u_rejilla, rw, rh); gl.uniform1f(u.u_brillo, 1 + brillo ** 2 * (foto.lineal ? 20 : 55));
+    this.#hacia(fin); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    gl.drawArrays(gl.POINTS, 0, rw * rh); gl.disable(gl.BLEND);
+  }
+  /** Textura con versiones reducidas. */
+  #mips(nombre, w, h) {
+    const { gl } = this, previo = this.destinos[nombre]; if (previo?.w === w && previo.h === h) return previo;
+    if (previo) gl.deleteTexture(previo.tex);
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 6, gl.RGBA16F, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    return (this.destinos[nombre] = { tex, w, h, formato: gl.RGBA16F });
+  }
+  /** Rayo horizontal y reflejo de la anamórfica, o halo suave de la clásica. */
+  #destellos(a) {
+    const { gl } = this, P = this.pLente, p = this.destinos[a.optica === 'anamorfica' ? 'lente-focos' : 'lente-puntos'], fin = this.destinos.rayos, ev = 2 ** a.exposicion;
+    const sumar = (prog, f) => { gl.useProgram(prog.prog); f(prog.u); this.#hacia(fin); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); };
+    if (a.optica === 'clasica') {
+      const g = (a.haloClasica / 100) ** 1.4; if (!g) return;
+      for (const [n, s, k] of [['velo-1', 0.006, 1.5], ['velo-2', 0.03, 3.2]]) { const d = this.#destino(`${n}-0`, p.w >> 2, p.h >> 2, gl.RGBA16F); gl.useProgram(P.suma.prog); this.#textura(1, p.tex, P.suma.u.u_entra); gl.uniform2f(P.suma.u.u_pixel, 1 / d.w, 1 / d.h); gl.uniform3f(P.suma.u.u_peso, 1, 1, 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); this.#desenfocar(d, n, d.w, d.h, d.w * s); sumar(P.suma, (u) => { this.#textura(1, this.destinos[n].tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / fin.w, 1 / fin.h); gl.uniform3f(u.u_peso, ...[1.05, 0.95, 0.82].map((c) => c * g * k * ev)); }); }
+      return;
+    }
+    const t = TONO_ANAM[a.tonoAnam] ?? TONO_ANAM.limpio, f = (a.destello / 100) ** 1.4 * ev, { prog, u } = this.pRayo;
+    if (f) {
+      const x = this.#destino('rayo-1', p.w, p.h, gl.RGBA16F), y = this.#destino('rayo-2', p.w, p.h, gl.RGBA16F), largo = p.w * (0.06 + 0.30 * (a.destello / 100));
+      for (const s of [1, -1]) {
+        let entra = p; gl.useProgram(prog); gl.uniform1f(u.u_caida, 0.04 ** (1 / largo));
+        for (const [salto, d] of [[1, x], [4, y], [16, x], [64, null]]) {
+          const q = d ?? fin; this.#textura(1, entra.tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / q.w, 1 / q.h); gl.uniform2f(u.u_dir, (s * q.w) / p.w, 0);
+          gl.uniform1f(u.u_salto, salto); gl.uniform3f(u.u_peso, ...(d ? [1, 1, 1] : t.map((c) => c * f * 0.16)));
+          this.#hacia(q); if (!d) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
+          gl.drawArrays(gl.TRIANGLES, 0, 3); entra = d;
+        }
+        gl.disable(gl.BLEND);
+      }
+    }
+    if (a.reflejo) sumar(P.reflejo, (v) => { this.#textura(2, p.tex, v.u_puntos); gl.uniform2f(v.u_pixel, 1 / fin.w, 1 / fin.h); gl.uniform3f(v.u_peso, ...t.map((c) => (0.35 + 0.65 * c) * (a.reflejo / 100) ** 1.5 * 0.9 * ev)); });
+  }
+
+  /**
+   * Quita el ruido con IA, trozo a trozo. `ejecutar(datos, lado)` recibe y devuelve RGB de 16 bits.
+   * `sigue()` permite cancelar. En la opción `medio` se limpia a mitad de tamaño y vuelve el detalle claro.
+   */
+  async limpiar(ejecutar, { medio = false, avance = () => {}, sigue = () => true } = {}) {
+    const { gl, foto } = this, T = 256, B = 16, U = T - 2 * B, k = medio ? 2 : 1, w = Math.max(T, Math.ceil(foto.w / k)), h = Math.max(T, Math.ceil(foto.h / k)), tex = gl.createTexture(), escala = foto.lineal ? foto.base * 1.4 : 1;
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, w, h);
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.LINEAR);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    const nx = Math.ceil(w / U), ny = Math.ceil(h / U), leido = new Uint16Array(T * T * 4), rgb = new Uint16Array(T * T * 3); let hechos = 0;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!sigue() || this.foto !== foto) { gl.deleteTexture(tex); return false; }
+      const x = i * U - B, y = j * U - B, d = this.#destino('trozo', T, T, gl.RGBA16F), { prog, u } = this.pTrozo;
+      gl.useProgram(prog); this.#textura(0, foto.tex, u.u_foto); gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform2f(u.u_desp, x, y); gl.uniform1f(u.u_lod, k - 1); gl.uniform1f(u.u_escala, escala);
+      this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, T, T, gl.RGBA, gl.HALF_FLOAT, leido);
+      for (let q = 0; q < T * T; q++) { rgb[q * 3] = leido[q * 4]; rgb[q * 3 + 1] = leido[q * 4 + 1]; rgb[q * 3 + 2] = leido[q * 4 + 2]; }
+      const y1 = await ejecutar(rgb, T);
+      if (!sigue() || this.foto !== foto) { gl.deleteTexture(tex); return false; }
+      const v = this.#destino('trozo-limpio', T, T, gl.RGBA16F), out = new Uint16Array(T * T * 4);
+      for (let q = 0; q < T * T; q++) { out[q * 4] = y1[q * 3]; out[q * 4 + 1] = y1[q * 3 + 1]; out[q * 4 + 2] = y1[q * 3 + 2]; }
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, v.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T, T, gl.RGBA, gl.HALF_FLOAT, out);
+      gl.useProgram(this.pPegar.prog); this.#textura(0, v.tex, this.pPegar.u.u_foto); gl.uniform2f(this.pPegar.u.u_desp, x, y);
+      this.#hacia({ tex, w, h }); gl.enable(gl.SCISSOR_TEST); gl.scissor(i * U, j * U, U, U); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+      avance(++hechos / (nx * ny));
+    }
+    if (foto.limpia) gl.deleteTexture(foto.limpia.tex);
+    foto.limpia = { tex, medio, turno: ++this.versionFoto }; this.clavePrevia = ''; return true;
   }
   #escena(a, nombre, w, h, paso, puntos) {
     const { gl } = this, { prog, u } = this.pEscena, d = this.#destino(nombre, w, h, gl.RGBA16F);
     gl.useProgram(prog);
-    this.#comunes(u, a);
+    this.#comunes(u, a); this.#conCruda(u);
     this.#textura(1, this.destinos.lejos.tex, u.u_lejos);
     gl.uniform1f(u.u_paso, paso);
     gl.uniform1i(u.u_puntos, puntos);
@@ -360,8 +584,7 @@ export class Motor {
   /** Filtro de estrella: cada brazo se alarga en cuatro pasadas cortas. */
   #rayos(a, puntos) {
     const { gl } = this, { prog, u } = this.pRayo, { w, h } = puntos;
-    const fin = this.#destino('rayos', w, h, gl.RGBA16F), x = this.#destino('rayo-1', w, h, gl.RGBA16F), y = this.#destino('rayo-2', w, h, gl.RGBA16F);
-    this.#hacia(fin); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const fin = this.destinos.rayos, x = this.#destino('rayo-1', w, h, gl.RGBA16F), y = this.#destino('rayo-2', w, h, gl.RGBA16F);
     const sol = a.puntas > 8, brazos = a.puntas, largo = Math.max(w, h) * (0.02 + 0.16 * (a.largoEstrella / 100));
     gl.useProgram(prog);
     gl.uniform2f(u.u_pixel, 1 / w, 1 / h);
@@ -373,7 +596,7 @@ export class Motor {
       for (const [salto, d] of [[1, x], [4, y], [16, x], [64, null]]) {
         this.#textura(1, entra.tex, u.u_entra);
         gl.uniform1f(u.u_salto, salto);
-        gl.uniform1f(u.u_peso, d ? 1 : 0.2);
+        { const q = d ? 1 : 0.24 * (a.estrella / 100); gl.uniform3f(u.u_peso, q, q, q); }
         this.#hacia(d ?? fin);
         if (!d) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -443,7 +666,7 @@ export class Motor {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
   }
   #tono(a, u) {
-    const { gl } = this, clave = JSON.stringify([a.curvas, a.ruedas]);
+    const { gl } = this, clave = JSON.stringify([a.niveles, a.curvas, a.ruedas]);
     if (clave !== this.claveTono) {
       this.claveTono = clave;
       const t = tablaTono(a);
@@ -464,17 +687,20 @@ export class Motor {
     const { gl, foto, destinos } = this;
     const { prog, u } = this.pRevelado;
     const peli = porId(a.pelicula), p = preparadas.get(peli.id);
+    const m = marco ? this.salida(a) : { x: 0, y: 0 }, alto = destino ? 0 : this.lienzo.height;
+    const exacta = this.conOptica && corte < 1e8 ? this.#cruda(a, 'cruda', destino?.w ?? this.lienzo.width, destino?.h ?? alto, { paso, desp, origen: [m.x, m.y], alto }) : null;
     gl.useProgram(prog);
-    this.#comunes(u, a, corte >= 1e8);
-    const m = marco ? this.salida(a) : { x: 0, y: 0 };
+    this.#comunes(u, a, corte >= 1e8); this.#conCruda(u, exacta);
     gl.uniform2f(u.u_origen, m.x, m.y);
     this.#capa(u, capa);
     gl.uniform1i(u.u_limita, a.limita ? 1 : 0);      // al recortar se ve dónde acaba la foto
     this.#tono(a, u);
     this.#textura(10, a.niebla ? destinos.niebla.tex : this.vacia, u.u_niebla);
-    this.#textura(11, a.estrella ? destinos.rayos.tex : this.vacia, u.u_rayos);
-    this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara);
-    gl.uniform4f(u.u_optica, a.niebla / 100, (a.estrella / 100) * 1.2, (a.movimiento / 100) * 0.22, a.resplandor / 100);
+    this.#textura(11, this.hayRayos ? destinos.rayos.tex : this.vacia, u.u_rayos);
+    const lut = a.lut && this.luts.get(a.lut);
+    gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_3D, lut || null); gl.uniform1i(u.u_lut, 15);
+    gl.uniform1i(u.u_conLut, lut ? 1 : 0); gl.uniform1f(u.u_fuerzaLut, a.fuerzaLut / 100);
+    gl.uniform4f(u.u_optica, a.niebla / 100, this.hayRayos ? 1 : 0, (a.movimiento / 100) * 0.22, a.resplandor / 100);
     const t = (a.anguloMov * Math.PI) / 180;
     gl.uniform3f(u.u_mov, TIPOS_MOV.indexOf(a.tipoMov), Math.cos(t), -Math.sin(t));
     gl.uniform3fv(u.u_tonoLuz, LUZ_SUJETO[a.tonoResplandor] ?? LUZ_SUJETO.natural);
@@ -525,11 +751,12 @@ export class Motor {
   }
 
   pintar(a, vista) {
-    if (this.foto) this.#revelar(a, null, vista);
+    if (this.foto) this.#revelar(activos(a), null, vista);
   }
 
   /** Versión pequeña en píxeles RGBA de 8 bits, para miniaturas e histograma. */
   miniatura(a, lado) {
+    a = activos(a);
     const { gl, foto } = this, e = encuadre(a, foto.w, foto.h);
     const paso = Math.max(e.w, e.h) / lado;
     const w = Math.max(1, Math.round(e.w / paso)), h = Math.max(1, Math.round(e.h / paso));
@@ -544,6 +771,7 @@ export class Motor {
    * `capa(x, y, w, h, escala)` dibuja el marco y los textos de cada bloque.
    */
   async *exportar(a, bits, { escala = 1, capa } = {}) {
+    a = activos(a);
     const { gl } = this, m = this.salida(a), W = Math.max(1, Math.round(m.W * escala)), H = Math.max(1, Math.round(m.H * escala));
     const lado = bits === 16 ? 1024 : 2048;
     for (let y = 0; y < H; y += lado) {

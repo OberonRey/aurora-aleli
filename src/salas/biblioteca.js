@@ -7,6 +7,7 @@ import { PELICULAS, porId } from '../motor/peliculas.js';
 import { FORMATOS } from '../motor/exportar.js';
 import { crearOpcionesSalida, eventos, opcionesSalida, ponerAjustes, fotoAbierta } from '../revelar.js';
 import { cerrarTaller, conFoto } from '../taller.js';
+import { dialogoIgualar } from '../igualar-fotos.js';
 
 const ORDEN = [['reciente', 'Más recientes'], ['antigua', 'Más antiguas'], ['nombre', 'Nombre'], ['estrellas', 'Estrellas'], ['camara', 'Cámara']];
 const MES = new Intl.DateTimeFormat('es', { month: 'long', year: 'numeric' });
@@ -102,10 +103,11 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
 
   // ---- Lote ----
   const accion = (t, h, x = {}) => el('button', { type: 'button', className: 'boton', textContent: t, onclick: h, ...x });
+  const igualar = accion('Igualar…', () => igualarLote(), { title: 'Igualar la luz y el color de las fotos elegidas' }), deshace = accion('Deshacer igualado', () => deshacerIgualado(), { hidden: true }); let previas = null;
   const unos = el('b'), pegar = accion('Pegar revelado', () => pegarReceta()), copiar = accion('Copiar revelado', () => copiarReceta()), peli = el('select', { className: 'campo', onchange: () => { if (peli.value) aplicarATodas(() => ({ pelicula: peli.value }), true); peli.value = ''; } }, new Option('Aplicar película…', ''), ...PELICULAS.map((p) => new Option(`${p.nombre} ${p.iso}`.trim(), p.id))); peli.setAttribute('aria-label', 'Aplicar película');
   const caja = el('div', { className: 'desplegable arriba', hidden: true }), abreSalida = accion('Exportar', () => { caja.hidden = !caja.hidden; }, { className: 'boton principal' }); crearOpcionesSalida(caja, 'Elegir carpeta y exportar', () => { caja.hidden = true; exportarLote(); });
-  pie.append(unos, copiar, pegar, peli, accion('Quitar revelado', () => aplicarATodas(() => null)), accion('Copiar originales', copiarOriginales), el('span', { className: 'hueco-flexible' }), accion('Revelar', () => revelarFoto([...sel].at(-1))), el('div', { className: 'menu' }, abreSalida, caja));
-  function lote() { pie.hidden = !sel.size; if (!sel.size) caja.hidden = true; unos.textContent = `${sel.size} ${sel.size === 1 ? 'elegida' : 'elegidas'}`; copiar.disabled = sel.size !== 1 || !recetas[[...sel][0]]; pegar.disabled = !copiada; }
+  pie.append(unos, copiar, pegar, igualar, deshace, peli, accion('Quitar revelado', () => aplicarATodas(() => null)), accion('Copiar originales', copiarOriginales), el('span', { className: 'hueco-flexible' }), accion('Revelar', () => revelarFoto([...sel].at(-1))), el('div', { className: 'menu' }, abreSalida, caja));
+  function lote() { pie.hidden = !sel.size; if (!sel.size) caja.hidden = true; unos.textContent = `${sel.size} ${sel.size === 1 ? 'elegida' : 'elegidas'}`; copiar.disabled = sel.size !== 1 || !recetas[[...sel][0]]; pegar.disabled = !copiada; igualar.disabled = sel.size < 2; }
   function copiarReceta() { copiada = recetas[[...sel][0]]; lote(); avisar('Revelado copiado. Elige otras fotos y pégalo.'); }
   // El encuadre, los retoques y los textos son de cada foto: no se copian.
   const PROPIOS = ['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'recorte', 'proporcion', 'caras', 'trazos', 'manchas', 'textos', 'rotulo', 'lente'];
@@ -123,7 +125,21 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
       avisar(ids.length > 1 ? 'Hecho.' : '');
     } catch (e) { console.error(e); avisar(`No se pudo completar. ${e?.message ?? e}`); } finally { ocupada = false; lote(); cerrarTaller(); }
   }
-  const vistaDe = (id) => conFoto(id, async (m, a, { capa }) => { const l = await (await import('../motor/exportar.js')).aLienzo(m, a, { lado: 1600, capa }); await nativo.guardarVista(id, await l.convertToBlob({ type: 'image/jpeg', quality: 0.9 })); });
+  async function igualarLote() {
+    if (ocupada) return avisar('Espera a que termine el trabajo en curso.'); const ids = [...sel], fotos = ids.map((id) => datos.fotos.find((x) => x.id === id)).filter(Boolean); ocupada = true;
+    try {
+      const r = await dialogoIgualar(fotos, { avisar }); if (!r) return; previas = {}; let n = 0;
+      for (const [id, a] of r) {
+        avisar(`Guardando ${++n} de ${r.length}…`, true); previas[id] = recetas[id] ?? null; await almacen.ponerReceta(id, a); if (fotoAbierta()?.id === id) ponerAjustes(almacen.completar(recetas[id])); await vistaDe(id); renovar(id);
+      }
+      avisar(r.length ? `${r.length} ${r.length === 1 ? 'foto igualada' : 'fotos igualadas'}.` : 'Ya estaban igualadas.'); deshace.hidden = !r.length;
+    } catch (e) { console.error(e); avisar(`No se pudieron igualar. ${e?.message ?? e}`); } finally { ocupada = false; lote(); cerrarTaller(); }
+  }
+  async function deshacerIgualado() {
+    if (ocupada || !previas) return; ocupada = true; const l = Object.entries(previas); previas = null; deshace.hidden = true;
+    try { for (const [id, a] of l) { await almacen.ponerReceta(id, a && almacen.completar(a)); if (a) { if (fotoAbierta()?.id === id) ponerAjustes(almacen.completar(a)); await vistaDe(id); } else await nativo.guardarVista(id, null); renovar(id); } avisar('Las fotos vuelven a estar como antes.'); } catch (e) { avisar(String(e?.message ?? e)); } finally { ocupada = false; cerrarTaller(); }
+  }
+  const vistaDe = (id) => conFoto(id, async (m, a, { capa }) => { const l = await (await import('../motor/exportar.js')).aLienzo(m, a, { lado: 1600, capa }); await nativo.guardarVista(id, await l.convertToBlob({ type: 'image/jpeg', quality: 0.9 })); }, { rapido: true });
   const renovar = (id) => { versiones[id] = Date.now(); celdas.get(id)?.remove(); celdas.delete(id); if (puesto.has(id)) ventana(); };
   async function exportarLote() {
     if (ocupada) return avisar('Espera a que termine el trabajo en curso.'); const ids = [...sel], o = opcionesSalida(), F = FORMATOS[o.formato]; let n = 0; const mal = [];
@@ -131,7 +147,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
       const c = await nativo.elegirCarpetaDestino(); if (!c) return; ocupada = true; const icc = await nativo.perfilSrgb();
       for (const id of ids) {
         avisar(`Exportando ${n + 1} de ${ids.length}…`, true); const x = datos.fotos.find((q) => q.id === id);
-        try { await conFoto(id, async (m, a, { capa, meta, nombre }) => nativo.guardarEnCarpeta(`${nombre.replace(/\.[^.]+$/, '')}${recetas[id] ? ` - ${porId(a.pelicula).nombre}` : ''}.${o.formato}`, await F.hacer(m, a, { lado: o.lado, calidad: o.calidad, capa, icc, meta: o.datos ? meta : null }))); } catch (e) { console.error(e); mal.push(x.nombre); }
+        try { await conFoto(id, async (m, a, { capa, meta, nombre }) => nativo.guardarEnCarpeta(`${nombre.replace(/\.[^.]+$/, '')}${recetas[id] ? ` - ${porId(a.pelicula).nombre}` : ''}.${o.formato}`, await F.hacer(m, a, { lado: o.lado, calidad: o.calidad, capa, icc, meta: o.datos ? meta : null })), { final: true }); } catch (e) { console.error(e); mal.push(x.nombre); }
         n++;
       }
       avisar(mal.length ? `Exportadas ${n - mal.length}. No se pudieron: ${mal.slice(0, 4).join(', ')}${mal.length > 4 ? '…' : ''}` : `${n} ${n === 1 ? 'foto exportada' : 'fotos exportadas'} en ${c}.`);
@@ -142,7 +158,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
   eventos.addEventListener('vista', (e) => renovar(e.detail));
   await recargar();
   return {
-    recargar, medicion: { elegir, puntuar, aplicarATodas, sel: () => sel, vistas: () => vistas, f, pintar, conFoto },
+    recargar, medicion: { igualarLote, deshacerIgualado, elegir, puntuar, aplicarATodas, sel: () => sel, vistas: () => vistas, f, pintar, conFoto },
     mostrar(si) { if (si) disponer(); },
     tecla(e) {
       if (e.key === 'F5') { e.preventDefault(); return recargar(); }
@@ -158,17 +174,18 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
   };
 }
 /** Diálogo para elegir fotos de la biblioteca. Lo usan mockups, tablero, calendario y libro. */
-export async function elegirFotos({ varias = true, titulo = 'Elegir fotos' } = {}) {
-  const d = await nativo.listarFotos(), estrellas = await almacen.cargar('estrellas', {}), elegidas = [];
+export async function elegirFotos({ varias = true, titulo = 'Elegir fotos', referencias = false } = {}) {
+  const d = await nativo.listarFotos(), estrellas = await almacen.cargar('estrellas', {}), elegidas = [], refs = referencias ? (await almacen.cargar('referencias', { carpetas: [], lista: [] })).lista.map((r) => ({ id: `r:${r.id}`, nombre: r.nombre, e: r.e })) : []; let de = 'fotos';
   return new Promise((listo) => {
     const dlg = el('dialog', { className: 'dialogo ancho' }), reja = el('div', { className: 'reja-elegir' }), n = el('span', { className: 'nota' }); let min = 0, texto = '';
     const ok = el('button', { type: 'button', className: 'boton principal', textContent: 'Usar', onclick: () => dlg.close('ok') });
     const pone = () => { ok.disabled = !elegidas.length; n.textContent = varias ? `${elegidas.length} elegidas, en este orden` : ''; for (const b of reja.children) { const i = elegidas.indexOf(b.dataset.id); b.setAttribute('aria-pressed', i >= 0); b.dataset.n = varias && i >= 0 ? i + 1 : ''; } };
-    const pinta = () => { const l = d.fotos.filter((x) => (estrellas[x.id] ?? 0) >= min && x.nombre.toLowerCase().includes(texto)).sort((a, b) => (b.meta?.fecha ?? '').localeCompare(a.meta?.fecha ?? '')); reja.replaceChildren(...l.map((x) => { const b = el('button', { type: 'button', title: x.nombre, onclick: () => { const i = elegidas.indexOf(x.id); if (i >= 0) elegidas.splice(i, 1); else { if (!varias) elegidas.length = 0; elegidas.push(x.id); } pone(); }, ondblclick: () => { if (!varias) { elegidas.splice(0, 9, x.id); dlg.close('ok'); } } }, el('img', { loading: 'lazy', alt: x.nombre, src: nativo.urlFoto(x.id, { v: 1 }) })); b.dataset.id = x.id; return b; })); if (!l.length) reja.append(el('p', { className: 'nota', textContent: d.carpetas.length ? 'Ninguna foto con este filtro.' : 'Primero añade una carpeta en Biblioteca.' })); pone(); };
+    const pinta = () => { const l = (de === 'fotos' ? d.fotos : refs).filter((x) => (x.e ?? estrellas[x.id] ?? 0) >= min && x.nombre.toLowerCase().includes(texto)).sort((a, b) => (b.meta?.fecha ?? '').localeCompare(a.meta?.fecha ?? '')); reja.replaceChildren(...l.map((x) => { const b = el('button', { type: 'button', title: x.nombre, onclick: () => { const i = elegidas.indexOf(x.id); if (i >= 0) elegidas.splice(i, 1); else { if (!varias) elegidas.length = 0; elegidas.push(x.id); } pone(); }, ondblclick: () => { if (!varias) { elegidas.splice(0, 9, x.id); dlg.close('ok'); } } }, el('img', { loading: 'lazy', alt: x.nombre, src: nativo.urlFoto(x.id, { v: 1 }) })); b.dataset.id = x.id; return b; })); if (!l.length) reja.append(el('p', { className: 'nota', textContent: d.carpetas.length ? 'Ninguna foto con este filtro.' : 'Primero añade una carpeta en Biblioteca.' })); pone(); };
     const o = opciones('', [[0, 'Todas'], [1, '1★+'], [3, '3★+'], [5, '5★']], (v) => { min = v; o.poner(v); pinta(); }); o.poner(0);
+    const fuente = opciones('', [['fotos', 'Mis fotos'], ['refs', 'Referencias']], (v) => { de = v; fuente.poner(v); pinta(); }); fuente.poner(de); fuente.caja.hidden = !refs.length;
     const b = el('input', { type: 'search', className: 'campo buscar', placeholder: 'Buscar', oninput: () => { texto = b.value.toLowerCase(); pinta(); } });
-    dlg.append(el('header', {}, el('h2', { textContent: titulo }), o.caja, b), reja, el('footer', {}, n, el('span', { className: 'hueco-flexible' }), el('button', { type: 'button', className: 'boton', textContent: 'Cancelar', onclick: () => dlg.close('') }), ok));
-    dlg.addEventListener('close', () => { dlg.remove(); listo(dlg.returnValue === 'ok' ? elegidas.map((id) => d.fotos.find((x) => x.id === id)) : []); }); dlg.addEventListener('keydown', (e) => e.stopPropagation());
+    dlg.append(el('header', {}, el('h2', { textContent: titulo }), fuente.caja, o.caja, b), reja, el('footer', {}, n, el('span', { className: 'hueco-flexible' }), el('button', { type: 'button', className: 'boton', textContent: 'Cancelar', onclick: () => dlg.close('') }), ok));
+    dlg.addEventListener('close', () => { dlg.remove(); listo(dlg.returnValue === 'ok' ? elegidas.map((id) => [...d.fotos, ...refs].find((x) => x.id === id)) : []); }); dlg.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(dlg); dlg.showModal(); pinta();
   });
 }

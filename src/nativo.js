@@ -38,22 +38,30 @@ export const fotoInicial = async () => archivo(await pide('foto_inicial'));
 export const deBiblioteca = async (id) => archivo(await pide('elegir_id', { id }));
 export const alSoltar = (arrastrar, soltar, carpeta) => {
   tauri.event.listen('arrastre', (e) => arrastrar(e.payload));
-  tauri.event.listen('soltada', (e) => soltar(archivo(e.payload)));
+  tauri.event.listen('soltada', (e) => soltar(e.payload.map(archivo)));
   tauri.event.listen('carpeta', (e) => carpeta(e.payload));
 };
 export const leer = async (f) => (f instanceof Archivo ? new Blob([await pide('leer_foto', NADA, { foto: f.id })]) : f);
-/** `completo` lo revela de una vez a tamaño real, sin pasar por la versión rápida. */
-export const abrirRaw = async (f, completo = false) => { const [b, h] = await de(f); return foto('abrir_raw', b, { ...h, completo: completo ? 1 : 0 }); };
+/** `completo`: true lo revela de una vez a tamaño real; 'media' da solo la versión rápida, sin intención de completarla. */
+export const abrirRaw = async (f, completo = false) => { const [b, h] = await de(f); return foto('abrir_raw', b, { ...h, completo: completo === 'media' ? 2 : completo ? 1 : 0 }); };
 export const completarRaw = () => foto('completar_raw', NADA);
 export const abrirTiff = async (f) => { const [b, h] = await de(f); return foto('abrir_tiff', b, h); };
 export const buscarCaras = (gris, ancho, alto) => pide('buscar_caras', gris, { ancho, alto });
+
+export const iaEstado = () => pide('ia_estado');
+export const iaMirar = (cual, datos, ancho, alto) => pide('ia_mirar', datos, { cual, ancho, alto });
+export const iaSoltar = (cual) => pide('ia_soltar', { cual });
 
 export const listarFotos = () => pide('listar_fotos');
 export const anadirCarpeta = () => pide('anadir_carpeta');
 export const quitarCarpeta = (indice) => pide('quitar_carpeta', { indice });
 export const metadatos = (ids) => pide('metadatos', { ids });
 export const guardarVista = async (id, blob) => pide('guardar_vista', blob ? await bytes(blob) : NADA, { foto: id });
-export const urlFoto = (id, { lado = 400, tipo = 'vista', v = 0 } = {}) => `http://foto.localhost/${tipo}/${id}?l=${lado}&v=${v}`;
+/** Los identificadores que empiezan por «r:» son referencias, no fotos de la biblioteca. */
+export const urlFoto = (id, { lado = 400, tipo = 'vista', v = 0 } = {}) => (id.startsWith('r:') ? `http://foto.localhost/ref/${id.slice(2)}?l=${lado}` : `http://foto.localhost/${tipo}/${id}?l=${lado}&v=${v}`);
+export const urlMedio = (id) => `http://foto.localhost/medio/${id}`;
+export const elegirMedios = (sonido = false) => pide('elegir_medios', { sonido });
+export const guardarReferencia = async (id, blob) => pide('guardar_referencia', blob ? await bytes(blob) : NADA, { id });
 
 export const leerDatos = async (nombre) => JSON.parse(esPrograma ? await pide('leer_datos', { nombre }) : localStorage.getItem(`aurora-${nombre}`) ?? 'null');
 export const guardarDatos = async (nombre, valor) => { const texto = JSON.stringify(valor); if (esPrograma) await pide('guardar_datos', { nombre, texto }); else localStorage.setItem(`aurora-${nombre}`, texto); };

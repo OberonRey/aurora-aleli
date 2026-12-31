@@ -13,7 +13,7 @@ const tipos = {
 };
 // La página no puede conectarse a ningún otro sitio: las fotos no salen del PC.
 // La misma política que usa el programa.
-const csp = "default-src 'self'; img-src 'self' blob: data: http://foto.localhost; connect-src 'self' blob: ipc: http://ipc.localhost http://foto.localhost; object-src 'none'; base-uri 'none'";
+const csp = "default-src 'self'; img-src 'self' blob: data: http://foto.localhost; media-src 'self' blob: http://foto.localhost; connect-src 'self' blob: ipc: http://ipc.localhost http://foto.localhost; object-src 'none'; base-uri 'none'";
 
 createServer(async (req, res) => {
   try {

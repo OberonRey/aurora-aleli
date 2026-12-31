@@ -14,6 +14,10 @@ import * as almacen from './almacen.js';
 import * as nativo from './nativo.js';
 import { imagenDePrueba } from './prueba.js';
 import { avisar } from './avisos.js';
+import { asasDe, huecosEfectos, pintarAsas } from './efectos.js';
+import { aspecto, anadir as anadirPreajuste, borrar as borrarPreajuste, guardarLut, leerCube, leerXmp, listar as listarPreajustes, tenerLut, vestir } from './preajustes.js';
+import * as ia from './ia.js';
+import { copiarAire } from './igualar.js';
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), sobre = $('sobre'), mesa = $('mesa'), corte = $('corte');
@@ -27,6 +31,7 @@ export const eventos = new EventTarget();
 export const fotoAbierta = () => archivo;
 
 // ---- Pestañas ----
+let sub = 'lente';
 const TABS = [
   ['pelicula', 'Película', 'M4 4h12v12H4zM4 7h12M4 13h12M7 4v3M10 4v3M13 4v3M7 13v3M10 13v3M13 13v3'],
   ['color', 'Color', 'M4 5h12M4 10h12M4 15h12M8 3v4M13 8v4M6 13v4'],
@@ -100,7 +105,7 @@ let claveSobre = '', cursor = null, verZonas = true, textoSel = -1;
 const info = () => ({ medir, fecha: meta.fecha });
 function pintarSobre(a, m, cx) {
   const c = sobre.getContext('2d'), herra = pestana === 'encuadre' || herramienta || textoSel >= 0;
-  const clave = herra ? '' : JSON.stringify([origen, vista.zoom, vista.antes, vista.dividir && cx, a.marco, a.grosorMarco, a.rotulo, a.textos, a.pelicula, a.semillaFuga, a.efecto, a.fechaEfecto, a.recorte, !!medir]);
+  const l = asas(a, m), clave = herra || l.length ? '' : JSON.stringify([origen, vista.zoom, vista.antes, vista.dividir && cx, a.marco, a.grosorMarco, a.rotulo, a.textos, a.pelicula, a.semillaFuga, a.efecto, a.fechaEfecto, a.recorte, !!medir]);
   if (clave && clave === claveSobre) return;
   claveSobre = clave;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, sobre.width, sobre.height);
@@ -113,14 +118,22 @@ function pintarSobre(a, m, cx) {
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (pestana === 'encuadre') return pintarRecorte(c, m);
   if (textoSel >= 0 && pestana === 'marco') { const t = ajustes.textos?.libres?.[textoSel]; if (t) { const q = cajaTexto(c, t, m.w, m.h), p = 6 * dpr(); c.save(); c.translate((t.x * m.w + m.x) * z - origen[0], (t.y * m.h + m.y) * z - origen[1]); c.rotate(((t.giro || 0) * Math.PI) / 180); c.strokeStyle = '#fff'; c.lineWidth = dpr(); c.setLineDash([5 * dpr(), 4 * dpr()]); c.strokeRect((-q.w * z) / 2 - p, (-q.h * z) / 2 - p, q.w * z + 2 * p, q.h * z + 2 * p); c.restore(); } }
+  if (l.length && !herramienta) pintarAsas(c, l, (x, y) => [(x + m.x) * z - origen[0], (y + m.y) * z - origen[1]], z);
   if (herramienta?.tipo === 'pincel' && verZonas) pintarZona(c, a, m);
   if (herramienta?.tipo === 'mancha') {
     const { w, h } = motor.foto, L = Math.max(w, h);
     for (const [x, y, r] of ajustes.manchas ?? []) { const [u, v] = aPantalla(a, m, x, y); for (const [k, g] of [['#000a', 3], ['#fff', 1.4]]) { c.strokeStyle = k; c.lineWidth = g * dpr(); c.beginPath(); c.arc(u, v, r * L * z, 0, 7); c.stroke(); } }
   }
-  if (cursor && herramienta) { const r = radioPincel() * Math.max(motor.foto.w, motor.foto.h) * z; for (const [k, g] of [['#000a', 3], ['#fff', 1.3]]) { c.strokeStyle = k; c.lineWidth = g * dpr(); c.beginPath(); c.arc(cursor[0], cursor[1], Math.max(2, r), 0, 7); c.stroke(); } }
+  if (cursor && pincel()) { const r = radioPincel() * Math.max(motor.foto.w, motor.foto.h) * z; for (const [k, g] of [['#000a', 3], ['#fff', 1.3]]) { c.strokeStyle = k; c.lineWidth = g * dpr(); c.beginPath(); c.arc(cursor[0], cursor[1], Math.max(2, r), 0, 7); c.stroke(); } }
 }
-const COLOR_ZONA = { piel: [255, 120, 90], ojos: [90, 170, 255], cejas: [250, 210, 80], labios: [255, 80, 160], sujeto: [255, 90, 70] };
+const COLOR_ZONA = { piel: [255, 120, 90], ojos: [90, 170, 255], cejas: [250, 210, 80], labios: [255, 80, 160], sujeto: [255, 90, 70], vidrio: [90, 190, 255] };
+const pincel = () => herramienta?.tipo === 'pincel' || herramienta?.tipo === 'mancha';
+/** Asas de los efectos que se ven ahora, en píxeles de la foto encuadrada. */
+function asas(a, m) {
+  if (pestana !== 'efectos' || !motor.foto) return [];
+  const { w, h } = motor.foto, e = encuadre(a, w, h), L = lente(perfil, a, w, h), l = asasDe({ ...a, reluz: a.reluz && { cuarto: {}, fondo: {}, ...a.reluz } }, sub, m, { luzElegida: ctxE.luzViva, aFotoDe: (x, y) => { const [u, v] = aPantalla(a, m, x, y); return [(u + origen[0]) / vista.zoom - m.x, (v + origen[1]) / vista.zoom - m.y]; }, aArchivoDe: (x, y) => aFuente(e, L, w, h, x, y) });
+  for (const q of l) if (q.tipo === 'luz') q.largoPx = Math.max(m.w, m.h); return l;
+}
 let tinte;
 function pintarZona(c, a, m) {
   const l = mascaras.lienzos[herramienta.zona]; if (!l) return;
@@ -187,6 +200,52 @@ $('tira').addEventListener('keydown', (e) => {
 });
 const cambiar = (c) => { ajustes = { ...ajustes, ...c }; };
 const aplicar = (c) => { cambiar(c); anotar(); reflejar(); };
+// La tira enseña películas o preajustes, siempre sobre tu foto.
+let tiraDe = 'peliculas', preajustes = [];
+const selTira = el('div', { className: 'elige-tira' }), cajaPre = el('div', { className: 'tira-pre', hidden: true }), cajaPeli = el('div', { className: 'tira-pre' });
+cajaPeli.append(...$('tira').children); $('tira').append(selTira, cajaPeli, cajaPre);
+const bTira = [['peliculas', 'Películas'], ['preajustes', 'Preajustes'], ['referencias', 'Referencias']].map(([k, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => verTira(k) }); selTira.append(b); return [k, b]; });
+async function verTira(k) {
+  tiraDe = k; for (const [q, b] of bTira) b.setAttribute('aria-pressed', q === k); cajaPeli.hidden = k !== 'peliculas'; cajaPre.hidden = k === 'peliculas'; $('tira').scrollLeft = 0;
+  almacen.cargar('preferencias', {}).then((p) => { p.tira = k; almacen.guardar('preferencias'); }); if (k === 'preajustes') await listarTira(); if (k === 'referencias') await listarReferencias(); refrescarMinis(0);
+}
+// Referencias: tu foto con el aire de cada imagen guardada, y la imagen en la esquina.
+const muestras = new Map(), pixeles = (im, lado) => { const k = lado / Math.max(im.width, im.height), c = new OffscreenCanvas(Math.max(1, Math.round(im.width * k)), Math.max(1, Math.round(im.height * k))), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); };
+async function muestraDe(id) { if (!muestras.has(id)) { const r = await fetch(nativo.urlFoto(id, { lado: 400 })); if (!r.ok) throw new Error('No se encuentra esa referencia.'); const im = await createImageBitmap(await r.blob()); muestras.set(id, { im, px: pixeles(im, 200) }); if (muestras.size > 40) muestras.delete(muestras.keys().next().value); } return muestras.get(id); }
+const SIN_AIRE = { curvas: AJUSTES.curvas, saturacion: 0, lut: AJUSTES.lut, grano: 0, marco: '', efecto: '', textos: null };
+/** Copia los tonos y la saturación de una referencia a la foto abierta. */
+const fuerzaAire = async () => ((await almacen.cargar('preferencias', {})).aire ?? 60) / 100;
+export async function copiarDe(id) { if (!motor.foto) throw new Error('Abre antes una foto en Revelar.'); const { px } = await muestraDe(id), r = copiarAire(motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), px, await fuerzaAire()); aplicar({ ...r, lut: AJUSTES.lut }); }
+async function listarReferencias() {
+  const d = nativo.esPrograma ? await almacen.cargar('referencias', { carpetas: [], lista: [] }) : { lista: [] }, l = [...d.lista].sort((a, b) => b.e - a.e || b.t - a.t).slice(0, 24);
+  preajustes = l.map((r) => { const c = el('canvas'), b = el('button', { type: 'button', className: 'cuadro', title: r.nombre, onclick: () => copiarDe(`r:${r.id}`).catch((e) => avisar(e.message)) }, c, el('span', {}, el('b', { textContent: r.nombre, style: 'font-weight:400' }))); return { ref: `r:${r.id}`, c, b, caja: b }; });
+  cajaPre.replaceChildren(...(l.length ? preajustes.map((q) => q.caja) : [el('p', { className: 'nota', textContent: 'Guarda imágenes en la sala Referencias y aquí verás tu foto con el aire de cada una.' })]));
+}
+const prepararTira = (p) => verTira(p.tira ?? 'peliculas');
+async function listarTira() {
+  const b = (t, title, f) => el('button', { type: 'button', className: 'boton borde', textContent: t, title, onclick: f });
+  preajustes = (await listarPreajustes()).map((p) => {
+    const c = el('canvas'), q = el('button', { type: 'button', className: 'cuadro', title: p.nombre, onclick: () => aplicarPreajuste(p) }, c, el('span', {}, el('b', { textContent: p.nombre, style: 'font-weight:400' }))), mio = !p.id.startsWith('f-');
+    return { p, c, b: q, caja: mio ? el('div', { className: 'cuadro-mio' }, q, el('button', { type: 'button', className: 'quitar', textContent: '×', title: `Eliminar ${p.nombre}`, ariaLabel: `Eliminar ${p.nombre}`, onclick: async () => { await borrarPreajuste(p.id); await listarTira(); refrescarMinis(0); } })) : q };
+  });
+  cajaPre.replaceChildren(el('div', { className: 'pre-acciones' }, b('Guardar este', 'Guarda el aspecto de esta foto como preajuste', dialogoPreajuste), b('Importar', 'Tablas .cube y preajustes .xmp', importar)), ...preajustes.map((q) => q.caja)); marcarPreajuste();
+}
+const marcarPreajuste = () => { const s = JSON.stringify(aspecto(ajustes)); for (const q of preajustes) q.b.setAttribute('aria-checked', JSON.stringify(aspecto(vestir(ajustes, q.p))) === s); };
+async function aplicarPreajuste(p) { const a = vestir(ajustes, p); await tenerLut(motor, a); ajustes = a; anotar(); reflejar(); }
+function dialogoPreajuste() {
+  const n = el('input', { className: 'campo', maxLength: 40, placeholder: 'Nombre' }), luz = el('input', { type: 'checkbox' }), d = el('dialog', { className: 'dialogo' }); n.setAttribute('aria-label', 'Nombre del preajuste');
+  const f = el('form', { method: 'dialog', className: 'hueco relleno', onsubmit: async (e) => { e.preventDefault(); const t = n.value.trim(); if (!t) return n.focus(); await anadirPreajuste({ nombre: t, a: aspecto(ajustes, luz.checked) }); d.close(); await verTira('preajustes'); avisar(`Preajuste «${t}» guardado.`); } }, el('h2', { textContent: 'Guardar preajuste' }), n, el('label', { className: 'casilla' }, luz, 'Incluir exposición y color de la luz'), el('p', { className: 'nota', textContent: 'No guarda recorte, retoques ni textos: son de cada foto.' }), el('div', { className: 'fila' }, boton('Guardar', () => {}, 'boton principal'), boton('Cancelar', () => d.close())));
+  f.querySelector('.principal').type = 'submit'; d.append(f); d.addEventListener('keydown', (e) => e.stopPropagation()); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); n.focus();
+}
+const selPre = el('input', { type: 'file', accept: '.cube,.xmp', multiple: true, hidden: true }); document.body.append(selPre); const importar = () => selPre.click();
+selPre.onchange = async () => {
+  const l = [...selPre.files]; selPre.value = ''; let ultimo; const malos = [];
+  for (const f of l) try {
+    if (f.size > 40e6) throw new Error('El archivo es demasiado grande.'); const t = await f.text(), nom = f.name.replace(/\.[^.]+$/, '');
+    if (/\.cube$/i.test(f.name)) { const q = leerCube(t), id = `t-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; await guardarLut(id, q); ultimo = await anadirPreajuste({ nombre: nom.slice(0, 40), a: { pelicula: 'neutra', grano: 0, halo: 0, lut: id } }); } else { const q = leerXmp(t); ultimo = await anadirPreajuste({ nombre: (q.nombre || nom).slice(0, 40), a: q.a }); }
+  } catch (e) { malos.push(`${f.name}: ${e.message}`); }
+  await verTira('preajustes'); if (ultimo && motor.foto) await aplicarPreajuste(ultimo); avisar(malos.length ? malos.join(' ') : l.length === 1 ? `«${ultimo.nombre}» importado.` : `${l.length} preajustes importados.`);
+};
 function elegir(id) { if (id !== ajustes.pelicula) aplicar({ pelicula: id }); }
 
 // Miniaturas y medidores: esperan a que sueltes el control para no quitarle fluidez a la foto.
@@ -198,8 +257,20 @@ function refrescarMinis(espera = 140) {
     imagen = motor.miniatura(ajustes, 256); if (ajustes.textos) { medir = analizar(imagen); pedir(); }
     grafico();
     if (pestana !== 'pelicula') return;
-    for (const { p, c } of cuadros) {
-      const img = motor.miniatura({ ...ajustes, pelicula: p.id, grano: 0, intensidad: 100, efecto: '' }, 264);
+    const SIN = { grano: 0, efecto: '', optica: '', vidrio: '', estrella: 0 };
+    if (tiraDe === 'referencias') {
+      const base = motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), fuerza = await fuerzaAire();
+      for (const { ref, c } of preajustes) {
+        const m = await muestraDe(ref).catch(() => null); if (mio !== turno) return; if (!m) continue;
+        const img = motor.miniatura({ ...ajustes, ...SIN, ...copiarAire(base, m.px, fuerza), lut: AJUSTES.lut }, 264); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.putImageData(img, 0, 0);
+        const h = img.height * 0.4, w = Math.min(img.width * 0.5, h * m.im.width / m.im.height), z = w * m.im.height / m.im.width; g.fillStyle = '#fff'; g.fillRect(img.width - w - 10, img.height - z - 10, w + 4, z + 4); g.drawImage(m.im, img.width - w - 8, img.height - z - 8, w, z);
+        await new Promise((r) => setTimeout(r)); if (mio !== turno) return;
+      }
+      return;
+    }
+    for (const { p, c } of tiraDe === 'peliculas' ? cuadros : preajustes) {
+      const q = tiraDe === 'peliculas' ? { ...ajustes, pelicula: p.id, intensidad: 100, ...SIN } : { ...vestir(ajustes, p), grano: 0 }; if (tiraDe !== 'peliculas') await tenerLut(motor, q); if (mio !== turno) return;
+      const img = motor.miniatura(q, 264);
       c.width = img.width; c.height = img.height; c.getContext('2d').putImageData(img, 0, 0);
       await new Promise((r) => setTimeout(r)); if (mio !== turno) return;
     }
@@ -231,7 +302,7 @@ const botonesTool = [];
 const botonTool = (t, h) => { const b = boton(t, () => tomar(h)); botonesTool.push([b, h]); return b; };
 function reflejarHerramienta() {
   for (const [b, h] of botonesTool) b.setAttribute('aria-pressed', !!herramienta && herramienta.tipo === h.tipo && herramienta.zona === h.zona && !!herramienta.borra === !!h.borra);
-  mesa.classList.toggle('pinta', !!herramienta); mesa.classList.toggle('encuadra', pestana === 'encuadre'); if (!herramienta) cursor = null; if (pestana !== 'marco') textoSel = -1; claveSobre = '';
+  mesa.classList.toggle('pinta', pincel()); mesa.classList.toggle('apunta', !!herramienta && !pincel()); mesa.classList.toggle('encuadra', pestana === 'encuadre'); if (!herramienta) cursor = null; if (pestana !== 'marco') textoSel = -1; claveSobre = '';
 }
 const pincelTam = () => deslizador({ id: `pincel-${Math.random().toString(36).slice(2, 6)}`, nombre: 'Tamaño del pincel', min: 1, max: 100, inicial: 30 }, (v) => { tamPincel = v; pedir(); }, () => {});
 
@@ -251,12 +322,42 @@ async function detectarSujeto() {
 }
 const sinZona = (zs) => { const t = (ajustes.trazos ?? []).filter((x) => !zs.includes(x.z)); return t.length ? t : null; };
 
+// ---- Lo que los efectos necesitan de esta sala ----
+let relojLento, progreso = null, cancelado = false, hayRuido = false; ia.estado().then((e) => { hayRuido = !!e.ruido; ctxE.verRuido?.(); });
+const ctxE = {};
+function ctxEfectos() {
+  return Object.assign(ctxE, {
+    ajustes: () => ajustes, mover, soltar, aplicar, tomar, boton, botonTool, pincelTam, pedir, motor, mascaras,
+    sinZona: (z) => aplicar({ trazos: sinZona(z) }), imagen: (c = {}) => motor.miniatura({ ...ajustes, ...c }, 256),
+    centroSujeto() {
+      const f = mascaras.figura, m = motor.salida({ ...ajustes, marco: '' }); if (!f || !motor.foto) return null; const b = mascaras.base(0); let x = 0, y = 0, s = 0; const alto = f.findIndex((q) => q > 0.6), y0 = Math.floor(alto / b.width), tope = y0 + b.height * 0.28;      // la cabeza, no el centro del cuerpo
+      for (let i = 0; i < Math.min(f.length, tope * b.width); i += 3) if (f[i] > 0.5) { x += i % b.width; y += Math.floor(i / b.width); s++; } if (s < 30) return null;
+      const [u, v] = aPantalla({ ...ajustes, marco: '' }, { ...m, x: 0, y: 0 }, x / s / b.width, y / s / b.height), l = (q) => +Math.min(0.95, Math.max(0.05, q)).toFixed(4); return [l((u + origen[0]) / vista.zoom / m.w), l((v + origen[1]) / vista.zoom / m.h)];
+    },
+    encuadreAncho() {
+      const { w, h } = motor.foto, [W, H] = orientada(ajustes, w, h), P = 2.39, c = this.centroSujeto?.() ?? [0.5, 0.5], r0 = ajustes.recorte ?? [0, 0, 1, 1]; cambiar({ proporcion: '2.39:1' }); ajustes = recorteDe(ajustes, w, h, P);
+      // El recorte sube o baja para dejar al sujeto dentro.
+      const r = [...ajustes.recorte], cy = r0[1] + c[1] * r0[3]; r[1] = Math.min(1 - r[3], Math.max(0, cy - r[3] * 0.45)); if (cabe({ ...ajustes, recorte: r }, w, h)) cambiar({ recorte: r }); vista.entera = true; anotar(); reflejar();
+    },
+    hayRuido: () => hayRuido, progresoRuido: () => progreso, limpiarRuido: () => (progreso != null ? void (cancelado = true) : limpiarRuido().catch((e) => { console.error(e); avisar(`No se pudo limpiar el ruido. ${e?.message ?? e}`); })),
+  });
+}
+/** Limpia el ruido de la foto abierta. Devuelve si terminó. */
+async function limpiarRuido(avance) {
+  if (progreso != null || !motor.foto) return false; progreso = 0; cancelado = false; const f = archivo, ver = () => ctxE.verRuido?.(); ver();
+  try {
+    await completa; let ultimo = 0;
+    const ok = await motor.limpiar(ia.ruido, { medio: ajustes.ruidoMedio, sigue: () => !cancelado && archivo === f, avance: (v) => { progreso = v; avance?.(v); if (performance.now() - ultimo > 250) { ultimo = performance.now(); ver(); } } });
+    progreso = null; if (ok && f === archivo) { if (!ajustes.ruidoIA) aplicar({ ruidoIA: 80 }); else reflejar(); } return ok;
+  } finally { progreso = null; ver(); }
+}
+
 const huecos = {
   curvas: (caja) => editorCurvas(caja, { mover, soltar }),
   ruedas: (caja) => editorRuedas(caja, { mover, soltar }),
   mezcla: (caja) => editorMezcla(caja, { mover, soltar }),
   recorte(caja) {
-    const P = [['', 'Libre'], ['original', 'Original'], ['1:1', '1:1'], ['4:5', '4:5'], ['5:4', '5:4'], ['3:2', '3:2'], ['2:3', '2:3'], ['4:3', '4:3'], ['16:9', '16:9'], ['9:16', '9:16'], ['65:24', 'Panorámica']];
+    const P = [['', 'Libre'], ['original', 'Original'], ['1:1', '1:1'], ['4:5', '4:5'], ['5:4', '5:4'], ['3:2', '3:2'], ['2:3', '2:3'], ['4:3', '4:3'], ['16:9', '16:9'], ['2.39:1', '2,39:1'], ['9:16', '9:16'], ['65:24', 'Panorámica']];
     const o = opciones('Proporción', P, (v) => { const { w, h } = motor.foto; cambiar({ proporcion: v }); if (v) ajustes = recorteDe(ajustes, w, h, proporcion()); anotar(); reflejar(); });
     const girar = (s) => { const r = ajustes.recorte, g = (ajustes.giro + (s > 0 ? 1 : 3)) % 4, p = ajustes.proporcion; vista.entera = true; aplicar({ giro: g, recorte: r && (s > 0 ? [1 - r[1] - r[3], r[0], r[3], r[2]] : [r[1], 1 - r[0] - r[2], r[3], r[2]]), proporcion: p.includes(':') ? p.split(':').reverse().join(':') : p }); };
     const voltear = () => { const r = ajustes.recorte; aplicar({ voltear: !ajustes.voltear, giro: ajustes.giro % 2 ? (ajustes.giro + 2) % 4 : ajustes.giro, angulo: -ajustes.angulo, perspH: -ajustes.perspH, recorte: r && [1 - r[0] - r[2], r[1], r[2], r[3]] }); };
@@ -286,6 +387,7 @@ const huecos = {
     caja.append(n, boton('Detectar sujeto', detectarSujeto), el('div', { className: 'fila' }, botonTool('Pintar', { tipo: 'pincel', zona: 'sujeto', borra: false }), botonTool('Quitar', { tipo: 'pincel', zona: 'sujeto', borra: true })), d.caja, boton('Borrar sujeto', () => aplicar({ trazos: sinZona(['sujeto']) })));
     return (a) => { n.textContent = (a.trazos ?? []).some((t) => t.z === 'sujeto') ? 'Sujeto marcado. Se usa aquí y en Movimiento.' : 'La detección es aproximada: afínala con el pincel.'; };
   },
+  ...huecosEfectos(ctxEfectos()),
   textos(caja) {
     const campo = (k, n, max) => { const q = el('input', { type: 'text', className: 'campo', placeholder: n, maxLength: max, oninput: () => comp({ [k]: q.value }), onchange: soltar }); q.setAttribute('aria-label', n); q.addEventListener('keydown', (e) => e.stopPropagation()); return q; };
     const comp = (c) => { const v = { semilla: 1, ...ajustes.textos?.comp, ...c }; mover('textos', limpio({ ...ajustes.textos, comp: v })); };
@@ -324,7 +426,7 @@ function mover(id, v, encuadra) {
   pedir();
 }
 function soltar() { if (anotar()) reflejar(); }
-const ponerControles = crearControles($('controles'), { mover, soltar, huecos });
+const { poner: ponerControles, sub: irASub } = crearControles($('controles'), { mover, soltar, huecos, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (motor.foto) reflejar(); } });
 const iguales = (a, b) => a === b || JSON.stringify(almacen.resumir(a)) === JSON.stringify(almacen.resumir(b));
 let relojVista;
 function anotar() {
@@ -348,8 +450,19 @@ function reflejar() {
   for (const q of cuadros) { const si = q.p === p; q.b.setAttribute('aria-checked', si); q.b.tabIndex = si ? 0 : -1; if (si && motor.foto) q.b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('peli-nombre').textContent = `${p.nombre} ${p.iso}`.trim(); $('peli-nota').textContent = p.nota; $('peli-base').textContent = p.base ? `Datos: ${p.base}.` : '';
   $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, pelicula: ajustes.pelicula, lente: ajustes.lente });
-  pedir(); refrescarMinis();
+  if (tiraDe === 'preajustes') marcarPreajuste(); pedir(); refrescarMinis(); prepararIa();
 }
+/** Pide a la IA lo que necesiten los efectos encendidos, sin parar la interfaz. */
+let preparando = null;
+async function prepararIa() {
+  if (motor.foto && await tenerLut(motor, ajustes)) { pedir(); refrescarMinis(); }
+  if (!motor.foto || preparando || !(await mascaras.faltan(ajustes)).length || preparando) return preparando;
+  const f = archivo;
+  preparando = mascaras.preparar(ajustes, (si) => ocupado(si ? 'Analizando la foto…' : ''), pedir);
+  try { if (await preparando && f === archivo) { reflejar(); } } catch (e) { console.error(e); } finally { preparando = null; }
+  if (f !== archivo) prepararIa();
+}
+const ocupado = (t) => { const q = $('ocupado'); q.textContent = t; q.hidden = !t; };
 
 // ---- Abrir ----
 let turnoFoto = 0, completa = Promise.resolve();      // termina cuando el RAW ya está a tamaño completo
@@ -386,7 +499,7 @@ export async function abrir(f, base) {
 async function completar(mio, color) {
   try {
     const f = await nativo.completarRaw(); if (mio !== turnoFoto) return void f.close();
-    const k = f.w / motor.foto.w, p = motor.perfil, mr = motor.mascaras; motor.cargar(f, color); motor.perfil = p; motor.mascaras = mr; f.close(); mascaras.bases = {};
+    const k = f.w / motor.foto.w, p = motor.perfil, mr = motor.mascaras; motor.cargar(f, color); motor.perfil = p; motor.mascaras = mr; f.close();
     vista.zoom /= k; vista.x *= k; vista.y *= k; claveSobre = ''; ficha(); pedir(); refrescarMinis();
   } catch (e) { console.error(e); if (mio === turnoFoto) avisar(`Solo se pudo abrir a media resolución. ${e?.message ?? e}`); }
 }
@@ -417,7 +530,7 @@ export async function exportar(ext = prefs.formato) {
   const f = FORMATOS[ext], pelo = porId(ajustes.pelicula).nombre; exportando = true;
   try {
     const blob = await nativo.guardarComo(`${nombre.replace(/\.[^.]+$/, '')} - ${pelo}.${ext}`, async () => {
-      bExportar.disabled = $('abrir').disabled = true; await completa; mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
+      bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
       return f.hacer(motor, ajustes, { lado: prefs.lado, calidad: prefs.calidad, meta: prefs.datos ? meta : null, icc: await nativo.perfilSrgb(), capa: capaDe(ajustes, motor.salida(ajustes), info()), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
     if (blob) avisar(`Exportada en ${f.nombre} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB).`);
@@ -436,6 +549,19 @@ lienzo.addEventListener('pointerdown', (e) => {
       const r = ajustes.recorte ?? [0, 0, 1, 1], [x, y] = aFoto(p, m), u = (x / m.w - r[0]) / r[2], v = (y / m.h - r[1]) / r[3], tx = (16 * dpr()) / vista.zoom / (r[2] * m.w), ty = (16 * dpr()) / vista.zoom / (r[3] * m.h);
       const asa = ASAS.find(([a, b]) => (a === 0.5 ? u > 0.1 && u < 0.9 : Math.abs(u - a) < tx) && (b === 0.5 ? v > 0.1 && v < 0.9 : Math.abs(v - b) < ty));
       if (asa || (u > 0 && v > 0 && u < 1 && v < 1)) { gesto = { t: 'recorte', asa, ini: r, x, y, m }; return; }
+    }
+    if (herramienta?.tipo === 'foco') {
+      const [x, y] = aArchivo(p), q = mascaras.mapa; if (!q) return avisar('Espera a que termine el análisis de distancias.'); const u = Math.round(Math.min(1, Math.max(0, x)) * (q.w - 1)), v = Math.round(Math.min(1, Math.max(0, y)) * (q.h - 1)); tomar(null); return aplicar({ foco: +q.d[v * q.w + u].toFixed(3) });
+    }
+    if (herramienta?.tipo === 'negro' || herramienta?.tipo === 'blanco') {
+      const [x, y] = aFoto(p, m), im = motor.miniatura({ ...ajustes, niveles: null, marco: '', grano: 0 }, 512), X = Math.round((x / m.w) * im.width), Y = Math.round((y / m.h) * im.height), t = herramienta.tipo; if (X < 0 || Y < 0 || X >= im.width || Y >= im.height) return;
+      const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, Y - 1); j <= Math.min(im.height - 1, Y + 1); j++) for (let i = Math.max(0, X - 1); i <= Math.min(im.width - 1, X + 1); i++) { n++; for (let k = 0; k < 3; k++) s[k] += im.data[(j * im.width + i) * 4 + k] / 255; }
+      const nv = {}; ['r', 'g', 'b'].forEach((k, i) => { const q = [...(ajustes.niveles?.[k] ?? [0, 1, 1, 0, 1])], v = +(s[i] / n).toFixed(4); if (t === 'negro') q[0] = Math.min(v, q[2] - 0.05); else q[2] = Math.max(v, q[0] + 0.05); nv[k] = q; }); tomar(null);
+      return aplicar({ niveles: { ...ajustes.niveles, ...nv } });
+    }
+    if (!herramienta && pestana === 'efectos') {
+      const [x, y] = aFoto(p, m), l = asas(mostrados(), m), R = (15 * dpr()) / vista.zoom, q = l.filter((s) => s.mueve && Math.hypot(s.x - x, s.y - y) < R).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+      if (q) { if (q.luz != null) ctxE.elegirLuz(q.luz); gesto = { t: 'asa', q, dx: q.x - x, dy: q.y - y, m, i: l.indexOf(q) }; return; }
     }
     if (herramienta?.tipo === 'pincel') { const [x, y] = aArchivo(p); gesto = { t: 'trazo', q: { z: herramienta.zona, r: +radioPincel().toFixed(5), ...(herramienta.borra ? { b: 1 } : {}), p: [+x.toFixed(4), +y.toFixed(4)] }, antes: ajustes.trazos ?? [] }; cambiar({ trazos: [...gesto.antes, gesto.q] }); return pedir(); }
     if (herramienta?.tipo === 'mancha') {
@@ -458,11 +584,12 @@ lienzo.addEventListener('pointermove', (e) => {
   if (gesto.t === 'mover') { if (vista.entera) return; vista.x -= (e.movementX * dpr()) / vista.zoom; vista.y -= (e.movementY * dpr()) / vista.zoom; pedir(); }
   if (gesto.t === 'recorte') { const [x, y] = aFoto(p, gesto.m); moverRecorte(gesto.ini, gesto.asa, (x - gesto.x) / gesto.m.w, (y - gesto.y) / gesto.m.h); }
   if (gesto.t === 'trazo') { const [x, y] = aArchivo(p), q = gesto.q.p, { w, h } = motor.foto; if (Math.hypot((x - q.at(-2)) * w, (y - q.at(-1)) * h) < gesto.q.r * Math.max(w, h) * 0.18) return; gesto.q = { ...gesto.q, p: [...q, +x.toFixed(4), +y.toFixed(4)] }; cambiar({ trazos: [...gesto.antes, gesto.q] }); pedir(); }
+  if (gesto.t === 'asa') { const [x, y] = aFoto(p, gesto.m); cambiar(gesto.q.mueve(x + gesto.dx, y + gesto.dy)); clearTimeout(relojLento); relojLento = setTimeout(() => ponerControles(ajustes, !porId(ajustes.pelicula).neutra), 60); pedir(); }
   if (gesto.t === 'texto') { const [x, y] = aFoto(p, gesto.m), l = ajustes.textos.libres.map((t, i) => (i === gesto.i ? { ...t, x: Math.min(1, Math.max(0, gesto.ox + (x - gesto.x) / gesto.m.w)), y: Math.min(1, Math.max(0, gesto.oy + (y - gesto.y) / gesto.m.h)) } : t)); cambiar({ textos: { ...ajustes.textos, libres: l } }); pedir(); }
 });
 lienzo.addEventListener('lostpointercapture', () => { lienzo.classList.remove('arrastra'); const g = gesto; gesto = null; if (g && g.t !== 'mover') soltar(); });
 lienzo.addEventListener('pointerleave', () => { if (cursor) { cursor = null; pedir(); } });
-lienzo.addEventListener('dblclick', (e) => { if (!herramienta && pestana !== 'encuadre') vista.entera ? acercar(1, ...enLienzo(e)) : entera(); });
+lienzo.addEventListener('dblclick', (e) => { if (pestana === 'efectos') { const [x, y] = aFoto(enLienzo(e)), q = asas(mostrados(), medidas()).find((s) => s.tipo === 'rombo' && Math.hypot(s.x - x, s.y - y) < (15 * dpr()) / vista.zoom); if (q) return aplicar(sub === 'vidrio' ? { centroVidrio: null, giroVidrio: 0 } : { centroLente: null }); } if (!herramienta && pestana !== 'encuadre') vista.entera ? acercar(1, ...enLienzo(e)) : entera(); });
 $('ajustar').onclick = entera; $('cien').onclick = () => acercar(1);
 
 const moverCorte = (v) => { vista.corte = Math.min(1, Math.max(0, v)); pedir(); };
@@ -509,6 +636,6 @@ export const ajustesActuales = () => ajustes;
 /** Aplica desde fuera (por ejemplo, al pegar un revelado en la biblioteca). */
 export const ponerAjustes = (a) => aplicar(a);
 export async function iniciar() {
-  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; irA('pelicula'); reflejar();
+  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; irASub('efectos', 'lente'); await prepararTira(p); irA('pelicula'); reflejar();
 }
-export const medicion = { motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };
+export const medicion = { irASub, limpiarRuido, aplicarPreajuste, verTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };

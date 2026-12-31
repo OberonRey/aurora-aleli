@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::meta::{self, Meta};
 
-const DATOS: &[&str] = &["recetas", "tableros", "calendario", "libros", "mockups", "preferencias", "estrellas"];
+const DATOS: &[&str] = &["recetas", "tableros", "calendario", "libros", "mockups", "preferencias", "estrellas", "preajustes", "luts", "referencias", "publicaciones", "collages", "videos"];
 
 pub struct Biblioteca {
     pub raiz: PathBuf,
@@ -68,7 +68,7 @@ fn recorrer(d: &Path, fondo: u8, sale: &mut Vec<PathBuf>) {
 
 impl Biblioteca {
     pub fn nueva(raiz: PathBuf) -> Self {
-        for d in ["miniaturas", "vistas"] {
+        for d in ["miniaturas", "vistas", "referencias"] {
             let _ = fs::create_dir_all(raiz.join(d));
         }
         let metas = fs::read(raiz.join("miniaturas/datos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -128,6 +128,9 @@ impl Biblioteca {
             return Err("Foto desconocida.".into());
         }
         let lado = if lado <= 400 { 400 } else { 1600 };
+        if tipo == "ref" {
+            return fs::read(self.raiz.join(format!("referencias/{id}-{lado}.jpg"))).map_err(|_| "Referencia no encontrada.".into());
+        }
         if tipo == "vista" {
             let v = self.raiz.join(format!("vistas/{id}{}.jpg", if lado == 400 { "-400" } else { "" }));
             if let Ok(b) = fs::read(v) {
@@ -157,6 +160,39 @@ impl Biblioteca {
         let img = image::load_from_memory(jpg).map_err(|e| e.to_string())?;
         escribir(&self.raiz.join(format!("vistas/{id}-400.jpg")), &comprimir(&img, 400, 86, None)?)?;
         escribir(&self.raiz.join(format!("vistas/{id}.jpg")), jpg)
+    }
+    /// Imágenes que se guardan como referencia. Es una copia: el archivo de donde salió no se toca.
+    pub fn guardar_referencia(&self, id: &str, img: &[u8]) -> Result<Value, String> {
+        if id.len() != 16 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Referencia no válida.".into());
+        }
+        let ruta = |l: u32| self.raiz.join(format!("referencias/{id}-{l}.jpg"));
+        if img.is_empty() {
+            for l in [400, 1600] {
+                let _ = fs::remove_file(ruta(l));
+            }
+            return Ok(Value::Null);
+        }
+        let i = image::load_from_memory(img).map_err(|_| "No se puede leer esa imagen.".to_string())?;
+        for l in [400, 1600] {
+            escribir(&ruta(l), &comprimir(&i, l, 88, None)?)?;
+        }
+        Ok(json!({ "ancho": i.width(), "alto": i.height() }))
+    }
+    /// Vídeos y sonidos elegidos para un montaje: se recuerda dónde están, no se copian.
+    pub fn anotar_medios(&self, rutas: &[PathBuf]) -> Result<Vec<Value>, String> {
+        let p = self.raiz.join("medios.json");
+        let mut m = self.medios();
+        let sale = rutas.iter().filter_map(|r| {
+            let id = id_de(r)?;
+            m.insert(id.clone(), r.clone());
+            Some(json!({ "id": id, "nombre": crate::nombre(r) }))
+        }).collect();
+        escribir(&p, &serde_json::to_vec(&m).unwrap())?;
+        Ok(sale)
+    }
+    pub fn medios(&self) -> HashMap<String, PathBuf> {
+        fs::read(self.raiz.join("medios.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn leer_datos(&self, n: &str) -> Result<String, String> {
         if !DATOS.contains(&n) {

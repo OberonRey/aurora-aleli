@@ -1,0 +1,7 @@
+// Busca en una foto dónde poner otra más pequeña sin tapar caras ni detalles.
+/** `d`: RGBA de w × h (ya encuadrado). Devuelve la esquina [x, y], de 0 a 1, para un recuadro de lado `R`. */
+export function hueco(d, w, h, R = 0.24) {
+  const c = new Float32Array(w * h), Y = new Float32Array(w * h); for (let i = 0; i < w * h; i++) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; Y[i] = 0.299 * r + 0.587 * g + 0.114 * b; const cb = 128 - 0.169 * r - 0.331 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.419 * g - 0.081 * b; c[i] = cr > 135 && cr < 175 && cb > 77 && cb < 126 && Y[i] > 35 && Y[i] < 240 ? 45 : 0; }
+  const S = new Float64Array((w + 1) * (h + 1)); for (let y = 0; y < h; y++) { let f = 0; for (let x = 0; x < w; x++) { const i = y * w + x; f += c[i] + Math.abs(Y[i] - Y[y * w + Math.min(w - 1, x + 1)]) + Math.abs(Y[i] - Y[Math.min(h - 1, y + 1) * w + x]); S[(y + 1) * (w + 1) + x + 1] = S[y * (w + 1) + x + 1] + f; } }
+  let mejor = [0.1, 0.12], v = Infinity; const media = S[S.length - 1] / (w * h) || 1; for (let yy = 0.07; yy <= 0.93 - R + 1e-6; yy += 0.06) for (let xx = 0.07; xx <= 0.93 - R + 1e-6; xx += 0.0575) { const a = Math.round((xx - 0.02) * w), b = Math.round((yy - 0.015) * h), p = Math.round((xx + R + 0.02) * w), q = Math.round((yy + R + 0.015) * h), s = (S[q * (w + 1) + p] - S[b * (w + 1) + p] - S[q * (w + 1) + a] + S[b * (w + 1) + a]) / ((p - a) * (q - b)), centro = Math.max(0, 1 - Math.hypot(xx + R / 2 - 0.5, yy + R / 2 - 0.5) / 0.4), n = s / media + 0.6 * centro + 0.25 * yy; if (n < v) { v = n; mejor = [xx, yy]; } } return mejor;
+}

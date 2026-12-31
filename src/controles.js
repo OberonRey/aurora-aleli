@@ -1,5 +1,5 @@
 // Controles del panel. Cada uno edita un campo de los ajustes de la foto.
-import { AJUSTES, EFECTOS } from './motor/motor.js';
+import { AJUSTES, EFECTOS, conDistancia } from './motor/motor.js';
 import { MARCOS } from './motor/marco.js';
 
 const signo = (v, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d).replace('.', ',')}`;
@@ -12,6 +12,9 @@ const lista = (id, nombre, opciones, extra) => ({ id, nombre, opciones, ...extra
 const hueco = (id) => ({ hueco: id });
 const nombres = (o, ...claves) => Object.entries(o).filter(([k]) => !claves.length || claves.includes(k)).map(([k, v]) => [k, v.nombre]);
 
+/** Apartados de Efectos y los ajustes que encienden algo en cada uno. */
+export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz', 'resplandor'], vidrio: ['Vidrio', 'vidrio'], filtros: ['Filtros', 'estrella', 'niebla'], movimiento: ['Movimiento', 'movimiento'], camara: ['Cámara', 'efecto'] } };
+
 export const PESTANAS = {
   pelicula: [
     { titulo: 'Película', controles: [
@@ -23,6 +26,7 @@ export const PESTANAS = {
       pct('tamGrano', 'Tamaño del grano', 250, { min: 50, soloPelicula: true }),
       pct('radioHalo', 'Extensión del halo', 200, { min: 25, soloPelicula: true }),
     ] },
+    { titulo: 'Tabla de color', si: (a) => a.lut, controles: [pct('fuerzaLut', 'Intensidad de la tabla', 100), { id: 'lut', boton: 'Quitar la tabla', cambia: () => null }] },
     { titulo: 'Fugas de luz', controles: [
       pct('fuga', 'Cantidad', 100),
       lista('tipoFuga', 'Tipo', [['borde', 'Borde'], ['banda', 'Banda'], ['destello', 'Destello'], ['rollo', 'Fin de rollo']], { si: (a) => a.fuga > 0 }),
@@ -44,32 +48,62 @@ export const PESTANAS = {
       bi('tinte', 'Tinte', { pista: 'linear-gradient(to right, #5f9a63, #777, #a866a0)' }),
       bi('saturacion', 'Saturación'),
     ] },
+    { titulo: 'Niveles', controles: [hueco('niveles')] },
     { titulo: 'Curvas', controles: [hueco('curvas')] },
     { titulo: 'Ruedas de color', controles: [hueco('ruedas')] },
     { titulo: 'Mezcla por colores', controles: [hueco('mezcla')] },
     { titulo: 'Detalle', controles: [
-      pct('ruidoLuz', 'Quitar grano digital', 100), pct('ruidoColor', 'Quitar manchas de color', 100), pct('nitidez', 'Nitidez', 100),
+      pct('ruidoLuz', 'Quitar grano digital', 100), pct('ruidoColor', 'Quitar manchas de color', 100), pct('nitidez', 'Nitidez', 100), hueco('ruido'),
     ] },
   ],
   efectos: [
-    { titulo: 'Filtros de lente', controles: [
+    { titulo: '', controles: [hueco('etiquetas')] },
+    { sub: 'lente', titulo: 'Lente', controles: [
+      hueco('lentes'),
+      lista('formaLente', 'Forma de las luces', [['burbuja', 'Burbujas'], ['corazon', 'Corazones'], ['estrella', 'Estrellas'], ['aro', 'Aros']], { si: (a) => a.optica === 'formas' }),
+      pct('desenfoque', 'Desenfoque', 100, { ayuda: 'Como abrir el diafragma', si: (a) => a.optica && a.optica !== 'ojo' }),
+      pct('brilloLente', 'Brillo de las luces', 100, { si: (a) => ['moderna', 'remolino', 'formas', 'anamorfica', 'petalos', 'maqueta'].includes(a.optica) }),
+      pct('haloClasica', 'Halo suave', 100, { si: (a) => a.optica === 'clasica' }),
+      lista('tonoAnam', 'Tratamiento del cristal', [['azul', 'Azul'], ['oro', 'Oro'], ['limpio', 'Limpio']], { si: (a) => a.optica === 'anamorfica' }),
+      pct('destello', 'Rayo de luz', 100, { si: (a) => a.optica === 'anamorfica' }),
+      pct('reflejo', 'Reflejo', 100, { si: (a) => a.optica === 'anamorfica' }),
+      pct('radioPetalo', 'Zona nítida', 60, { si: (a) => a.optica === 'petalos' }),
+      pct('anchoMaqueta', 'Franja nítida', 80, { si: (a) => a.optica === 'maqueta' }),
+      { id: 'giroMaqueta', nombre: 'Inclinación', min: -90, max: 90, paso: 1, texto: grados, si: (a) => a.optica === 'maqueta' },
+      pct('fuerzaOjo', 'Curvatura', 100, { si: (a) => a.optica === 'ojo' }),
+      { id: 'ojoRedondo', casilla: 'Imagen redonda sobre negro', si: (a) => a.optica === 'ojo' },
+      hueco('ancho'),
+    ] },
+    { sub: 'lente', titulo: 'Enfoque', si: conDistancia, controles: [hueco('distancias')] },
+    { sub: 'luz', titulo: 'Reiluminar', controles: [hueco('reluz')] },
+    { sub: 'vidrio', titulo: 'Vidrio delante de la foto', controles: [
+      lista('vidrio', '', [['', 'Ninguno'], ['acanalado', 'Acanalado'], ['esmerilado', 'Esmerilado'], ['cristal', 'Cristal tallado']]),
+      hueco('cristal'),
+      pct('fuerzaVidrio', 'Fuerza', 100, { si: (a) => a.vidrio }),
+      pct('anchoVidrio', 'Grosor del dibujo', 100, { si: (a) => a.vidrio && a.vidrio !== 'cristal' }),
+      { id: 'giroVidrio', nombre: 'Ángulo', min: -180, max: 180, paso: 1, texto: grados, si: (a) => a.vidrio && a.vidrio !== 'esmerilado' },
+      lista('zonaVidrio', 'Dónde', [['todo', 'Toda la foto'], ['fondo', 'Detrás del sujeto'], ['ventana', 'Con una ventana'], ['pintado', 'Pintado']], { si: (a) => a.vidrio && a.vidrio !== 'cristal' }),
+      pct('tamVidrio', 'Tamaño', 100, { min: 10, si: (a) => a.vidrio === 'cristal' || (a.vidrio && a.zonaVidrio === 'ventana') }),
+      hueco('pintavidrio'),
+    ] },
+    { sub: 'filtros', titulo: 'Filtros de lente', controles: [
       pct('estrella', 'Estrella', 100, { ayuda: 'Rayos en los focos de luz pequeños' }),
       lista('puntas', 'Puntas', [[2, '2'], [4, '4'], [6, '6'], [8, '8'], [16, 'Sol']], { si: (a) => a.estrella > 0 }),
       pct('largoEstrella', 'Largo de los rayos', 100, { si: (a) => a.estrella > 0 }),
       pct('giroEstrella', 'Giro', 90, { si: (a) => a.estrella > 0, texto: (v) => `${v}°` }),
       pct('niebla', 'Niebla', 100, { ayuda: 'Filtro difusor: las luces florecen y baja el contraste' }),
     ] },
-    { titulo: 'Movimiento', controles: [
+    { sub: 'movimiento', titulo: 'Movimiento', controles: [
       pct('movimiento', 'Cantidad', 100, { ayuda: 'Exposición larga. Marca el sujeto para que quede nítido' }),
       lista('tipoMov', 'Tipo', [['lineal', 'Lineal'], ['zoom', 'Zoom'], ['giro', 'Giro']], { si: (a) => a.movimiento > 0 }),
       { id: 'anguloMov', nombre: 'Dirección', min: -90, max: 90, paso: 1, texto: (v) => `${signo(v)}°`, si: (a) => a.movimiento > 0 && a.tipoMov === 'lineal' },
     ] },
-    { titulo: 'Sujeto que brilla', controles: [
+    { sub: 'luz', titulo: 'Sujeto que brilla', controles: [
       pct('resplandor', 'Cantidad', 100),
       lista('tonoResplandor', 'Luz', [['luna', 'Luna'], ['mar', 'Mar'], ['natural', 'Natural']], { si: (a) => a.resplandor > 0 }),
       hueco('sujeto'),
     ] },
-    { titulo: 'Cámara antigua', controles: [
+    { sub: 'camara', titulo: 'Cámara antigua', controles: [
       lista('efecto', 'Aparato', nombres(EFECTOS)),
       pct('fuerzaEfecto', 'Intensidad', 100, { si: (a) => a.efecto }),
       { id: 'fechaEfecto', casilla: 'Fecha en la imagen', si: (a) => ['vhs', 'digicam'].includes(a.efecto) },
@@ -171,8 +205,8 @@ export function opciones(nombre, lista, elegir, columna) {
  * Construye las pestañas del panel. `mover(id, v, encuadra)` cambia un valor; `soltar` cierra el cambio;
  * `huecos[nombre](caja)` rellena los controles propios de cada herramienta y puede devolver su `poner(ajustes)`.
  */
-export function crearControles(raiz, { mover, soltar, huecos }) {
-  const todos = [];
+export function crearControles(raiz, { mover, soltar, huecos, alSub }) {
+  const todos = [], subs = {};
   const crear = (def, padre) => {
     if (def.hueco) {
       const caja = el('div', { className: 'hueco' }); padre.append(caja);
@@ -202,13 +236,22 @@ export function crearControles(raiz, { mover, soltar, huecos }) {
   };
   for (const [clave, secciones] of Object.entries(PESTANAS)) {
     const hoja = el('div', { className: 'hoja', id: `hoja-${clave}`, hidden: true }); hoja.setAttribute('role', 'tabpanel');
+    let fila;
     for (const s of secciones) {
-      const sec = el('section', { className: 'seccion' }, el('h3', { textContent: s.titulo }));
+      if (s.sub && !fila) {
+        fila = opciones('', Object.entries(SUBS[clave]).map(([k, [n]]) => [k, n]), (v) => subs[clave](v)); fila.caja.classList.add('subs'); hoja.append(fila.caja);
+        const chips = [...fila.caja.querySelectorAll('.opcion')];
+        subs[clave] = (v) => { fila.poner(v); for (const q of hoja.querySelectorAll('[data-sub]')) q.classList.toggle('fuera', q.dataset.sub !== v); alSub?.(clave, v); };
+        todos.push({ poner: (a) => Object.values(SUBS[clave]).forEach(([, ...ids], i) => chips[i].classList.toggle('con', ids.some((k) => a[k]))) });
+      }
+      const sec = el('section', { className: 'seccion' }, s.titulo ? el('h3', { textContent: s.titulo }) : null);
+      if (s.sub) sec.dataset.sub = s.sub;
+      if (s.si) todos.push({ poner: (a) => { sec.hidden = !s.si(a); } });
       s.controles.forEach((c) => crear(c, sec));
       if (s.finos) { const mas = el('details', {}, el('summary', { textContent: 'Ajuste fino' })); s.finos.forEach((c) => crear(c, mas)); sec.append(mas); }
       hoja.append(sec);
     }
     raiz.append(hoja);
   }
-  return (ajustes, conPelicula) => todos.forEach((c) => c.poner(ajustes, conPelicula));
+  return { poner: (ajustes, conPelicula) => todos.forEach((c) => c.poner(ajustes, conPelicula)), sub: (clave, v) => subs[clave](v) };
 }

@@ -1,9 +1,10 @@
 // Zonas de retrato y sujeto. Se guardan como cajas y trazos, no como imágenes: ocupan poco y se pueden deshacer.
-import { AJUSTES } from './motor/motor.js';
+import { AJUSTES, activos, conDistancia } from './motor/motor.js';
+import * as ia from './ia.js';
+import { caja, enFondo, guiar, mediana } from './mapas.js';
 
 const LADO = 1024, ZONAS = ['piel', 'ojos', 'cejas', 'labios'];
 const paso = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mediana = (v) => (v.length ? [...v].sort((a, b) => a - b)[v.length >> 1] : 0);
 
 /** Luz y color de cada píxel, para separar piel, ojos y labios. */
 function plano({ data, width: w, height: h }) {
@@ -51,18 +52,6 @@ export function segmentarCara(p, [cx, cy, cw, ch]) {
   return sale;
 }
 
-const caja = (v, w, h, r) => {        // media móvil separable
-  const t = new Float32Array(w * h), s = new Float32Array(w * h);
-  for (let y = 0; y < h; y++) { let q = 0; for (let x = -r; x <= r; x++) q += v[y * w + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { t[y * w + x] = q / (2 * r + 1); q += v[y * w + Math.min(w - 1, x + r + 1)] - v[y * w + Math.max(0, x - r)]; } }
-  for (let x = 0; x < w; x++) { let q = 0; for (let y = -r; y <= r; y++) q += t[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { s[y * w + x] = q / (2 * r + 1); q += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
-  return s;
-};
-/** Filtro guiado: ajusta una máscara blanda a los bordes de la imagen. */
-export function guiar(m, g, w, h, r, eps) {
-  const por = (a, b) => a.map((v, i) => v * b[i]), mg = caja(g, w, h, r), mm = caja(m, w, h, r), gg = caja(por(g, g), w, h, r), gm = caja(por(g, m), w, h, r);
-  const a = gm.map((v, i) => (v - mg[i] * mm[i]) / (gg[i] - mg[i] ** 2 + eps)), b = mm.map((v, i) => v - a[i] * mg[i]), A = caja(a, w, h, r), B = caja(b, w, h, r);
-  return g.map((v, i) => Math.min(1, Math.max(0, A[i] * v + B[i])));
-}
 /** Sujeto aproximado: parte de las caras (o del centro) y aprende los colores de figura y fondo. */
 export function segmentarSujeto(img, caras) {
   const p = plano(img), { w, h, y: Y, a: A, b: B } = p, n = w * h, previa = new Float32Array(n);
@@ -100,12 +89,35 @@ function desgirar(c, W, H, img, g) {
 
 export class Mascaras {
   constructor(motor) { this.motor = motor; this.olvidar(); }
-  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; }
+  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.mapa = this.figura = null; if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); }
   /** La foto sin película ni recorte, girada `g` cuartos de vuelta. */
   base(g = 0, lado = LADO) {
     const k = `${g}-${lado}`;
     return (this.bases[k] ??= this.motor.miniatura({ ...AJUSTES, pelicula: 'neutra', giro: g }, lado));
   }
+  /** Qué mapas de IA hacen falta para ver estos ajustes. */
+  async faltan(a0) {
+    const a = activos(a0), hay = await ia.estado(), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
+    const fig = auto || conDistancia(a) || a.reluz || (a.vidrio && a.vidrio !== 'cristal' && a.zonaVidrio === 'fondo');
+    return [hay.distancia && (conDistancia(a) || a.reluz) && 'distancia', hay.sujeto && fig && 'sujeto'].filter((k) => k && !(k in this.ia));
+  }
+  /** Calcula los mapas que falten. Devuelve si ha cambiado algo. */
+  preparar(...x) { const r = (this.cola ?? Promise.resolve()).then(() => this.#preparar(...x)); this.cola = r.catch(() => {}); return r; }
+  async #preparar(a, avisar, alPaso) {
+    const foto = this.motor.foto, f = await this.faltan(a); if (!f.length || !foto) return false;
+    const b = this.base(0), img = new OffscreenCanvas(b.width, b.height); img.getContext('2d').putImageData(b, 0, 0); avisar?.(true);
+    try {
+      for (const k of f) { if (!(await ia.estado())[k]) continue; const r = await ia[k](img).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); } }
+    } finally { avisar?.(false); }
+    this.clave.distancia = this.clave.sujeto = ''; return true;
+  }
+  /** Ajusta los mapas a los bordes de la foto, en otro hilo para no parar la ventana. */
+  async #mapas(b) {
+    const m = await enFondo({ w: b.width, h: b.height, rgba: b.data, distancia: this.ia.distancia, sujeto: this.ia.sujeto });
+    this.figura = m.m; this.mapa = m.d && { w: b.width, h: b.height, d: m.d, foco: m.foco }; this.clave.distancia = null;
+  }
+  /** Tamaño de las máscaras: el lado largo mide LADO. */
+  medida() { const { foto } = this.motor, k = LADO / Math.max(foto.w, foto.h); return [Math.round(foto.w * k), Math.round(foto.h * k)]; }
   async detectar(g, buscar) {
     const img = this.base(g), gris = new Uint8Array(img.width * img.height);
     for (let i = 0; i < gris.length; i++) gris[i] = 0.299 * img.data[i * 4] + 0.587 * img.data[i * 4 + 1] + 0.114 * img.data[i * 4 + 2];
@@ -129,7 +141,9 @@ export class Mascaras {
     const { foto } = this.motor; if (!foto) return false;
     const k = LADO / Math.max(foto.w, foto.h), W = Math.round(foto.w * k), H = Math.round(foto.h * k); let cambio = false;
     const de = (zs) => (a.trazos ?? []).filter((t) => zs.includes(t.z));
-    const kr = JSON.stringify([a.caras, de(ZONAS)]), ks = JSON.stringify([de(['sujeto']), de(['sujeto']).some((t) => t.auto) && a.caras]);
+    if (this.mapa && this.clave.distancia !== this.mapa) { this.clave.distancia = this.mapa; cambio = true; this.motor.ponerDistancia(this.mapa.w, this.mapa.h, this.mapa.d, this.mapa.foco); }
+    const kr = JSON.stringify([a.caras, de(ZONAS)]), A = activos(a), fig = !!this.figura && !!(conDistancia(A) || A.reluz || (A.vidrio && A.zonaVidrio === 'fondo'));
+    const ks = JSON.stringify([de(['sujeto', 'vidrio']), de(['sujeto']).some((t) => t.auto) && !this.figura && a.caras, fig, !!this.figura]);
     if (kr !== this.clave.retrato) {
       this.clave.retrato = kr; cambio = true;
       if (!a.caras?.length && !de(ZONAS).length) { this.motor.ponerMascara('retrato'); for (const z of ZONAS) delete this.lienzos[z]; } else {
@@ -145,14 +159,17 @@ export class Mascaras {
     }
     if (ks !== this.clave.sujeto) {
       this.clave.sujeto = ks; cambio = true;
-      if (!de(['sujeto']).length) { this.motor.ponerMascara('sujeto'); delete this.lienzos.sujeto; } else {
+      if (!de(['sujeto', 'vidrio']).length && !fig) { this.motor.ponerMascara('sujeto'); delete this.lienzos.sujeto; delete this.lienzos.vidrio; } else {
         const l = (this.lienzos.sujeto = lienzo(W, H)), c = l.getContext('2d', { willReadFrequently: true }), auto = de(['sujeto']).find((t) => t.auto);
-        if (auto) { const img = this.base(auto.g, 384), m = segmentarSujeto(img, (a.caras ?? []).filter((q) => q[4] === auto.g)); c.imageSmoothingQuality = 'high'; desgirar(c, W, H, deAlfa(m, img.width, img.height), auto.g); }
+        const img0 = this.base(0);
+        if ((auto || (fig && !de(['sujeto']).length)) && this.figura) c.drawImage(deAlfa(this.figura, img0.width, img0.height), 0, 0, W, H);
+        else if (auto) { const img = this.base(auto.g, 384), m = segmentarSujeto(img, (a.caras ?? []).filter((q) => q[4] === auto.g)); c.imageSmoothingQuality = 'high'; desgirar(c, W, H, deAlfa(m, img.width, img.height), auto.g); }
         this.#trazos(c, 'sujeto', a, W, H);
         const b = lienzo(W / 4, H / 4), cb = b.getContext('2d'); cb.filter = `blur(${(LADO / 4) * 0.045}px)`; cb.drawImage(l, 0, 0, b.width, b.height);
         const f = lienzo(W, H), cf = f.getContext('2d'); cf.drawImage(b, 0, 0, W, H);
         const d = c.getImageData(0, 0, W, H).data, e = cf.getImageData(0, 0, W, H).data, rgba = new Uint8Array(W * H * 4);
         for (let i = 0; i < W * H; i++) { rgba[i * 4] = d[i * 4 + 3]; rgba[i * 4 + 1] = e[i * 4 + 3]; }
+        if (de(['vidrio']).length) { const v = (this.lienzos.vidrio = lienzo(W, H)).getContext('2d', { willReadFrequently: true }); this.#trazos(v, 'vidrio', a, W, H); const q = v.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) rgba[i * 4 + 2] = q[i * 4 + 3]; } else delete this.lienzos.vidrio;
         this.motor.ponerMascara('sujeto', W, H, rgba);
       }
     }

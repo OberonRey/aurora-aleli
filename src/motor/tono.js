@@ -27,14 +27,18 @@ export function deRueda([x, y]) {
 
 export const N_TONO = 1024;
 /** RGBA de coma flotante, o null si no hay nada que aplicar. */
-export function tablaTono({ curvas, ruedas }) {
-  if (!curvas && !ruedas) return null;
+/** Niveles de un canal: [negro, medio, blanco, salida oscura, salida clara], con el medio como gamma. */
+export const nivel = ([n, g, b, sn, sb]) => (x) => sn + (sb - sn) * Math.min(1, Math.max(0, (x - n) / Math.max(b - n, 1e-3))) ** (1 / g);
+export function tablaTono({ curvas, ruedas, niveles }) {
+  if (!curvas && !ruedas && !niveles) return null;
+  const nv = ['m', 'r', 'g', 'b'].map((c) => (niveles?.[c] ? nivel(niveles[c]) : (x) => x));
   const f = ['m', 'r', 'g', 'b'].map((c) => (curvas?.[c] ? monotona(curvas[c]) : (x) => x));
   const cero = [0, 0, 0], q = { s: ruedas?.s ?? cero, m: ruedas?.m ?? cero, a: ruedas?.a ?? cero };
   const s = deRueda(q.s), m = deRueda(q.m), a = deRueda(q.a), t = new Float32Array(N_TONO * 4);
   for (let i = 0; i < N_TONO; i++) {
-    const x = i / (N_TONO - 1);
+    const x0 = i / (N_TONO - 1);
     for (let k = 0; k < 3; k++) {
+      const x = nv[0](nv[k + 1](x0));
       const alza = (s[k] + q.s[2]) * 0.25, gana = 1 + (a[k] + q.a[2]) * 0.5, gamma = 2 ** ((m[k] + q.m[2]) * 1.0);
       const y = Math.max(0, x * gana + alza * (1 - x)) ** (1 / gamma);
       t[i * 4 + k] = Math.min(1, Math.max(0, f[0](Math.min(1, f[k + 1](Math.min(1, y))))));

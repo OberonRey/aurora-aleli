@@ -5,13 +5,27 @@ Revelado de fotos con película, para Windows. No se conecta a Internet: las fot
 Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
-- **Revelar**: películas, curvas, ruedas de color, mezcla por colores, medidores, efectos, recorte, perfiles de lente, retoque de retrato, marcos y textos.
-- **Mockups**: la foto en escenas dibujadas por la app.
+- **Revelar**: películas, preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, perfiles de lente, retrato, marcos y textos.
+- **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
+- **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
+- **Vídeo**: fotos y clips con 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
 - **Calendario**: sesiones y entregas, con archivo `.ics` y hoja de sesión.
-- **Libro**: maqueta a doble página y PDF para imprenta con sangrado, corte y lomo.
 
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
+
+## Funciones con IA
+
+El desenfoque por distancia, las luces, el recorte del sujeto y la reducción de ruido usan modelos que funcionan en la tarjeta gráfica del PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
+
+| Archivo en `modelos` | Origen | Licencia |
+|---|---|---|
+| `distancia.onnx` | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | Apache 2.0 |
+| `sujeto.onnx` | [BiRefNet lite](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX) | MIT |
+| `ruido.onnx`, `scunet_color_real_psnr.onnx.data` | [SCUNet](https://github.com/cszn/SCUNet), convertido por [Heliosoph](https://huggingface.co/Heliosoph/scunet-onnx) | Apache 2.0 |
+| `onnxruntime.dll`, `DirectML.dll` | ONNX Runtime 1.24.4 y DirectML, de Microsoft | MIT y licencia de Microsoft |
+
+La carpeta no está en el repositorio: viene en el ZIP de cada versión.
 
 ## Desarrollo
 
@@ -35,11 +49,14 @@ Comandos:
 - `src/motor/geometria.js`, `tono.js`, `marco.js`, `exif.js`, `exportar.js`: recorte y lente, curvas y color, bordes, datos de cámara y archivos de salida.
 - `src/app.js`: cambio de sala. `src/revelar.js`: sala de revelado. `src/salas`: las demás.
 - `src/controles.js`, `src/laboratorio.js`, `src/mascaras.js`, `src/capa.js`: controles, color y medidores, zonas de la cara y del sujeto, y lo que se dibuja encima.
+- `src/motor/lente.js`, `src/motor/optica.js`: lentes, cristales y luces. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
+- `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
+- `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
 - `src/pdf.js`, `src/imprentas.js`: PDF de imprenta y medidas de cada una.
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.
 
-`Alt+1` a `Alt+6` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar.
+`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar.
 
 ## Películas con datos
 
@@ -57,4 +74,5 @@ El código de Aurora Aleli tiene licencia [MIT](LICENSE). Lo siguiente es de ter
 - Tablas de `src/peliculas`: derivadas de spektrafilm, CC BY-SA 4.0. Atribución y cambios en esa misma carpeta.
 - `src/lentes/lentes.json`: derivado de la base de [Lensfun](https://lensfun.github.io), CC BY-SA 3.0. Se rehace con `herramientas/generar_lentes.py`.
 - LibRaw: LGPL 2.1 o CDDL 1.0.
+- Modelos de IA y motor de Microsoft: ver la tabla de «Funciones con IA».
 - Los nombres de películas reales son marcas de sus dueños y solo indican el origen de los datos.
