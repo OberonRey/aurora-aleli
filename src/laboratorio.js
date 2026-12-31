@@ -6,13 +6,14 @@ const dpr = () => window.devicePixelRatio || 1;
 function hoja(c) { const w = (c.width = Math.round(c.clientWidth * dpr())), h = (c.height = Math.round(c.clientHeight * dpr())); return [c.getContext('2d'), w, h]; }
 
 // ---- Curvas ----
-const CANAL = { m: ['Luz', '#ececec'], r: ['Rojo', '#ff7d75'], g: ['Verde', '#79d387'], b: ['Azul', '#7ba4ff'] };
-export function editorCurvas(caja, { mover, soltar }) {
-  let canal = 'm', curvas = null, sel = -1;
+const CANAL = { l: ['Luz', '#e9d8b0'], m: ['RGB', '#ececec'], r: ['Rojo', '#ff7d75'], g: ['Verde', '#79d387'], b: ['Azul', '#7ba4ff'] };
+/** `tomar()` activa la herramienta para mover la curva desde la foto; `api` recibe lo que esa herramienta usa. */
+export function editorCurvas(caja, { mover, soltar, tomar, api = {} }) {
+  let canal = 'l', curvas = null, sel = -1, hist = null, deFoto = null;
   const lienzo = el('canvas', { className: 'curvas', tabIndex: 0 });
   lienzo.setAttribute('role', 'application'); lienzo.setAttribute('aria-label', 'Curva. Clic añade un punto, arrastrar lo mueve, doble clic o Supr lo quita');
-  const fichas = opciones('', Object.entries(CANAL).map(([k, v]) => [k, v[0]]), (k) => { canal = k; sel = -1; fichas.poner(k); pintar(); });
-  caja.append(fichas.caja, lienzo); fichas.poner(canal);
+  const fichas = opciones('', Object.entries(CANAL).map(([k, v]) => [k, v[0]]), (k) => { canal = k; sel = -1; fichas.poner(k); nota.textContent = k === 'l' ? 'Cambia la luz sin mover los colores.' : ''; pintar(); });
+  const nota = el('p', { className: 'nota' }); caja.append(fichas.caja, lienzo); if (tomar) caja.append(tomar); caja.append(nota); fichas.poner(canal);
   const puntos = () => curvas?.[canal] ?? [[0, 0], [1, 1]];
   const fijar = (p) => {
     const recta = p.length === 2 && p[0][0] === 0 && p[0][1] === 0 && p[1][0] === 1 && p[1][1] === 1;
@@ -22,10 +23,11 @@ export function editorCurvas(caja, { mover, soltar }) {
   function pintar() {
     if (!lienzo.clientWidth) return;
     const [c, w, h] = hoja(lienzo), m = 7 * dpr(), X = (x) => m + x * (w - 2 * m), Y = (y) => h - m - y * (h - 2 * m);
+    if (hist) { const q = hist[canal], t = [...q].sort((x, y) => y - x)[4] || 1; c.fillStyle = CANAL[canal][1]; c.globalAlpha = 0.16; c.beginPath(); c.moveTo(X(0), Y(0)); q.forEach((v, i) => c.lineTo(X(i / (q.length - 1)), Y(Math.min(1, v / t) * 0.8))); c.lineTo(X(1), Y(0)); c.fill(); c.globalAlpha = 1; }
     c.strokeStyle = '#333'; c.lineWidth = dpr();
     for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(X(i / 4), Y(0)); c.lineTo(X(i / 4), Y(1)); c.moveTo(X(0), Y(i / 4)); c.lineTo(X(1), Y(i / 4)); c.stroke(); }
     c.strokeStyle = '#4a4a4a'; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(1), Y(1)); c.stroke();
-    for (const k of ['r', 'g', 'b', 'm'].filter((x) => x !== canal && curvas?.[x]).concat(canal)) {
+    for (const k of ['r', 'g', 'b', 'm', 'l'].filter((x) => x !== canal && curvas?.[x]).concat(canal)) {
       const f = monotona(curvas?.[k] ?? [[0, 0], [1, 1]]); c.globalAlpha = k === canal ? 1 : 0.35; c.strokeStyle = CANAL[k][1]; c.lineWidth = 1.6 * dpr(); c.beginPath();
       for (let i = 0; i <= 100; i++) c.lineTo(X(i / 100), Y(Math.min(1, Math.max(0, f(i / 100))))); c.stroke();
     }
@@ -52,20 +54,33 @@ export function editorCurvas(caja, { mover, soltar }) {
     if (e.key === ' ') { e.preventDefault(); sel = (sel + 1) % p.length; pintar(); }
     if (d && sel >= 0) { e.preventDefault(); p[sel][1] = Math.min(1, Math.max(0, p[sel][1] + d[1] / 100)); if (sel && sel < p.length - 1) p[sel][0] = Math.min(p[sel + 1][0] - 0.01, Math.max(p[sel - 1][0] + 0.01, p[sel][0] + d[0] / 100)); fijar(p); soltar(); }
   });
+  // Desde la foto: el punto que tocas aparece en la curva y sube o baja con el ratón.
+  Object.assign(api, {
+    canal: () => canal, visible: () => lienzo.clientWidth > 0,
+    histograma(im) { hist = { l: new Float32Array(64), m: new Float32Array(64), r: new Float32Array(64), g: new Float32Array(64), b: new Float32Array(64) }; const d = im.data; for (let i = 0; i < d.length; i += 4) { const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; hist.l[l >> 2]++; hist.m[d[i] >> 2]++; hist.m[d[i + 1] >> 2]++; hist.m[d[i + 2] >> 2]++; hist.r[d[i] >> 2]++; hist.g[d[i + 1] >> 2]++; hist.b[d[i + 2] >> 2]++; } pintar(); },
+    toma([r, g, b]) {
+      const x = Math.min(0.985, Math.max(0.015, { l: 0.2126 * r + 0.7152 * g + 0.0722 * b, m: 0.2126 * r + 0.7152 * g + 0.0722 * b, r, g, b }[canal])), p = puntos().map((q) => [...q]);
+      sel = p.findIndex((q) => Math.abs(q[0] - x) < 0.05); if (sel < 0) { if (p.length >= 12) return false; const q = [+x.toFixed(4), +monotona(p)(x).toFixed(4)]; p.push(q); p.sort((u, v) => u[0] - v[0]); sel = p.indexOf(q); }
+      deFoto = { p, y: p[sel][1] }; pintar(); return true;
+    },
+    sube(d) { if (!deFoto) return; const p = deFoto.p.map((q) => [...q]); p[sel][1] = Math.min(1, Math.max(0, deFoto.y + d)); fijar(p); },
+    deja() { deFoto = null; },
+  });
   new ResizeObserver(pintar).observe(lienzo);
-  return (a) => { curvas = a.curvas; pintar(); };
+  return (a) => { curvas = a.curvas; nota.textContent = canal === 'l' ? 'Cambia la luz sin mover los colores.' : ''; pintar(); };
 }
 
 // ---- Ruedas ----
 export function editorRuedas(caja, { mover, soltar }) {
-  let ruedas = null; const pintores = [];
-  for (const [k, nombre] of [['s', 'Sombras'], ['m', 'Medios'], ['a', 'Luces']]) {
+  let ruedas = null; const pintores = [], reja = el('div', { className: 'ruedas' }); caja.append(reja);
+  const pon = (k, x) => { const q = { ...ruedas, [k]: x }; ruedas = Object.values(q).every((r) => r.every((n) => !n)) ? null : q; mover('ruedas', ruedas); };
+  for (const [k, nombre] of [['g', 'General'], ['s', 'Sombras'], ['m', 'Medios'], ['a', 'Luces']]) {
     const lienzo = el('canvas', { className: 'rueda', tabIndex: 0, title: 'Arrastra para teñir. Doble clic para centrar' });
     lienzo.setAttribute('role', 'application'); lienzo.setAttribute('aria-label', `Tinte de ${nombre.toLowerCase()}. Flechas para mover`);
     const v = () => ruedas?.[k] ?? [0, 0, 0];
-    const fijar = (x) => { const q = { ...ruedas, [k]: x }; ruedas = Object.values(q).every((r) => r.every((n) => !n)) ? null : q; mover('ruedas', ruedas); pintar(); };
+    const fijar = (x) => { pon(k, x); pintar(); };
     const brillo = deslizador({ id: `rueda-${k}`, nombre: 'Luz', min: -100, max: 100, texto: (x) => signo(x), inicial: 0 }, (x) => fijar([v()[0], v()[1], x / 100]), soltar);
-    caja.append(el('div', { className: 'bloque-rueda' }, lienzo, el('div', {}, el('b', { textContent: nombre }), brillo.caja)));
+    reja.append(el('div', { className: 'bloque-rueda' }, el('b', { textContent: nombre }), lienzo, brillo.caja));
     let fondo;
     const pintar = () => {
       if (!lienzo.clientWidth) return;
@@ -91,7 +106,8 @@ export function editorRuedas(caja, { mover, soltar }) {
     new ResizeObserver(pintar).observe(lienzo);
     pintores.push(() => { brillo.poner(Math.round(v()[2] * 100)); pintar(); });
   }
-  return (a) => { ruedas = a.ruedas; pintores.forEach((p) => p()); };
+  const eq = deslizador({ id: 'rueda-b', nombre: 'Equilibrio', ayuda: 'A la izquierda manda el tinte de las sombras; a la derecha, el de las luces', min: -100, max: 100, texto: (x) => signo(x), inicial: 0 }, (x) => pon('b', [x / 100, 0, 0]), soltar); caja.append(eq.caja);
+  return (a) => { ruedas = a.ruedas; pintores.forEach((p) => p()); eq.poner(Math.round((a.ruedas?.b?.[0] ?? 0) * 100)); };
 }
 
 // ---- Mezcla: ocho familias alrededor del círculo de color de OKLab ----
@@ -108,6 +124,17 @@ export function editorMezcla(caja, { mover, soltar }) {
   const marcar = () => b.forEach((x, j) => { x.setAttribute('aria-checked', j === i); x.classList.toggle('tocada', !!mezcla?.[j]?.some(Boolean)); });
   const poner = () => { titulo.textContent = FAMILIAS[i][0]; ds.forEach((d, k) => d.poner(v()[k])); marcar(); };
   return (a) => { mezcla = a.mezcla; poner(); };
+}
+
+// ---- Primarios ----
+const PRIM = [['Rojo', '#d8574b', 'Hacia naranja o hacia magenta'], ['Verde', '#5aa552', 'Hacia cian o hacia amarillo'], ['Azul', '#5478d8', 'Hacia violeta o hacia cian']];
+const PISTAS = ['linear-gradient(to right, #c2508f, #cf4b40, #d08a3a)', 'linear-gradient(to right, #b0a63a, #55a34c, #3aa39a)', 'linear-gradient(to right, #3a94b8, #4f72d2, #8a5cc4)'];
+export function editorPrimarios(caja, { mover, soltar }) {
+  let v = null; const pon = (i, x) => { const q = [...(v ?? [0, 0, 0, 0, 0, 0, 0])]; q[i] = x; v = q.some(Boolean) ? q : null; mover('primarios', v); };
+  const una = (i, nombre, extra) => { const d = deslizador({ id: `prim-${i}`, nombre, min: -100, max: 100, texto: (x) => signo(x), inicial: 0, ...extra }, (x) => pon(i, x), soltar); caja.append(d.caja); return d; };
+  const ds = []; PRIM.forEach(([n, c, ayuda], k) => { caja.append(el('b', { className: 'primario', textContent: n, style: `--c:${c}` })); ds.push(una(k * 2, 'Tono', { ayuda, pista: PISTAS[k] }), una(k * 2 + 1, 'Pureza')); });
+  caja.append(el('b', { className: 'primario', textContent: 'Sombras', style: '--c:#555' })); ds.push(una(6, 'Tinte', { pista: 'linear-gradient(to right, #4d8a52, #555, #96588f)' }));
+  return (a) => { v = a.primarios; ds.forEach((d, i) => d.poner(v?.[i] ?? 0)); };
 }
 
 // ---- Medidores ----

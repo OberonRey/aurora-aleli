@@ -5,16 +5,17 @@ import { A_TRABAJO, abrirTablas, balance, inversa, mulM, preparar } from './curv
 import { PELICULAS, porId } from './peliculas.js';
 import { encuadre, lente } from './geometria.js';
 import { medidas } from './marco.js';
-import { N_TONO, tablaTono } from './tono.js';
+import { N_TONO, deprimarios, tablaTono } from './tono.js';
 
 export const AJUSTES = Object.freeze({
   pelicula: 'jara', intensidad: 100,
-  exposicion: 0, contraste: 0, copia: 0,
-  temperatura: 0, tinte: 0, saturacion: 0,
+  exposicion: 0, contraste: 0, copia: 0, forzado: 0, blancos: 0, negros: 0,
+  temperatura: 0, tinte: 0, saturacion: 0, vibranza: 0,
+  pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, pielRef: null, primarios: null,
   grano: 100, tamGrano: 100, halo: 100, radioHalo: 100,
   luces: 0, sombras: 0, vineta: 0,
   ruidoLuz: 0, ruidoColor: 0, nitidez: 0,
-  giro: 0, voltear: false, angulo: 0, perspV: 0, perspH: 0, recorte: null, proporcion: '',
+  giro: 0, voltear: false, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, recorte: null, proporcion: '',
   lente: false, distorsion: 0, aberracion: 0, vinLente: 0,
   curvas: null, ruedas: null, mezcla: null,
   niebla: 0, estrella: 0, puntas: 4, largoEstrella: 50, giroEstrella: 45,
@@ -47,6 +48,10 @@ const ZONAS_VIDRIO = ['todo', 'fondo', 'ventana', 'pintado'];
 const TONO_ANAM = { azul: [0.16, 0.42, 1.6], oro: [1.5, 0.78, 0.22], limpio: [0.9, 0.95, 1.0] };
 /** Lentes que necesitan saber a qué distancia está cada cosa. */
 export const conDistancia = (a) => ['moderna', 'clasica', 'remolino', 'formas', 'anamorfica'].includes(a.optica);
+/** Tono y croma medios de la piel en OKLab. */
+export const PIEL = [0.92, 0.085];
+/** Forzar el revelado sube contraste y grano; tirar los baja. Sin película no hay nada que forzar. */
+const forzar = (a, k) => (a.forzado && !porId(a.pelicula).neutra ? k ** a.forzado : 1);
 const linealDe = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
 const LADO_LENTE = 1600;
 
@@ -61,7 +66,7 @@ export const EFECTOS = {
 };
 
 const LADO_HALO = 1280;   // el halo se calcula siempre a este tamaño: vista y exportación coinciden
-const FONDO = [0.106, 0.106, 0.106];
+const FONDO = [0.09, 0.09, 0.09];
 const preparadas = new Map(PELICULAS.filter((p) => !p.datos).map((p) => [p.id, preparar(p)]));
 
 /** Lee del disco las películas con datos. */
@@ -300,7 +305,7 @@ export class Motor {
     gl.uniform2f(u.u_tam, e.w, e.h);
     gl.uniform2f(u.u_tamF, foto.w, foto.h);
     gl.uniformMatrix3fv(u.u_mapa, true, e.M);
-    gl.uniform1i(u.u_remuestra, a.angulo || a.perspV || a.perspH || L ? 1 : 0);
+    gl.uniform1i(u.u_remuestra, a.angulo || a.perspV || a.perspH || a.aspecto || L ? 1 : 0);
     gl.uniform1i(u.u_lente, L ? 1 : 0);
     if (L) {
       gl.uniform4f(u.u_dist, L.q[0], L.q[1], L.q[2], L.q[3]);
@@ -309,6 +314,7 @@ export class Motor {
       gl.uniform3f(u.u_radios, L.radio, L.radioVin, L.escala);
     }
     gl.uniform4f(u.u_tonal, a.luces / 100, a.sombras / 100, a.vineta / 100, (a.preexp / 100) ** 1.5 * 0.22);
+    gl.uniform2f(u.u_puntas, a.blancos / 100, a.negros / 100);
     gl.uniform3fv(u.u_tonoPre, LUZ_PREVIA[a.tonoPre] ?? LUZ_PREVIA.neutro);
     gl.uniformMatrix3fv(u.u_fotoACurva, true, foto.fotoACurva);
     gl.uniformMatrix3fv(u.u_curvaATrabajo, true, foto.desdeCurva);
@@ -317,7 +323,7 @@ export class Motor {
     gl.uniformMatrix3fv(u.u_balance, true, balance(a.temperatura, a.tinte));
     gl.uniform1i(u.u_camara, porId(a.pelicula).datos ? 1 : 0);
     gl.uniform1f(u.u_exposicion, 2 ** a.exposicion);
-    gl.uniform1f(u.u_contraste, 2 ** (a.contraste / 125));
+    gl.uniform1f(u.u_contraste, 2 ** (a.contraste / 125) * forzar(a, 1.13));
     this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara);
   }
   #conCruda(u, exacta) {
@@ -408,7 +414,7 @@ export class Motor {
     const geo = this.#geometria(a);
     this.#luces(a); this.#lente(a, geo);
     this.conOptica = this.hayLente || !!a.reluz || !!a.vidrio || a.optica === 'ojo';
-    const clave = JSON.stringify([a.exposicion, a.contraste, a.luces, a.sombras, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, this.versionFoto]]);
+    const clave = JSON.stringify([a.exposicion, a.contraste, a.luces, a.sombras, a.blancos, a.negros, a.forzado, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, this.versionFoto]]);
     if (clave !== this.claveHalo) {
       this.claveHalo = clave; this.claveOptica = '';
       const e = encuadre(a, foto.w, foto.h);
@@ -445,7 +451,7 @@ export class Motor {
       if (luces) this.#destellos(a);
     }
   }
-  #geometria(a) { return [a.giro, a.voltear, a.angulo, a.perspV, a.perspH, a.recorte, a.lente, a.distorsion, a.aberracion, a.vinLente]; }
+  #geometria(a) { return [a.giro, a.voltear, a.angulo, a.perspV, a.perspH, a.aspecto, a.recorte, a.lente, a.distorsion, a.aberracion, a.vinLente]; }
 
   /** Luces añadidas: cuánto multiplica cada punto del archivo la luz que ya tenía. */
   #luces(a) {
@@ -679,11 +685,18 @@ export class Motor {
     }
     gl.uniform1i(u.u_conTono, this.hayTono ? 1 : 0);
     this.#textura(9, this.hayTono ? this.destinos.tono.tex : this.vacia, u.u_tono);
+    const conColor = a.vibranza || a.pielTono || a.pielSat || a.pielLuz || a.pielIgual || a.primarios;
+    gl.uniform1i(u.u_conColor, conColor ? 1 : 0);
+    if (conColor) {
+      gl.uniform2f(u.u_vibra, a.vibranza / 100, (a.primarios?.[6] ?? 0) / 100);
+      gl.uniform4f(u.u_piel, a.pielTono / 100, a.pielSat / 100, a.pielLuz / 100, a.pielIgual / 100);
+      gl.uniform2fv(u.u_pielRef, a.pielRef ?? PIEL); gl.uniformMatrix3fv(u.u_primarios, true, deprimarios(a.primarios));
+    }
     gl.uniform1i(u.u_conMezcla, a.mezcla ? 1 : 0);
     if (a.mezcla) gl.uniform3fv(u['u_mezcla[0]'], a.mezcla.flat().map((x) => x / 100));
   }
 
-  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, marco = true, capa = null }) {
+  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null }) {
     const { gl, foto, destinos } = this;
     const { prog, u } = this.pRevelado;
     const peli = porId(a.pelicula), p = preparadas.get(peli.id);
@@ -713,7 +726,7 @@ export class Motor {
     gl.uniform1f(u.u_alto, destino ? 0 : this.lienzo.height);
     gl.uniform1f(u.u_corte, corte);
     gl.uniform3fv(u.u_fondo, FONDO);
-    gl.uniform1i(u.u_trama, trama);
+    gl.uniform1i(u.u_trama, trama); gl.uniform1i(u.u_avisos, avisos ? 1 : 0);
     gl.uniformMatrix3fv(u.u_trabajoACurva, true, foto.aCurva);
     gl.uniformMatrix3fv(u.u_curvaASrgb, true, foto.curvaASrgb);
     gl.uniform1i(u.u_neutra, p.neutra ? 1 : 0);
@@ -722,7 +735,7 @@ export class Motor {
     gl.uniform1f(u.u_saturacion, 1 + a.saturacion / 100);
     gl.uniform1f(u.u_halo, peli.halo * (a.halo / 100) * 0.10);
     const lado = Math.max(foto.w, foto.h);
-    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * (peli.datos ? 0.03 : 0.155),
+    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (peli.datos ? 0.03 : 0.155),
       (peli.grano[1] * (a.tamGrano / 100) * lado) / 3000, peli.grano[2]);
     gl.uniform1i(u.u_datos, peli.datos ? 1 : 0);
     const tablas = peli.datos ? this.#tablas(peli.id, p) : [null, null, null];

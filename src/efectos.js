@@ -87,7 +87,7 @@ export function huecosEfectos(ctx) {
       });
       c.addEventListener('keydown', (e) => { const d = { ArrowLeft: 0.02, ArrowRight: -0.02 }[e.key]; if (d) { e.preventDefault(); mover('foco', +lim(foco() + d).toFixed(3)); soltar(); } });
       function pinta() {
-        if (!c.clientWidth) return; const [g, w, h] = hoja(c), m = mascaras.mapa; g.fillStyle = '#1b1b1b'; g.fillRect(0, 0, w, h);
+        if (!c.clientWidth) return; const [g, w, h] = hoja(c), m = mascaras.mapa; g.fillStyle = '#171717'; g.fillRect(0, 0, w, h);
         if (m && clave !== m) {
           clave = m; const b = mascaras.base(0), s = Array.from({ length: N }, () => [0, 0, 0, 0]);
           for (let i = 0; i < m.d.length; i += 3) { const q = s[Math.min(N - 1, Math.floor((1 - m.d[i]) * N))]; for (let k = 0; k < 3; k++) q[k] += b.data[i * 4 + k]; q[3]++; }
@@ -115,7 +115,7 @@ export function huecosEfectos(ctx) {
       c.addEventListener('dblclick', () => aplicar({ centroVidrio: null, giroVidrio: 0 }));
       c.addEventListener('keydown', (e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { e.preventDefault(); aplicar({ giroVidrio: ((ajustes().giroVidrio + d + 540) % 360) - 180 }); } });
       function pinta(a) {
-        if (!c.clientWidth) return; const [g, w, h] = hoja(c), R = h * 0.40; g.fillStyle = '#1b1b1b'; g.fillRect(0, 0, w, h); g.save(); g.translate(w * 0.38, h * 0.5); g.rotate(rad(a.giroVidrio));
+        if (!c.clientWidth) return; const [g, w, h] = hoja(c), R = h * 0.40; g.fillStyle = '#171717'; g.fillRect(0, 0, w, h); g.save(); g.translate(w * 0.38, h * 0.5); g.rotate(rad(a.giroVidrio));
         facetas(a.corteVidrio).forEach((p, i) => { g.beginPath(); for (const [x, y] of p) g.lineTo(x * R, y * R); g.closePath(); g.fillStyle = `hsl(${205 + ((i * 37) % 60)} 18% ${34 + ((i * 29) % 34)}%)`; g.fill(); g.strokeStyle = '#eef4ff'; g.lineWidth = dpr(); g.stroke(); }); g.restore();
         const [x, y] = a.centroVidrio ?? [0.5, 0.5]; g.strokeStyle = '#8a8a8a'; g.lineWidth = dpr(); g.strokeRect(MAPA[0] * w, MAPA[1] * h, MAPA[2] * w, MAPA[3] * h); g.fillStyle = '#fff'; g.beginPath(); g.arc((MAPA[0] + x * MAPA[2]) * w, (MAPA[1] + y * MAPA[3]) * h, 4 * dpr(), 0, TAU); g.fill();
       }
@@ -164,7 +164,7 @@ export function huecosEfectos(ctx) {
       function pinta() {
         if (!c.clientWidth || !motor.foto) return; const [g, w, h] = hoja(c), a = ajustes(), alto = h * 0.66, k = JSON.stringify({ ...a, niveles: null });
         if (!hist || claveH !== k) { claveH = k; const im = ctx.imagen({ niveles: null }); hist = [0, 1, 2, 3].map(() => new Float32Array(128)); for (let i = 0; i < im.data.length; i += 4) { const [r, v2, b] = [im.data[i], im.data[i + 1], im.data[i + 2]]; hist[1][r >> 1]++; hist[2][v2 >> 1]++; hist[3][b >> 1]++; hist[0][Math.round(0.2126 * r + 0.7152 * v2 + 0.0722 * b) >> 1]++; } }
-        g.fillStyle = '#1b1b1b'; g.fillRect(0, 0, w, alto); const q = hist[CAN.findIndex(([x]) => x === canal)], t = [...q].sort((x, y) => y - x)[4] || 1;
+        g.fillStyle = '#171717'; g.fillRect(0, 0, w, alto); const q = hist[CAN.findIndex(([x]) => x === canal)], t = [...q].sort((x, y) => y - x)[4] || 1;
         g.fillStyle = { m: '#b5b5b5', r: '#e0716a', g: '#6fc27a', b: '#7ba4ff' }[canal]; g.beginPath(); g.moveTo(0, alto); q.forEach((y, i) => g.lineTo((i / 127) * w, alto - Math.min(1, y / t) * alto * 0.94)); g.lineTo(w, alto); g.fill();
         const s = v(), asaEn = (x, y, col) => { const X = lim(x, 0.012, 0.988) * w, d = 6 * dpr(); g.beginPath(); g.moveTo(X, y); g.lineTo(X + d, y + 1.7 * d); g.lineTo(X - d, y + 1.7 * d); g.closePath(); g.fillStyle = col; g.fill(); g.strokeStyle = '#ddd'; g.lineWidth = dpr(); g.stroke(); };
         g.fillStyle = 'rgba(16,16,16,.5)'; g.fillRect(0, 0, s[0] * w, alto); g.fillRect(s[2] * w, 0, w, alto); asaEn(s[0], alto + dpr(), '#111'); asaEn(medioX(s), alto + dpr(), '#888'); asaEn(s[2], alto + dpr(), '#fff');

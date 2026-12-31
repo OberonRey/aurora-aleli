@@ -15,7 +15,7 @@ async function analizar(id) {
   return conFoto(id, async (motor, a, { mascaras }) => {
     let caras = a.caras; if (!caras && nativo.esPrograma) caras = await mascaras.detectar(a.giro, nativo.buscarCaras).catch(() => []);
     // Las caras van en coordenadas del archivo girado: se mide con esa vista, sin recorte ni enderezado.
-    const base = { ...SIN, angulo: 0, perspV: 0, perspH: 0, voltear: false, giro: a.giro }, c = (caras ?? []).filter((q) => q[4] === a.giro).map((q) => q.slice(0, 4)), rev = (x) => medir(motor.miniatura({ ...x, ...base }, LADO), c);
+    const base = { ...SIN, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, voltear: false, giro: a.giro }, c = (caras ?? []).filter((q) => q[4] === a.giro).map((q) => q.slice(0, 4)), rev = (x) => medir(motor.miniatura({ ...x, ...base }, LADO), c);
     return { a, m: rev(a), rev };
   }, { rapido: true });
 }

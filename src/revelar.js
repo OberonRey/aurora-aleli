@@ -5,8 +5,8 @@ import { codificar, decodificar, aEscena, deCamara, revelar, revelarDatos } from
 import { aFuente, ajustarRecorte, cabe, encuadre, lente, orientada, recorteDe } from './motor/geometria.js';
 import { MARCOS } from './motor/marco.js';
 import { FORMATOS, aLienzo } from './motor/exportar.js';
-import { crearControles, deslizador, el, opciones } from './controles.js';
-import { MEDIDORES, editorCurvas, editorMezcla, editorRuedas, medidor } from './laboratorio.js';
+import { crearControles, deslizador, el, icono, opciones } from './controles.js';
+import { MEDIDORES, editorCurvas, editorMezcla, editorPrimarios, editorRuedas, medidor } from './laboratorio.js';
 import { Mascaras } from './mascaras.js';
 import { FUENTES, PAREJAS, analizar, cajaTexto, capaDe, dibujarCapa, hayCapa } from './capa.js';
 import { ES_RAW, ES_TIFF, leerFoto } from './entrada.js';
@@ -17,7 +17,8 @@ import { avisar } from './avisos.js';
 import { asasDe, huecosEfectos, pintarAsas } from './efectos.js';
 import { aspecto, anadir as anadirPreajuste, borrar as borrarPreajuste, guardarLut, leerCube, leerXmp, listar as listarPreajustes, tenerLut, vestir } from './preajustes.js';
 import * as ia from './ia.js';
-import { copiarAire } from './igualar.js';
+import { autoRevelar, copiarAire, grises, mediaDe, neutralizar, oklab } from './igualar.js';
+import { conRegla, enderezar } from './enderezar.js';
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), sobre = $('sobre'), mesa = $('mesa'), corte = $('corte');
@@ -34,8 +35,9 @@ export const fotoAbierta = () => archivo;
 let sub = 'lente';
 const TABS = [
   ['pelicula', 'Película', 'M4 4h12v12H4zM4 7h12M4 13h12M7 4v3M10 4v3M13 4v3M7 13v3M10 13v3M13 13v3'],
-  ['color', 'Color', 'M4 5h12M4 10h12M4 15h12M8 3v4M13 8v4M6 13v4'],
-  ['efectos', 'Efectos', 'M10 2v16M2 10h16M5 5l10 10M15 5 5 15'],
+  ['luz', 'Luz', 'M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M10 1.800v1.700M10 16.500v1.700M18.200 10h-1.700M3.500 10H1.800M15.800 4.200l-1.200 1.200M5.400 14.600l-1.200 1.200M15.800 15.800l-1.200-1.200M5.400 5.400 4.200 4.200'],
+  ['color', 'Color', 'M10 2.500S4.800 8.300 4.800 12.200a5.200 5.200 0 0 0 10.400 0C15.200 8.300 10 2.500 10 2.500M7.400 12.600a2.600 2.600 0 0 0 2.400 2.400'],
+  ['efectos', 'Efectos', 'M8.500 3.500 10 8l4.500 1.500L10 11l-1.500 4.500L7 11 2.500 9.500 7 8zM15 13l.7 1.800 1.800.7-1.800.7L15 18l-.7-1.800-1.800-.7 1.800-.7zM15.500 2.500v3M14 4h3'],
   ['encuadre', 'Encuadre', 'M6 2v12h12M2 6h12v12'],
   ['retrato', 'Retrato', 'M10 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 17.5c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.500 5'],
   ['marco', 'Marco', 'M2.5 3.5h15v13h-15zM6 7h8v6H6z'],
@@ -55,10 +57,11 @@ export function irA(id) {
 }
 
 // ---- Vista ----
-const vista = { zoom: 1, x: 0, y: 0, entera: true, antes: false, dividir: false, corte: 0.5 };
+const vista = { sin: null, avisos: false, zoom: 1, x: 0, y: 0, entera: true, antes: false, dividir: false, corte: 0.5 };
 const dpr = () => window.devicePixelRatio || 1;
 /** Lo que se pinta: al encuadrar se ve la foto entera, sin marco. */
-const mostrados = () => (pestana === 'encuadre' ? { ...ajustes, recorte: null, marco: '', limita: true } : ajustes);
+const mostrados = () => (pestana === 'encuadre' ? { ...ajustes, recorte: null, marco: '', limita: true } : vista.sin ? { ...ajustes, ...deFabrica(vista.sin) } : ajustes);
+const deFabrica = (ids) => Object.fromEntries(ids.map((k) => [k, AJUSTES[k]]));
 const medidas = () => motor.salida(mostrados());
 
 function encajar(m) {
@@ -87,7 +90,7 @@ function dibujar() {
   mascaras.actualizar(ajustes);
   origen = [Math.round(vista.x * vista.zoom - lienzo.width / 2), Math.round(vista.y * vista.zoom - lienzo.height / 2)];
   const cx = Math.round(vista.corte * lienzo.width);
-  motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1 });
+  motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes });
   pintarSobre(a, m, cx);
   corte.hidden = !vista.dividir || vista.antes;
   corte.style.left = `${vista.corte * 100}%`; corte.setAttribute('aria-valuenow', Math.round(vista.corte * 100));
@@ -126,6 +129,7 @@ function pintarSobre(a, m, cx) {
   }
   if (cursor && pincel()) { const r = radioPincel() * Math.max(motor.foto.w, motor.foto.h) * z; for (const [k, g] of [['#000a', 3], ['#fff', 1.3]]) { c.strokeStyle = k; c.lineWidth = g * dpr(); c.beginPath(); c.arc(cursor[0], cursor[1], Math.max(2, r), 0, 7); c.stroke(); } }
 }
+const ACENTO = '#ff7d4f';
 const COLOR_ZONA = { piel: [255, 120, 90], ojos: [90, 170, 255], cejas: [250, 210, 80], labios: [255, 80, 160], sujeto: [255, 90, 70], vidrio: [90, 190, 255] };
 const pincel = () => herramienta?.tipo === 'pincel' || herramienta?.tipo === 'mancha';
 /** Asas de los efectos que se ven ahora, en píxeles de la foto encuadrada. */
@@ -159,6 +163,7 @@ const ASAS = [[0, 0], [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 
 function pintarRecorte(c, m) {
   const r = ajustes.recorte ?? [0, 0, 1, 1], z = vista.zoom, x = r[0] * m.w * z - origen[0], y = r[1] * m.h * z - origen[1], w = r[2] * m.w * z, h = r[3] * m.h * z, d = dpr();
   c.fillStyle = 'rgba(20,20,20,.68)'; c.beginPath(); c.rect(0, 0, sobre.width, sobre.height); c.rect(x, y, w, h); c.fill('evenodd');
+  if (gesto?.t === 'regla') { for (const [k, g] of [['#000a', 4], [ACENTO, 2]]) { c.strokeStyle = k; c.lineWidth = g * d; c.beginPath(); c.moveTo(...gesto.a); c.lineTo(...gesto.b); c.stroke(); } }
   c.strokeStyle = 'rgba(255,255,255,.38)'; c.lineWidth = d; const n = girando ? 8 : 3;
   for (let i = 1; i < n; i++) { c.beginPath(); c.moveTo(x + (w * i) / n, y); c.lineTo(x + (w * i) / n, y + h); c.moveTo(x, y + (h * i) / n); c.lineTo(x + w, y + (h * i) / n); c.stroke(); }
   c.strokeStyle = '#fff'; c.lineWidth = 1.5 * d; c.strokeRect(x, y, w, h); c.lineWidth = 4 * d; c.lineCap = 'butt';
@@ -255,7 +260,7 @@ function refrescarMinis(espera = 140) {
   relojMini = setTimeout(async () => {
     const mio = ++turno; if (!motor.foto || !visible || motor.gl.isContextLost()) return;
     imagen = motor.miniatura(ajustes, 256); if (ajustes.textos) { medir = analizar(imagen); pedir(); }
-    grafico();
+    grafico(); if (curva.visible?.()) curva.histograma(motor.miniatura({ ...ajustes, ...antesDeCurva() }, 160));
     if (pestana !== 'pelicula') return;
     const SIN = { grano: 0, efecto: '', optica: '', vidrio: '', estrella: 0 };
     if (tiraDe === 'referencias') {
@@ -276,10 +281,17 @@ function refrescarMinis(espera = 140) {
     }
   }, espera);
 }
+const curva = {};
+/** Lo que entra en la curva elegida: la foto sin ella. */
+const antesDeCurva = () => { const c = { ...ajustes.curvas }; delete c.l; return { curvas: curva.canal?.() === 'l' && Object.keys(c).length ? c : null, lut: AJUSTES.lut, grano: 0, efecto: '' }; };
+// Partes sin detalle: lo quemado y lo negro del todo.
+const bAvisos = el('button', { type: 'button', className: 'avisos-luz', title: 'Señalar en la foto lo quemado (rojo) y lo negro del todo (azul). Tecla J', onclick: () => alternarAvisos() }, el('span'), el('span')); $('grafico').after(bAvisos);
+const alternarAvisos = () => { vista.avisos = !vista.avisos; bAvisos.setAttribute('aria-pressed', vista.avisos); pedir(); }; bAvisos.setAttribute('aria-pressed', false);
+function contarAvisos() { const d = imagen.data; let n = 0, b = 0; for (let i = 0; i < d.length; i += 4) { const m = Math.max(d[i], d[i + 1], d[i + 2]); if (m >= 255) b++; else if (m <= 1) n++; } const t = (v) => { const p = (v * 400) / d.length; return p < 0.05 ? '0 %' : `${p.toFixed(p < 10 ? 1 : 0).replace('.', ',')} %`; }; bAvisos.children[0].textContent = t(n); bAvisos.children[1].textContent = t(b); bAvisos.children[0].classList.toggle('hay', n * 400 > d.length * 0.5); bAvisos.children[1].classList.toggle('hay', b * 400 > d.length * 0.5); bAvisos.setAttribute('aria-label', `Negro sin detalle ${t(n)}, blanco quemado ${t(b)}. Señalar en la foto`); }
 const elegirMedidor = opciones('', MEDIDORES, (v) => { tipoMedidor = v; elegirMedidor.poner(v); grafico(); });
 $('medidores').append(elegirMedidor.caja); elegirMedidor.poner(tipoMedidor);
 function grafico() {
-  const c = $('grafico'); if (!imagen || !c.clientWidth || medidor(c, tipoMedidor, imagen)) return;
+  const c = $('grafico'); if (imagen) contarAvisos(); if (!imagen || !c.clientWidth || medidor(c, tipoMedidor, imagen)) return;
   const w = (c.width = c.clientWidth * dpr()), h = (c.height = c.clientHeight * dpr()), g = c.getContext('2d'), n = 128, cubos = [0, 1, 2].map(() => new Float32Array(n));
   for (let i = 0; i < imagen.data.length; i += 4) for (let k = 0; k < 3; k++) cubos[k][imagen.data[i + k] >> 1]++;
   const techo = Math.max(...cubos.flatMap((b) => [...b.slice(2, -2)].sort((a, z) => z - a).slice(3, 4))) * 1.15 || 1;
@@ -353,7 +365,21 @@ async function limpiarRuido(avance) {
 }
 
 const huecos = {
-  curvas: (caja) => editorCurvas(caja, { mover, soltar }),
+  curvas: (caja) => editorCurvas(caja, { mover, soltar, api: curva, tomar: botonTool('Ajustar desde la foto', { tipo: 'curva' }) }),
+  primarios: (caja) => editorPrimarios(caja, { mover, soltar }),
+  auto(caja) { caja.append(boton('Revelado automático', () => { const q = $('controles').querySelector('.auto'); q.disabled = true; setTimeout(() => { try { aplicar(autoRevelar((c) => motor.miniatura({ ...ajustes, marco: '', grano: 0, vineta: 0, efecto: '', estrella: 0, optica: '', ...c }, 160), !!motor.foto.lineal)); } finally { q.disabled = false; } }); }, 'boton borde auto')); },
+  balance(caja) {
+    const b0 = boton('Original', () => aplicar({ temperatura: 0, tinte: 0 }), 'opcion'), b1 = boton('Automático', balanceAuto, 'opcion'), gris = botonTool('Cuentagotas', { tipo: 'gris' }); gris.className = 'opcion'; gris.prepend(icono('m11.500 5.500 3 3M12.800 4.200l1.200-1.200a1.600 1.600 0 0 1 2.300 0l.7.7a1.600 1.600 0 0 1 0 2.300l-1.200 1.200zM13 7l-7 7-2.500 2.500L4 14l7-7')); gris.title = 'Haz clic en algo gris o blanco de la foto';
+    b0.title = 'La luz tal como la registró la cámara'; caja.append(el('div', { className: 'fichas' }, b0, b1, gris)); return (a) => { b0.setAttribute('aria-pressed', !a.temperatura && !a.tinte); };
+  },
+  tonopiel(caja) {
+    const n = el('p', { className: 'nota' }), b = botonTool('Tomar de la foto', { tipo: 'piel' }); caja.append(n, b);
+    return (a) => { n.textContent = a.pielRef ? 'Usa el tono que elegiste en la foto.' : 'Usa un tono de piel medio. Toca una piel de la foto para partir de la suya.'; };
+  },
+  enderezar(caja) {
+    const auto = (modo, t) => boton(t, () => enderezarAuto(modo), 'opcion'), r = botonTool('Regla', { tipo: 'regla' }); r.className = 'opcion'; r.title = 'Dibuja una línea sobre algo que deba quedar recto';
+    caja.append(el('div', { className: 'opciones' }, el('span', { textContent: 'Automático' }), el('div', { className: 'fichas' }, auto('horizonte', 'Horizonte'), auto('verticales', 'Verticales'), auto('ambos', 'Ambos'), r)));
+  },
   ruedas: (caja) => editorRuedas(caja, { mover, soltar }),
   mezcla: (caja) => editorMezcla(caja, { mover, soltar }),
   recorte(caja) {
@@ -361,7 +387,9 @@ const huecos = {
     const o = opciones('Proporción', P, (v) => { const { w, h } = motor.foto; cambiar({ proporcion: v }); if (v) ajustes = recorteDe(ajustes, w, h, proporcion()); anotar(); reflejar(); });
     const girar = (s) => { const r = ajustes.recorte, g = (ajustes.giro + (s > 0 ? 1 : 3)) % 4, p = ajustes.proporcion; vista.entera = true; aplicar({ giro: g, recorte: r && (s > 0 ? [1 - r[1] - r[3], r[0], r[3], r[2]] : [r[1], 1 - r[0] - r[2], r[3], r[2]]), proporcion: p.includes(':') ? p.split(':').reverse().join(':') : p }); };
     const voltear = () => { const r = ajustes.recorte; aplicar({ voltear: !ajustes.voltear, giro: ajustes.giro % 2 ? (ajustes.giro + 2) % 4 : ajustes.giro, angulo: -ajustes.angulo, perspH: -ajustes.perspH, recorte: r && [1 - r[0] - r[2], r[1], r[2], r[3]] }); };
-    caja.append(o.caja, el('div', { className: 'fila' }, boton('Girar ↺', () => girar(-1)), boton('Girar ↻', () => girar(1)), boton('Voltear', voltear)), boton('Quitar recorte', () => { cambiar({ proporcion: '', recorte: null }); ajustes = ajustarRecorte(ajustes, motor.foto.w, motor.foto.h); anotar(); reflejar(); }));
+    const de = (t, d, f) => { const b = el('button', { type: 'button', className: 'boton borde icono', title: t, onclick: f }, icono(d)); b.setAttribute('aria-label', t); return b; };
+    const volcar = () => { const r = ajustes.recorte; aplicar({ voltear: !ajustes.voltear, giro: ajustes.giro % 2 ? ajustes.giro : (ajustes.giro + 2) % 4, angulo: -ajustes.angulo, perspV: -ajustes.perspV, recorte: r && [r[0], 1 - r[1] - r[3], r[2], r[3]] }); };
+    caja.append(o.caja, el('div', { className: 'fila' }, de('Girar a la izquierda', 'M4 5v4h4M4.300 8.700A6.300 6.300 0 1 1 4 12', () => girar(-1)), de('Girar a la derecha', 'M16 5v4h-4M15.700 8.700A6.300 6.300 0 1 0 16 12', () => girar(1)), de('Voltear de lado a lado', 'M10 3v14M7.500 6 2.500 14h5zM12.500 6l5 8h-5z', voltear), de('Voltear de arriba abajo', 'M3 10h14M6 7.500 14 2.500v5zM6 12.500l8 5v-5z', volcar), el('span', { className: 'hueco-flexible' }), boton('Quitar recorte', () => { cambiar({ proporcion: '', recorte: null }); ajustes = ajustarRecorte(ajustes, motor.foto.w, motor.foto.h); anotar(); reflejar(); })));
     return (a) => o.poner(a.proporcion);
   },
   lente(caja) {
@@ -426,7 +454,35 @@ function mover(id, v, encuadra) {
   pedir();
 }
 function soltar() { if (anotar()) reflejar(); }
-const { poner: ponerControles, sub: irASub } = crearControles($('controles'), { mover, soltar, huecos, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (motor.foto) reflejar(); } });
+/** El recorte que eligió la persona; null si solo está ahí para tapar las esquinas al enderezar. */
+function recorteElegido() { const r = ajustes.recorte; if (!r || ajustes.proporcion) return r; const s = ajustarRecorte({ ...ajustes, recorte: null }, motor.foto.w, motor.foto.h).recorte; return s && s.every((v, i) => Math.abs(v - r[i]) < 0.004) ? null : r; }
+/** Devuelve un apartado a como viene de fábrica. */
+function restaurar(ids) {
+  if (!motor.foto) return; const { w, h } = motor.foto, mio = ids.includes('angulo') ? recorteElegido() : null; cambiar(deFabrica(ids)); if (ids.includes('textos')) textoSel = -1;
+  if (ids.some((k) => ['angulo', 'recorte'].includes(k))) { vista.entera = true; ajustes = ajustarRecorte({ ...ajustes, recorte: mio }, w, h); }
+  anotar(); reflejar();
+}
+/** Encuadre nuevo sin esquinas vacías. */
+function geometria(c) { ajustes = ajustarRecorte({ ...ajustes, ...c, recorte: recorteElegido() }, motor.foto.w, motor.foto.h); vista.entera = true; anotar(); reflejar(); }
+function enderezarAuto(modo) {
+  if (!motor.foto) return; const im = motor.miniatura({ ...ajustes, recorte: null, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, marco: '', efecto: '', optica: '', vidrio: '', grano: 0, movimiento: 0, niebla: 0 }, 640), r = enderezar(im, modo);
+  if (!r) return avisar(modo === 'horizonte' ? 'No encuentro un horizonte claro. Prueba con la regla.' : 'No encuentro líneas verticales claras. Prueba con la regla.');
+  geometria(modo === 'horizonte' ? { angulo: r.angulo } : modo === 'verticales' ? { angulo: r.angulo, perspV: r.perspV } : r);
+}
+/** La foto sin película ni color añadido, para medir la luz de la escena. */
+const sinColor = () => ({ ...AJUSTES, ...Object.fromEntries(['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'lente', 'distorsion', 'vinLente', 'exposicion', 'reluz'].map((k) => [k, ajustes[k]])), pelicula: 'neutra', grano: 0, halo: 0 });
+function balanceAuto() {
+  const base = { ...sinColor(), temperatura: 0, tinte: 0 }, l = grises(motor.miniatura(base, 160)); if (!l.length) return avisar('No encuentro nada gris o blanco en la foto. Prueba con el cuentagotas.');
+  const leer = (x) => mediaDe(motor.miniatura({ ...base, ...x }, 160), l), m0 = leer({}), { temperatura, tinte } = neutralizar(leer, undefined, [m0[0] * 0.2, m0[1] * 0.2]), k = Math.min(1, 45 / Math.max(1, Math.abs(temperatura)), 25 / Math.max(1, Math.abs(tinte)));      // deja algo de la luz del momento
+  aplicar({ temperatura: Math.round(temperatura * k), tinte: Math.round(tinte * k) });
+}
+/** Media de 3 × 3 puntos de `im` donde se ha hecho clic, de 0 a 255, o null si cae fuera. */
+function muestra(im, p) {
+  const m = medidas(), [x, y] = aFoto(p, m), X = Math.floor((x / m.w) * im.width), Y = Math.floor((y / m.h) * im.height); if (X < 0 || Y < 0 || X >= im.width || Y >= im.height) return null;
+  const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, Y - 1); j <= Math.min(im.height - 1, Y + 1); j++) for (let i = Math.max(0, X - 1); i <= Math.min(im.width - 1, X + 1); i++) { n++; for (let k = 0; k < 3; k++) s[k] += im.data[(j * im.width + i) * 4 + k]; }
+  return s.map((v) => v / n);
+}
+const { poner: ponerControles, sub: irASub, plegar } = crearControles($('controles'), { mover, soltar, huecos, restaurar, ver: (ids) => { vista.sin = ids; pedir(); }, alPlegar: (t, si) => { almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {})[t] = si; almacen.guardar('preferencias'); }); refrescarMinis(0); }, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (motor.foto) reflejar(); } });
 const iguales = (a, b) => a === b || JSON.stringify(almacen.resumir(a)) === JSON.stringify(almacen.resumir(b));
 let relojVista;
 function anotar() {
@@ -545,6 +601,16 @@ lienzo.addEventListener('pointerdown', (e) => {
   if (!motor.foto || (e.button !== 0 && e.button !== 1)) return;
   const p = enLienzo(e), m = medidas(); lienzo.setPointerCapture(e.pointerId);
   if (e.button === 0 && !e.getModifierState('Space') && !espacio) {
+    if (herramienta?.tipo === 'regla') { gesto = { t: 'regla', a: p, b: p }; return; }
+    if (herramienta?.tipo === 'gris') {
+      const base = sinColor(), v = muestra(motor.miniatura({ ...base, temperatura: 0, tinte: 0 }, 512), p); if (!v) return; if (Math.max(...v) > 251 || Math.max(...v) < 12) return avisar('Ese punto está quemado o es demasiado oscuro. Prueba con un gris medio.');
+      const { temperatura, tinte } = neutralizar((x) => oklab(...muestra(motor.miniatura({ ...base, ...x }, 512), p).map(Math.round)).slice(1)); tomar(null); return aplicar({ temperatura, tinte });
+    }
+    if (herramienta?.tipo === 'piel') {
+      const v = muestra(motor.miniatura({ ...ajustes, pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, marco: '', grano: 0 }, 512), p); if (!v) return; const [, a, b] = oklab(...v.map(Math.round)), croma = Math.hypot(a, b), tono = Math.atan2(b, a);
+      if (croma < 0.02 || Math.abs(tono - 0.92) > 0.75) return avisar('Ese color no parece piel. Toca una mejilla o la frente.'); tomar(null); return aplicar({ pielRef: [+tono.toFixed(3), +croma.toFixed(4)], ...(ajustes.pielIgual ? {} : { pielIgual: 35 }) });
+    }
+    if (herramienta?.tipo === 'curva') { const v = muestra(motor.miniatura({ ...ajustes, ...antesDeCurva(), marco: '' }, 512), p); if (v && curva.toma(v.map((x) => x / 255))) gesto = { t: 'curva', y: p[1] }; else if (v) avisar('La curva ya tiene 12 puntos.'); return; }
     if (pestana === 'encuadre') {
       const r = ajustes.recorte ?? [0, 0, 1, 1], [x, y] = aFoto(p, m), u = (x / m.w - r[0]) / r[2], v = (y / m.h - r[1]) / r[3], tx = (16 * dpr()) / vista.zoom / (r[2] * m.w), ty = (16 * dpr()) / vista.zoom / (r[3] * m.h);
       const asa = ASAS.find(([a, b]) => (a === 0.5 ? u > 0.1 && u < 0.9 : Math.abs(u - a) < tx) && (b === 0.5 ? v > 0.1 && v < 0.9 : Math.abs(v - b) < ty));
@@ -582,12 +648,14 @@ lienzo.addEventListener('pointermove', (e) => {
   if (herramienta) { cursor = p; pedir(); }
   if (!gesto || !lienzo.hasPointerCapture(e.pointerId)) return;
   if (gesto.t === 'mover') { if (vista.entera) return; vista.x -= (e.movementX * dpr()) / vista.zoom; vista.y -= (e.movementY * dpr()) / vista.zoom; pedir(); }
+  if (gesto.t === 'curva') curva.sube((gesto.y - p[1]) / (320 * dpr()));
+  if (gesto.t === 'regla') { gesto.b = p; claveSobre = ''; pedir(); }
   if (gesto.t === 'recorte') { const [x, y] = aFoto(p, gesto.m); moverRecorte(gesto.ini, gesto.asa, (x - gesto.x) / gesto.m.w, (y - gesto.y) / gesto.m.h); }
   if (gesto.t === 'trazo') { const [x, y] = aArchivo(p), q = gesto.q.p, { w, h } = motor.foto; if (Math.hypot((x - q.at(-2)) * w, (y - q.at(-1)) * h) < gesto.q.r * Math.max(w, h) * 0.18) return; gesto.q = { ...gesto.q, p: [...q, +x.toFixed(4), +y.toFixed(4)] }; cambiar({ trazos: [...gesto.antes, gesto.q] }); pedir(); }
   if (gesto.t === 'asa') { const [x, y] = aFoto(p, gesto.m); cambiar(gesto.q.mueve(x + gesto.dx, y + gesto.dy)); clearTimeout(relojLento); relojLento = setTimeout(() => ponerControles(ajustes, !porId(ajustes.pelicula).neutra), 60); pedir(); }
   if (gesto.t === 'texto') { const [x, y] = aFoto(p, gesto.m), l = ajustes.textos.libres.map((t, i) => (i === gesto.i ? { ...t, x: Math.min(1, Math.max(0, gesto.ox + (x - gesto.x) / gesto.m.w)), y: Math.min(1, Math.max(0, gesto.oy + (y - gesto.y) / gesto.m.h)) } : t)); cambiar({ textos: { ...ajustes.textos, libres: l } }); pedir(); }
 });
-lienzo.addEventListener('lostpointercapture', () => { lienzo.classList.remove('arrastra'); const g = gesto; gesto = null; if (g && g.t !== 'mover') soltar(); });
+lienzo.addEventListener('lostpointercapture', () => { lienzo.classList.remove('arrastra'); const g = gesto; gesto = null; if (g?.t === 'curva') curva.deja(); if (g?.t === 'regla') { const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1]; tomar(null); if (Math.hypot(dx, dy) > 30 * dpr()) geometria({ angulo: conRegla(ajustes.angulo, dx, dy) }); return; } if (g && g.t !== 'mover') soltar(); });
 lienzo.addEventListener('pointerleave', () => { if (cursor) { cursor = null; pedir(); } });
 lienzo.addEventListener('dblclick', (e) => { if (pestana === 'efectos') { const [x, y] = aFoto(enLienzo(e)), q = asas(mostrados(), medidas()).find((s) => s.tipo === 'rombo' && Math.hypot(s.x - x, s.y - y) < (15 * dpr()) / vista.zoom); if (q) return aplicar(sub === 'vidrio' ? { centroVidrio: null, giroVidrio: 0 } : { centroLente: null }); } if (!herramienta && pestana !== 'encuadre') vista.entera ? acercar(1, ...enLienzo(e)) : entera(); });
 $('ajustar').onclick = entera; $('cien').onclick = () => acercar(1);
@@ -622,7 +690,7 @@ export function tecla(e) {
   if (!motor.foto || e.altKey) return;
   if (k === ' ' && e.target === lienzo) { e.preventDefault(); espacio = true; }
   if (e.repeat) return;
-  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === '0') entera(); if (k === '1') acercar(1);
+  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 'j') alternarAvisos(); if (k === '0') entera(); if (k === '1') acercar(1);
   if (k === 'escape' && herramienta) tomar(null);
 }
 addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'a') verAntes(false); if (e.key === ' ') espacio = false; });
@@ -636,6 +704,6 @@ export const ajustesActuales = () => ajustes;
 /** Aplica desde fuera (por ejemplo, al pegar un revelado en la biblioteca). */
 export const ponerAjustes = (a) => aplicar(a);
 export async function iniciar() {
-  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; irASub('efectos', 'lente'); await prepararTira(p); irA('pelicula'); reflejar();
+  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; plegar(p.apartados); irASub('efectos', 'lente'); await prepararTira(p); irA('pelicula'); reflejar();
 }
-export const medicion = { irASub, limpiarRuido, aplicarPreajuste, verTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };
+export const medicion = { autoRevelar, enderezarAuto, balanceAuto, curva, restaurar, irASub, limpiarRuido, aplicarPreajuste, verTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };

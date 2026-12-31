@@ -3,7 +3,7 @@ import { AJUSTES } from './motor/motor.js';
 import * as almacen from './almacen.js';
 
 /** Lo que pertenece a cada foto y un preajuste no toca. */
-const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'manchas', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'pausa'];
+const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'pausa'];
 const LUZ = ['exposicion', 'temperatura', 'tinte'];
 export const LOOK = Object.keys(AJUSTES).filter((k) => !DE_LA_FOTO.includes(k));
 /** Ajustes de la foto con el aspecto del preajuste. */
@@ -52,12 +52,11 @@ export function leerXmp(texto) {
   const c = Object.fromEntries([['m', ''], ['r', 'Red'], ['g', 'Green'], ['b', 'Blue']].map(([k, s]) => [k, curva(`ToneCurvePV2012${s}`)]).filter(([, q]) => q));
   const tono = (h, s) => { const t = (n(h) * Math.PI) / 180, r = (n(s) / 100) * 0.5; return [+(r * Math.cos(t)).toFixed(3), +(r * Math.sin(t)).toFixed(3), 0]; };
   const r = { s: tono(v.ColorGradeShadowHue ? 'ColorGradeShadowHue' : 'SplitToningShadowHue', v.ColorGradeShadowSat ? 'ColorGradeShadowSat' : 'SplitToningShadowSaturation'), m: tono('ColorGradeMidtoneHue', 'ColorGradeMidtoneSat'), a: tono(v.ColorGradeHighlightHue ? 'ColorGradeHighlightHue' : 'SplitToningHighlightHue', v.ColorGradeHighlightSat ? 'ColorGradeHighlightSat' : 'SplitToningHighlightSaturation') };
-  const negro = n('Blacks2012') / 100, blanco = n('Whites2012') / 100, bn = /true/i.test(v.ConvertToGrayscale ?? '') || v.Treatment === 'Black & White';
+  const bn = /true/i.test(v.ConvertToGrayscale ?? '') || v.Treatment === 'Black & White';
   const a = {
-    pelicula: 'neutra', contraste: lim(n('Contrast2012') * 0.7), luces: lim(n('Highlights2012')), sombras: lim(n('Shadows2012')), saturacion: bn ? -100 : lim(n('Saturation') + n('Vibrance') * 0.45),
+    pelicula: 'neutra', contraste: lim(n('Contrast2012') * 0.7), luces: lim(n('Highlights2012')), sombras: lim(n('Shadows2012')), blancos: lim(n('Whites2012')), negros: lim(n('Blacks2012')), saturacion: bn ? -100 : lim(n('Saturation')), vibranza: bn ? 0 : lim(n('Vibrance')),
     vineta: lim(n('PostCropVignetteAmount')), nitidez: lim(n('Sharpness') * 0.5, 0, 100), exposicion: +Math.min(3, Math.max(-3, n('Exposure2012'))).toFixed(2),
     ...(Object.keys(c).length ? { curvas: c } : {}), ...(Object.values(r).some((q) => q[0] || q[1]) ? { ruedas: r } : {}),
-    ...(negro || blanco ? { niveles: { m: [Math.max(0, -negro * 0.08), 1, 1 - Math.max(0, blanco) * 0.1, Math.max(0, negro) * 0.05, 1 + Math.min(0, blanco) * 0.08].map((q) => +q.toFixed(4)) } } : {}),
   };
   const nombre = [...(D.getElementsByTagNameNS('*', 'Name')[0]?.getElementsByTagNameNS('*', 'li') ?? [])][0]?.textContent?.trim(); return { nombre, a: Object.fromEntries(Object.entries(a).filter(([k, q]) => k === 'pelicula' || q)) };
 }

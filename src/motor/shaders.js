@@ -41,6 +41,7 @@ uniform vec4 u_dist;       // factor = w + z r + y r² + x r³ + u_dist4 r⁴
 uniform float u_dist4;
 uniform vec3 u_tcaR, u_tcaB, u_vin, u_radios;   // u_radios: distorsión, viñeteo, escala
 uniform vec4 u_tonal;      // luces, sombras, viñeta creativa, preexposición
+uniform vec2 u_puntas;     // blancos, negros
 uniform vec3 u_tonoPre;
 // Color: la luz de la escena se trabaja siempre en Rec.2020 lineal.
 uniform mat3 u_fotoACurva;  // foto -> espacio donde se aplica la curva de tono
@@ -123,9 +124,10 @@ uniform bool u_conOptica;
 uniform sampler2D u_cruda, u_crudaBaja;
 vec3 ajustada(vec3 x) {
   x = max(u_balance * x, 0.0) * u_exposicion;
-  if (u_tonal.x != 0.0 || u_tonal.y != 0.0) {      // luces y sombras: cambian la luz, no el color
+  if (u_tonal.x != 0.0 || u_tonal.y != 0.0 || u_puntas != vec2(0.0)) {      // luces, sombras y puntas: cambian la luz, no el color
     float e = log2(max(dot(x, vec3(0.2627, 0.6780, 0.0593)), 1e-5) / GRIS);
-    x *= exp2(u_tonal.x * 1.6 * smoothstep(-0.5, 3.0, e) + u_tonal.y * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e));
+    x *= exp2(u_tonal.x * 1.6 * smoothstep(-0.5, 3.0, e) + u_tonal.y * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e)
+      + u_puntas.x * smoothstep(1.2, 4.4, e) + u_puntas.y * 1.3 * smoothstep(-1.8, -5.4, e) * smoothstep(-13.0, -8.0, e));
   }
   return u_contraste == 1.0 ? x : GRIS * pow(x / GRIS, vec3(u_contraste));
 }
@@ -186,6 +188,12 @@ uniform bool u_conTono, u_conCapa, u_conMezcla, u_limita;
 uniform sampler2D u_tono;  // niveles, curvas y ruedas, una tabla por canal
 uniform highp sampler3D u_lut; uniform bool u_conLut; uniform float u_fuerzaLut;
 uniform sampler2D u_capa;  // marco y textos, ya dibujados al tamaño de este bloque
+uniform bool u_conColor;    // vibranza, piel o primarios
+uniform vec2 u_vibra;      // vibranza, tinte de sombras
+uniform vec4 u_piel;       // tono, saturación, luz, igualar
+uniform vec2 u_pielRef;    // tono y croma de la piel de referencia
+uniform mat3 u_primarios;
+uniform int u_avisos;      // 1: señala lo quemado y lo negro del todo
 uniform vec3 u_mezcla[8];  // por familia de color: tono, saturación y luz
 // Óptica: ocurre antes de la película
 uniform sampler2D u_niebla, u_rayos;
@@ -323,7 +331,23 @@ vec3 saturar(vec3 c, float s) {
   const mat3 B = mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660);
   const mat3 Bi = mat3(1.0, 1.0, 1.0, 0.3963377774, -0.1055613458, -0.0894841775, 0.2158037573, -0.0638541728, -1.2914855480);
   const mat3 Ai = mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.7076147010);
+  if (u_conColor) {
+    c = u_primarios * c;
+    float y = max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0), t = u_vibra.y * (1.0 - smoothstep(0.0, 0.18, y));
+    c *= vec3(1.0 + 0.10 * t, 1.0 - 0.16 * t, 1.0 + 0.10 * t);
+  }
   vec3 lab = B * pow(max(A * c, 0.0), vec3(1.0 / 3.0));
+  if (u_conColor) {
+    float croma = length(lab.yz), giro = atan(lab.z, lab.y) - u_pielRef.x; giro -= 6.2831853 * floor(giro / 6.2831853 + 0.5);
+    float piel = (1.0 - smoothstep(0.24, 0.52, abs(giro))) * smoothstep(0.012, 0.04, croma) * (1.0 - smoothstep(0.13, 0.19, croma)) * smoothstep(0.18, 0.34, lab.x);
+    // La vibranza empuja lo apagado y respeta lo que ya es intenso y la piel.
+    lab.yz *= max(0.0, 1.0 + u_vibra.x * (1.0 - smoothstep(0.03, 0.20, croma)) * (1.0 - 0.55 * piel * step(0.0, u_vibra.x)));
+    if (piel > 0.0) {
+      float g = piel * (u_piel.x * 0.28 - u_piel.w * 0.8 * giro), co = cos(g), si = sin(g), k = length(lab.yz);
+      lab.yz = mat2(co, si, -si, co) * lab.yz * max(0.0, 1.0 + piel * (0.7 * u_piel.y + u_piel.w * 0.5 * (u_pielRef.y / max(k, 0.02) - 1.0)));
+      lab.x *= 1.0 + 0.16 * piel * u_piel.z;
+    }
+  }
   lab.yz *= s;
   if (u_conMezcla) {
     float croma = length(lab.yz), t = fract(atan(lab.z, lab.y) / 6.2831853) * 8.0;
@@ -367,11 +391,14 @@ void main() {
     }
     vec3 limpia = aPantalla(x * exp2(u_copia));
     y = u_neutra ? limpia : mix(limpia, u_datos ? peliculaDatos(x, px) : pelicula(x, px), u_intensidad);
-    if (u_saturacion != 1.0 || u_conMezcla) y = saturar(y, u_saturacion);
+    if (u_saturacion != 1.0 || u_conMezcla || u_conColor) y = saturar(y, u_saturacion);
     y = codificar(y);
     if (u_conTono) {
       vec3 t = (y * 1023.0 + 0.5) / 1024.0;
       y = vec3(texture(u_tono, vec2(t.r, 0.5)).r, texture(u_tono, vec2(t.g, 0.5)).g, texture(u_tono, vec2(t.b, 0.5)).b);
+      // Curva de luz: mueve la claridad y deja quieto el color. Lo que se sale tiende al blanco.
+      float l = dot(y, vec3(0.2126, 0.7152, 0.0722)), n = texture(u_tono, vec2((clamp(l, 0.0, 1.0) * 1023.0 + 0.5) / 1024.0, 0.5)).a;
+      if (abs(n - l) > 1e-4) { y = l > 1e-4 ? y * (n / l) : vec3(n); float m = max(y.r, max(y.g, y.b)); if (m > 1.0) y = n + (y - n) * min(1.0, (1.0 - n) / max(m - n, 1e-4)); }
     }
     if (u_conLut) { float n = float(textureSize(u_lut, 0).x); y = mix(y, texture(u_lut, (clamp(y, 0.0, 1.0) * (n - 1.0) + 0.5) / n).rgb, u_fuerzaLut); }
   } else {
@@ -381,6 +408,10 @@ void main() {
   if (u_trama == 1) {
     uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r);
     y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0;
+  }
+  if (u_avisos == 1) {
+    float a = max(y.r, max(y.g, y.b));
+    if (a > 0.9965) y = vec3(1.0, 0.24, 0.16); else if (a < 0.0045) y = vec3(0.20, 0.42, 1.0);
   }
   sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
 }`;

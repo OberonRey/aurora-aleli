@@ -110,7 +110,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
   function lote() { pie.hidden = !sel.size; if (!sel.size) caja.hidden = true; unos.textContent = `${sel.size} ${sel.size === 1 ? 'elegida' : 'elegidas'}`; copiar.disabled = sel.size !== 1 || !recetas[[...sel][0]]; pegar.disabled = !copiada; igualar.disabled = sel.size < 2; }
   function copiarReceta() { copiada = recetas[[...sel][0]]; lote(); avisar('Revelado copiado. Elige otras fotos y pégalo.'); }
   // El encuadre, los retoques y los textos son de cada foto: no se copian.
-  const PROPIOS = ['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'recorte', 'proporcion', 'caras', 'trazos', 'manchas', 'textos', 'rotulo', 'lente'];
+  const PROPIOS = ['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'caras', 'trazos', 'manchas', 'pielRef', 'textos', 'rotulo', 'lente'];
   const pegarReceta = () => aplicarATodas(() => Object.fromEntries(Object.entries(copiada).filter(([k]) => !PROPIOS.includes(k))));
   let ocupada = false;
   async function aplicarATodas(que, suma) {

@@ -11,9 +11,9 @@ export const orientada = (a, w, h) => (a.giro % 2 ? [h, w] : [w, h]);
 /** { M, w, h }: matriz 3×3 (por filas) de salida a original, y tamaño de salida. */
 export function encuadre(a, w, h) {
   const [ow, oh] = orientada(a, w, h), [x, y, cw, ch] = a.recorte ?? [0, 0, 1, 1];
-  const t = (a.angulo * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  const t = (a.angulo * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), estira = 2 ** (-(a.aspecto ?? 0) / 250);
   const M = cadena(
-    T(w / 2, h / 2), [a.voltear ? -1 : 1, 0, 0, 0, 1, 0, 0, 0, 1], VUELTA[a.giro % 4], [c, s, 0, -s, c, 0, 0, 0, 1],
+    T(w / 2, h / 2), [a.voltear ? -1 : 1, 0, 0, 0, 1, 0, 0, 0, 1], VUELTA[a.giro % 4], [c, s, 0, -s, c, 0, 0, 0, 1], [estira, 0, 0, 0, 1 / estira, 0, 0, 0, 1],
     [1, 0, 0, 0, 1, 0, (a.perspH / 100) * 0.7 / ow, (a.perspV / 100) * 0.7 / oh, 1],
     T(x * ow - ow / 2, y * oh - oh / 2),
   );
@@ -24,7 +24,7 @@ export function aplicar(M, x, y) {
   return [(M[0] * x + M[1] * y + M[2]) / z, (M[3] * x + M[4] * y + M[5]) / z];
 }
 
-const recta = (a) => !a.angulo && !a.perspV && !a.perspH;
+const recta = (a) => !a.angulo && !a.perspV && !a.perspH && !a.aspecto;
 export function cabe(a, w, h) {
   const e = encuadre(a, w, h), m = 0.75;
   return [[0, 0], [e.w, 0], [0, e.h], [e.w, e.h]].every(([x, y]) => {

@@ -71,3 +71,41 @@ export function copiarAire(img, ref, fuerza = 0.8) {
   const croma = (im) => { let s = 0, n = 0; for (let i = 0; i < im.data.length; i += 16) { const [L, a, b] = oklab(im.data[i], im.data[i + 1], im.data[i + 2]); if (L > 0.1 && L < 0.95) { s += Math.hypot(a, b); n++; } } return s / Math.max(1, n); };
   const k = croma(ref) / Math.max(0.004, croma(img)); return { curvas, saturacion: Math.round(lim((k - 1) * 55 * fuerza, -70, 35)) };
 }
+
+/** Temperatura y tinte que dejan gris lo que mide `leer({ temperatura, tinte })` -> [a, b] de OKLab. */
+export function neutralizar(leer, ini = { temperatura: 0, tinte: 0 }, meta = [0, 0]) {
+  let x = { ...ini }, mejor = { ...x }, menos = Infinity;
+  for (let k = 0; k < 7; k++) {
+    const m = leer(x), da = meta[0] - m[0], db = meta[1] - m[1], e = Math.hypot(da, db); if (e < menos) { menos = e; mejor = { ...x }; } if (e < 0.0015) break;
+    const h = 6, t = leer({ ...x, temperatura: x.temperatura + (x.temperatura > 80 ? -h : h) }), i = leer({ ...x, tinte: x.tinte + (x.tinte > 80 ? -h : h) }), st = x.temperatura > 80 ? -h : h, si = x.tinte > 80 ? -h : h;
+    const Jt = [(t[0] - m[0]) / st, (t[1] - m[1]) / st], Ji = [(i[0] - m[0]) / si, (i[1] - m[1]) / si], D = Jt[0] * Ji[1] - Ji[0] * Jt[1]; if (Math.abs(D) < 1e-10) break;
+    x = { temperatura: lim(x.temperatura + lim((da * Ji[1] - Ji[0] * db) / D, -45, 45), -100, 100), tinte: lim(x.tinte + lim((Jt[0] * db - da * Jt[1]) / D, -45, 45), -100, 100) };
+  }
+  return { temperatura: Math.round(mejor.temperatura), tinte: Math.round(mejor.tinte), error: menos };
+}
+/**
+ * Revelado automático: luz media, y puntas que llegan al blanco y al negro sin quemarse. `ver(cambios)` revela de verdad.
+ * Mueve las cosas solo una parte: una foto nocturna sigue siendo de noche y una clara, clara. Un JPG ya viene revelado y se toca menos que un RAW (`cruda`).
+ */
+export function autoRevelar(ver, cruda = false) {
+  const x = { exposicion: 0, contraste: 0, luces: 0, sombras: 0, blancos: 0, negros: 0 }, mira = (P) => cortes(ver(x), -1, P);
+  const bisecar = (k, a, b, p, meta) => { for (let i = 0; i < 7; i++) { x[k] = (a + b) / 2; if (mira([p])[0] < meta) a = x[k]; else b = x[k]; } x[k] = Math.round(x[k]); };
+  const [p5, p50, p95] = mira([0.05, 0.5, 0.95]), centro = 0.45 * p50 + 0.3 * p95 * 0.62 + 0.25 * (p5 + p95) / 2;
+  const quiere = centro + (0.47 - centro) * (Math.abs(0.47 - centro) < 0.06 ? 0.2 : 0.45); let a = cruda ? -1 : -0.35, b = cruda ? 1.5 : 0.6;
+  for (let i = 0; i < 8; i++) { x.exposicion = (a + b) / 2; const [q5, q50, q95] = mira([0.05, 0.5, 0.95]); if (0.45 * q50 + 0.3 * q95 * 0.62 + 0.25 * (q5 + q95) / 2 < quiere) a = x.exposicion; else b = x.exposicion; }
+  x.exposicion = +(Math.round(x.exposicion / 0.05) * 0.05).toFixed(2);
+  const [s, l] = mira([0.12, 0.93]); x.sombras = Math.round(lim((0.17 - s) * 260, 0, 40)); x.luces = Math.round(lim((0.84 - l) * 320, -55, 0));
+  bisecar('blancos', -35, 30, 0.995, 0.955); bisecar('negros', -30, 25, 0.005, 0.03); if (x.negros < -20) x.negros = -20;
+  // Ningún color debe perder detalle por aclarar: el cielo se quema antes en azul que en luz.
+  const pierde = () => { const d = ver(x).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 253 || d[i + 1] > 253 || d[i + 2] > 253) n++; return (n * 4) / d.length; };
+  for (let i = 0; i < 8 && x.blancos > -30 && pierde() > 0.012; i++) x.blancos -= 8;
+  for (let i = 0; i < 5 && x.luces > -60 && pierde() > 0.03; i++) x.luces -= 10;
+  return x;
+}
+/** Puntos que deberían ser grises: los menos coloreados de la parte clara, sin contar lo quemado. */
+export function grises(im) {
+  const d = im.data, l = []; for (let i = 0; i < d.length; i += 4) { if (Math.max(d[i], d[i + 1], d[i + 2]) > 250) continue; const [L, a, b] = oklab(d[i], d[i + 1], d[i + 2]); if (L > 0.35) l.push([i, L, Math.hypot(a, b)]); }
+  if (l.length * 4 < d.length * 0.03) return []; const corte = l.map((q) => q[1]).sort((a, b) => b - a)[Math.floor(l.length * 0.45)];
+  return l.filter((q) => q[1] >= corte).sort((a, b) => a[2] - b[2]).slice(0, Math.max(12, Math.floor(l.length * 0.1))).map((q) => q[0]);
+}
+export const mediaDe = (im, l) => { let a = 0, b = 0; for (const i of l) { const q = oklab(im.data[i], im.data[i + 1], im.data[i + 2]); a += q[1]; b += q[2]; } return [a / l.length, b / l.length]; };

@@ -15,13 +15,20 @@ const nombres = (o, ...claves) => Object.entries(o).filter(([k]) => !claves.leng
 /** Apartados de Efectos y los ajustes que encienden algo en cada uno. */
 export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz', 'resplandor'], vidrio: ['Vidrio', 'vidrio'], filtros: ['Filtros', 'estrella', 'niebla'], movimiento: ['Movimiento', 'movimiento'], camara: ['Cámara', 'efecto'] } };
 
+/** Ajustes que toca cada control propio, para saber si un apartado está cambiado y poder restablecerlo. */
+const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], cristal: ['corteVidrio', 'centroVidrio'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
+const NEUTROS = ['corteVidrio', 'semillaFuga', 'colorLabios', 'lut', 'centroVidrio'];
+export const camposDe = (s) => [...new Set([...s.controles, ...(s.finos ?? [])].flatMap((c) => (c.hueco ? DE_HUECO[c.hueco] ?? [] : [c.id])))].filter((k) => k in AJUSTES);
+const cambiado = (a, k) => a[k] !== AJUSTES[k] && JSON.stringify(a[k]) !== JSON.stringify(AJUSTES[k]);
+
 export const PESTANAS = {
   pelicula: [
-    { titulo: 'Película', controles: [
+    { titulo: 'Copia', controles: [
       pct('intensidad', 'Intensidad', 100, { soloPelicula: true }),
       pct('grano', 'Grano', 200, { soloPelicula: true, ayuda: '100 es el grano natural de la película elegida' }),
       pct('halo', 'Halo de luz', 300, { soloPelicula: true, ayuda: 'Halation. 100 es el natural de la película elegida' }),
       ev('copia', 'Brillo de copia', 'Aclara u oscurece la copia sin cambiar cómo se expuso la película'),
+      { id: 'forzado', nombre: 'Forzado', min: -2, max: 3, paso: 0.5, soloPelicula: true, ayuda: 'Revelar más o menos tiempo: sube o baja el contraste y el grano', texto: (v) => signo(v, 1) },
     ], finos: [
       pct('tamGrano', 'Tamaño del grano', 250, { min: 50, soloPelicula: true }),
       pct('radioHalo', 'Extensión del halo', 200, { min: 25, soloPelicula: true }),
@@ -32,29 +39,42 @@ export const PESTANAS = {
       lista('tipoFuga', 'Tipo', [['borde', 'Borde'], ['banda', 'Banda'], ['destello', 'Destello'], ['rollo', 'Fin de rollo']], { si: (a) => a.fuga > 0 }),
       { id: 'semillaFuga', boton: 'Probar otra forma', si: (a) => a.fuga > 0, cambia: (v) => (v % 997) + 1 },
     ] },
-    { titulo: 'Película preexpuesta', controles: [
+    { titulo: 'Película preexpuesta', cerrada: true, controles: [
       pct('preexp', 'Cantidad', 100, { ayuda: 'Una luz tenue antes de la toma: levanta y tiñe las sombras' }),
       lista('tonoPre', 'Color', [['calido', 'Cálido'], ['magenta', 'Magenta'], ['frio', 'Frío'], ['neutro', 'Neutro']], { si: (a) => a.preexp > 0 }),
     ] },
   ],
-  color: [
-    { titulo: 'Luz', controles: [
+  luz: [
+    { titulo: 'Tono', controles: [
+      hueco('auto'),
       ev('exposicion', 'Exposición', 'Luz que recibe la película, en pasos de cámara'),
       bi('contraste', 'Contraste'), bi('luces', 'Luces'), bi('sombras', 'Sombras'),
+      bi('blancos', 'Blancos', { ayuda: 'Hasta dónde llega lo más claro' }), bi('negros', 'Negros', { ayuda: 'Hasta dónde llega lo más oscuro' }),
       bi('vineta', 'Viñeta', { ayuda: 'Negativo oscurece las esquinas; positivo las aclara' }),
     ] },
-    { titulo: 'Color', controles: [
+    { titulo: 'Curvas', controles: [hueco('curvas')] },
+    { titulo: 'Niveles', cerrada: true, controles: [hueco('niveles')] },
+    { titulo: 'Detalle y ruido', cerrada: true, controles: [
+      pct('nitidez', 'Nitidez', 100), pct('ruidoLuz', 'Grano digital', 100, { ayuda: 'Suaviza el ruido de luz del sensor' }), pct('ruidoColor', 'Ruido de color', 100, { ayuda: 'Quita las manchas de color de las sombras' }), hueco('ruido'),
+    ] },
+  ],
+  color: [
+    { titulo: 'Balance de blancos', controles: [
+      hueco('balance'),
       bi('temperatura', 'Temperatura', { pista: 'linear-gradient(to right, #5b83b5, #777, #c1914f)' }),
       bi('tinte', 'Tinte', { pista: 'linear-gradient(to right, #5f9a63, #777, #a866a0)' }),
-      bi('saturacion', 'Saturación'),
     ] },
-    { titulo: 'Niveles', controles: [hueco('niveles')] },
-    { titulo: 'Curvas', controles: [hueco('curvas')] },
+    { titulo: 'Intensidad', controles: [
+      bi('vibranza', 'Vibranza', { ayuda: 'Aviva los colores apagados y respeta la piel' }), bi('saturacion', 'Saturación', { ayuda: 'Todos los colores por igual' }),
+    ] },
     { titulo: 'Ruedas de color', controles: [hueco('ruedas')] },
-    { titulo: 'Mezcla por colores', controles: [hueco('mezcla')] },
-    { titulo: 'Detalle', controles: [
-      pct('ruidoLuz', 'Quitar grano digital', 100), pct('ruidoColor', 'Quitar manchas de color', 100), pct('nitidez', 'Nitidez', 100), hueco('ruido'),
+    { titulo: 'Mezcla por colores', cerrada: true, controles: [hueco('mezcla')] },
+    { titulo: 'Tono de piel', cerrada: true, controles: [
+      hueco('tonopiel'),
+      bi('pielTono', 'Tono', { pista: 'linear-gradient(to right, #c97a86, #c99478, #c4a566)' }), bi('pielSat', 'Saturación'), bi('pielLuz', 'Luz'),
+      pct('pielIgual', 'Igualar', 100, { ayuda: 'Acerca rojeces y zonas amarillentas a un mismo tono' }),
     ] },
+    { titulo: 'Primarios', cerrada: true, controles: [hueco('primarios')] },
   ],
   efectos: [
     { titulo: '', controles: [hueco('etiquetas')] },
@@ -111,10 +131,11 @@ export const PESTANAS = {
     ] },
   ],
   encuadre: [
-    { titulo: 'Recorte', controles: [hueco('recorte')] },
-    { titulo: 'Enderezar', controles: [
+    { titulo: 'Recorte', sinOjo: true, controles: [hueco('recorte')] },
+    { titulo: 'Enderezar', sinOjo: true, controles: [
+      hueco('enderezar'),
       { id: 'angulo', nombre: 'Ángulo', min: -45, max: 45, paso: 0.1, texto: grados, encuadra: true },
-      bi('perspV', 'Perspectiva vertical', { encuadra: true }), bi('perspH', 'Perspectiva horizontal', { encuadra: true }),
+      bi('perspV', 'Vertical', { encuadra: true, ayuda: 'Endereza edificios que se cierran hacia arriba o hacia abajo' }), bi('perspH', 'Horizontal', { encuadra: true, ayuda: 'Corrige fachadas vistas de lado' }), bi('aspecto', 'Aspecto', { encuadra: true, ayuda: 'Estira a lo ancho o a lo alto' }),
     ] },
     { titulo: 'Lente', controles: [
       hueco('lente'),
@@ -133,17 +154,19 @@ export const PESTANAS = {
     { titulo: 'Manchas', controles: [hueco('manchas')] },
   ],
   marco: [
-    { titulo: 'Marco', controles: [
+    { titulo: 'Marco', sinOjo: true, controles: [
       lista('marco', '', nombres(MARCOS), { columna: true }),
       pct('grosorMarco', 'Grosor', 250, { min: 30, si: (a) => ['escaneo', 'blanco', 'negro', 'sello'].includes(a.marco) }),
       { id: 'rotulo', nombre: 'Rótulo', escribe: 'Escribe en el marco', si: (a) => a.marco && a.marco !== 'escaneo' },
     ] },
-    { titulo: 'Texto', controles: [hueco('textos')] },
+    { titulo: 'Texto', sinOjo: true, controles: [hueco('textos')] },
   ],
 };
 
 const el = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...hijos.filter((h) => h != null)); return e; };
 export { el, signo };
+export const icono = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', d); s.append(p); return s; };
+const FLECHA = 'm7.5 5 5 5-5 5', OJO = 'M2.5 10S5.200 5 10 5s7.500 5 7.500 5-2.700 5-7.500 5-7.500-5-7.500-5M10 12.200a2.200 2.200 0 1 0 0-4.400 2.200 2.200 0 0 0 0 4.400', VUELVE = 'M4 4.500v4h4M4.300 8.300A6.200 6.200 0 1 1 3.900 11.600';
 
 /** Un control deslizante suelto. `alMover(v)` mientras se arrastra, `alSoltar()` al terminar. */
 export function deslizador(def, alMover, alSoltar) {
@@ -205,8 +228,8 @@ export function opciones(nombre, lista, elegir, columna) {
  * Construye las pestañas del panel. `mover(id, v, encuadra)` cambia un valor; `soltar` cierra el cambio;
  * `huecos[nombre](caja)` rellena los controles propios de cada herramienta y puede devolver su `poner(ajustes)`.
  */
-export function crearControles(raiz, { mover, soltar, huecos, alSub }) {
-  const todos = [], subs = {};
+export function crearControles(raiz, { mover, soltar, huecos, alSub, restaurar, ver, alPlegar }) {
+  const todos = [], subs = {}, pliegues = new Map();
   const crear = (def, padre) => {
     if (def.hueco) {
       const caja = el('div', { className: 'hueco' }); padre.append(caja);
@@ -244,14 +267,30 @@ export function crearControles(raiz, { mover, soltar, huecos, alSub }) {
         subs[clave] = (v) => { fila.poner(v); for (const q of hoja.querySelectorAll('[data-sub]')) q.classList.toggle('fuera', q.dataset.sub !== v); alSub?.(clave, v); };
         todos.push({ poner: (a) => Object.values(SUBS[clave]).forEach(([, ...ids], i) => chips[i].classList.toggle('con', ids.some((k) => a[k]))) });
       }
-      const sec = el('section', { className: 'seccion' }, s.titulo ? el('h3', { textContent: s.titulo }) : null);
+      const sec = el('section', { className: 'seccion' }), cuerpo = el('div', { className: 'cuerpo' }), campos = camposDe(s);
+      if (s.titulo) {
+        const abre = el('button', { type: 'button', className: 'pliega' }, s.sub ? null : icono(FLECHA), el('span', { textContent: s.titulo }), el('i', { className: 'punto' })), cab = el('h3', {}, abre);
+        if (s.sub) abre.disabled = true;
+        else { const poner = (si) => { cuerpo.hidden = !si; abre.setAttribute('aria-expanded', si); }; poner(!s.cerrada); pliegues.set(s.titulo, poner); abre.onclick = () => { const si = cuerpo.hidden; poner(si); alPlegar?.(s.titulo, si); }; }
+        if (campos.length) {
+          const ojo = el('button', { type: 'button', className: 'accion ojo', title: `Mantén pulsado para ver la foto sin ${s.titulo.toLowerCase()}` }, icono(OJO)), quita = el('button', { type: 'button', className: 'accion', title: `Restablecer ${s.titulo.toLowerCase()}`, onclick: () => restaurar?.(campos) }, icono(VUELVE));
+          ojo.setAttribute('aria-label', ojo.title); quita.setAttribute('aria-label', quita.title);
+          const mira = (si) => () => { ver?.(si ? campos : null); ojo.classList.toggle('mirando', si); };
+          ojo.addEventListener('pointerdown', (e) => { if (e.button) return; ojo.setPointerCapture(e.pointerId); mira(true)(); }); ojo.addEventListener('lostpointercapture', mira(false)); ojo.addEventListener('blur', mira(false));
+          ojo.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); mira(true)(); } }); ojo.addEventListener('keyup', mira(false));
+          if (!s.sinOjo) cab.append(ojo); cab.append(quita);
+          const menores = s.controles.filter((c) => c.si).map((c) => c.id), propios = campos.filter((k) => !NEUTROS.includes(k) && !menores.includes(k)); todos.push({ poner: (a) => sec.classList.toggle('cambiada', propios.some((k) => cambiado(a, k))) });
+        }
+        sec.append(cab);
+      }
+      sec.append(cuerpo);
       if (s.sub) sec.dataset.sub = s.sub;
       if (s.si) todos.push({ poner: (a) => { sec.hidden = !s.si(a); } });
-      s.controles.forEach((c) => crear(c, sec));
-      if (s.finos) { const mas = el('details', {}, el('summary', { textContent: 'Ajuste fino' })); s.finos.forEach((c) => crear(c, mas)); sec.append(mas); }
+      s.controles.forEach((c) => crear(c, cuerpo));
+      if (s.finos) { const mas = el('details', {}, el('summary', { textContent: 'Ajuste fino' })); s.finos.forEach((c) => crear(c, mas)); cuerpo.append(mas); }
       hoja.append(sec);
     }
     raiz.append(hoja);
   }
-  return { poner: (ajustes, conPelicula) => todos.forEach((c) => c.poner(ajustes, conPelicula)), sub: (clave, v) => subs[clave](v) };
+  return { poner: (ajustes, conPelicula) => todos.forEach((c) => c.poner(ajustes, conPelicula)), sub: (clave, v) => subs[clave](v), plegar: (m) => { for (const [t, si] of Object.entries(m ?? {})) pliegues.get(t)?.(si); } };
 }
