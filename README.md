@@ -50,7 +50,9 @@ Para rehacerlas o añadir otras, clona spektrafilm (commit `3bb2c2d`) en `herram
 
 La carpeta `herramientas` guarda eso y las librerías para compilar. `Aurora Aleli.exe` no la necesita.
 
-## Licencias de terceros
+## Licencia
+
+El código de Aurora Aleli tiene licencia [MIT](LICENSE). Lo siguiente es de terceros y conserva la suya:
 
 - Tablas de `src/peliculas`: derivadas de spektrafilm, CC BY-SA 4.0. Atribución y cambios en esa misma carpeta.
 - `src/lentes/lentes.json`: derivado de la base de [Lensfun](https://lensfun.github.io), CC BY-SA 3.0. Se rehace con `herramientas/generar_lentes.py`.
