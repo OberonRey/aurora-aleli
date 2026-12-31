@@ -16,7 +16,7 @@ export const colores = (nombre, lista, elegir) => { const libre = el('input', { 
  * y `piezas` { mueve, escala } maneja lo que va encima.
  */
 export function crearEditor({ que, cambia, pideFoto, avisar, alElegir = () => {}, piezas = null }) {
-  const lienzo = el('canvas', { tabIndex: 0, className: 'lamina' }), encima = el('canvas', { className: 'lamina-encima' }), caja = el('div', { className: 'hoja' }, lienzo, encima); lienzo.setAttribute('aria-label', 'Lámina. Arrastra una foto para encuadrarla, rueda para acercar'); encima.setAttribute('aria-hidden', 'true');
+  const lienzo = el('canvas', { tabIndex: 0, className: 'lamina' }), encima = el('canvas', { className: 'lamina-encima' }), caja = el('div', { className: 'pliego' }, lienzo, encima); lienzo.setAttribute('aria-label', 'Lámina. Arrastra una foto para encuadrarla, rueda para acercar'); encima.setAttribute('aria-hidden', 'true');
   let W = 100, H = 100, sel = null, modo = '', S = { sitios: [], cortes: [] }, pend = 0, g = null, linea = null; const pluma = { c: '#ffffff', g: 7, t: 'pluma' };
   const luego = () => pintar(), trae = { imagen: (id) => yaCargada(id, luego), silueta: (id) => yaSilueta(id, luego) };
   const pintar = () => { pend ||= requestAnimationFrame(() => { pend = 0; ya(); }); };

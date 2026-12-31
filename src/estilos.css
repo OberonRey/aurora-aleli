@@ -426,8 +426,8 @@ body.con-subs .sala { grid-row: 3; }
 #subsalas button[aria-selected="true"] { background: var(--riel); color: var(--vivo); }
 
 /* Láminas: publicaciones y collages */
-.hoja { position: relative; box-shadow: 0 10px 40px #0007; }
-.hoja canvas { position: absolute; inset: 0; width: 100%; height: 100%; box-shadow: none; }
+.pliego { position: relative; box-shadow: 0 10px 40px #0007; }
+.pliego canvas { position: absolute; inset: 0; width: 100%; height: 100%; box-shadow: none; }
 .lamina { touch-action: none; }
 .lamina-encima { pointer-events: none; }
 .editor-panel, .editor-panel .hueco { gap: var(--e3); }
@@ -453,7 +453,7 @@ body.con-subs .sala { grid-row: 3; }
 .m-cabecera { flex: none; display: flex; align-items: center; gap: .7em; padding: .7em .9em; }
 .m-avatar { width: 2.3em; height: 2.3em; border-radius: 50%; }
 .m-foto { flex: none; position: relative; display: grid; place-items: center; background: #f0f0f0; }
-.m-foto .hoja { box-shadow: none; }
+.m-foto .pliego { box-shadow: none; }
 .m-vacia { width: 100%; height: 100%; display: grid; align-content: center; justify-items: center; gap: 8px; padding: 0 12%; border: 0; background: #ececec; color: #222; font: 14px/1.4 var(--ui); cursor: pointer; }
 .m-vacia:hover { background: #e2e2e2; }
 .m-vacia b { font: 600 19px/1.25 var(--rotulo); }
@@ -529,7 +529,7 @@ body.con-subs .sala { grid-row: 3; }
 .plantillas button:hover { color: var(--texto); }
 .plantillas button[aria-checked="true"] { color: var(--vivo); }
 .plantillas button[aria-checked="true"] canvas { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--vivo); }
-.trabajando .mandos, .trabajando .linea-tiempo, .trabajando .lateral, .trabajando .hoja { pointer-events: none; opacity: .5; }
+.trabajando .mandos, .trabajando .linea-tiempo, .trabajando .lateral, .trabajando .pliego { pointer-events: none; opacity: .5; }
 .formas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .formas button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 5px; border: 0; border-radius: 4px; background: none; color: var(--suave); font: 12px/1.3 var(--ui); font-variant-numeric: tabular-nums; cursor: pointer; }
 .formas span { display: grid; place-items: center; height: 26px; }
