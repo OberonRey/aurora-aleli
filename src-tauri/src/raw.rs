@@ -16,10 +16,13 @@ struct RvFoto {
     marca: [c_char; 64],
     modelo: [c_char; 64],
     objetivo: [c_char; 128],
+    fecha: i64,
+    giro: i32,
 }
 
 extern "C" {
     fn rv_abrir(datos: *const u8, n: usize, rapido: c_int, f: *mut RvFoto, error: *mut c_int) -> *mut c_void;
+    fn rv_ojear(ruta: *const u16, con_vista: c_int, f: *mut RvFoto, error: *mut c_int) -> *mut c_void;
     fn rv_copiar(h: *mut c_void, destino: *mut u16, paso: usize) -> c_int;
     fn rv_error(e: c_int) -> *const c_char;
     fn rv_cerrar(h: *mut c_void);
@@ -47,6 +50,30 @@ fn mensaje(e: c_int) -> String {
 fn texto(c: &[c_char]) -> String {
     let b: Vec<u8> = c.iter().take_while(|x| **x != 0).map(|x| *x as u8).collect();
     String::from_utf8_lossy(&b).trim().to_owned()
+}
+
+/// Datos de la toma y vista previa de la cámara, sin revelar. El giro viene como orientación EXIF.
+pub fn ojear(ruta: &std::path::Path, con_vista: bool) -> Result<(crate::meta::Meta, Vec<u8>, u16), String> {
+    use std::os::windows::ffi::OsStrExt;
+    let r: Vec<u16> = ruta.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: igual que en `abrir`; la ruta termina en cero y vive durante la llamada.
+    unsafe {
+        let mut f: RvFoto = std::mem::zeroed();
+        let mut e = 0;
+        let h = rv_ojear(r.as_ptr(), con_vista as c_int, &mut f, &mut e);
+        if h.is_null() {
+            return Err(mensaje(e));
+        }
+        let _h = Abierto(h);
+        let vista = if f.vista.is_null() { Vec::new() } else { std::slice::from_raw_parts(f.vista, f.vista_bytes).to_vec() };
+        let giro = match f.giro { 3 => 3, 5 => 8, 6 => 6, _ => 1 };
+        let (ancho, alto) = if giro >= 5 { (f.alto, f.ancho) } else { (f.ancho, f.alto) };
+        Ok((crate::meta::Meta {
+            ancho, alto, marca: texto(&f.marca), modelo: texto(&f.modelo), objetivo: texto(&f.objetivo),
+            iso: f.iso, obturacion: f.obturacion, apertura: f.apertura, focal: f.focal,
+            fecha: if f.fecha > 0 { crate::meta::texto_fecha(f.fecha) } else { String::new() },
+        }, vista, giro))
+    }
 }
 
 pub fn abrir(datos: &[u8], rapido: bool) -> Result<Foto, String> {

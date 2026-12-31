@@ -4,6 +4,26 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+const UTIL = `
+uvec3 pcg(uvec3 v) {
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> 16u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+float azar(vec2 p, uint s) { return float(pcg(uvec3(ivec3(ivec2(floor(p)) + 65536, int(s)))).x) / 4294967295.0; }
+float ruido(vec2 p, uint s) {
+  vec2 f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(azar(p, s), azar(p + vec2(1, 0), s), u.x), mix(azar(p + vec2(0, 1), s), azar(p + 1.0, s), u.x), u.y);
+}
+vec3 codificar(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+`;
+
 const COMUN = `#version 300 es
 precision highp float;
 precision highp int;
@@ -11,7 +31,16 @@ const float GRIS = 0.18;
 const float W2 = 16.0;
 
 uniform sampler2D u_foto;
-uniform vec2 u_tam;        // tamaño de la foto en píxeles
+uniform vec2 u_tam;        // tamaño de la foto encuadrada, en píxeles
+uniform vec2 u_tamF;       // tamaño del archivo
+uniform mat3 u_mapa;       // píxel encuadrado -> píxel del archivo
+uniform bool u_remuestra;  // girada o corregida: interpola con más cuidado
+uniform bool u_lente;
+uniform vec4 u_dist;       // factor = w + z r + y r² + x r³ + u_dist4 r⁴
+uniform float u_dist4;
+uniform vec3 u_tcaR, u_tcaB, u_vin, u_radios;   // u_radios: distorsión, viñeteo, escala
+uniform vec4 u_tonal;      // luces, sombras, viñeta creativa, preexposición
+uniform vec3 u_tonoPre;
 // Color: la luz de la escena se trabaja siempre en Rec.2020 lineal.
 uniform mat3 u_fotoACurva;  // foto -> espacio donde se aplica la curva de tono
 uniform mat3 u_curvaATrabajo, u_trabajoACurva;
@@ -32,22 +61,65 @@ vec3 curva(vec3 x) {
 }
 
 // Lectura de la foto. Al reducir promedia cuatro muestras, para que no parpadee ni se vea blanda.
-vec3 leer(vec2 px, float paso) {
-  vec2 uv = px / u_tam;
-  if (paso <= 1.0) return textureLod(u_foto, uv, 0.0).rgb;
+vec3 muestra(vec2 s, float paso) {
+  vec2 uv = s / u_tamF;
+  if (paso <= 1.0) {
+    if (!u_remuestra) return textureLod(u_foto, uv, 0.0).rgb;
+    // Catmull-Rom en cinco lecturas: gira sin emborronar
+    vec2 c = floor(s - 0.5) + 0.5, f = s - c;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+    vec2 p0 = (c - 1.0) / u_tamF, p3 = (c + 2.0) / u_tamF, p12 = (c + w2 / w12) / u_tamF;
+    vec4 q = vec4(textureLod(u_foto, p12, 0.0).rgb, 1.0) * w12.x * w12.y;
+    q += vec4(textureLod(u_foto, vec2(p12.x, p0.y), 0.0).rgb, 1.0) * w12.x * w0.y;
+    q += vec4(textureLod(u_foto, vec2(p0.x, p12.y), 0.0).rgb, 1.0) * w0.x * w12.y;
+    q += vec4(textureLod(u_foto, vec2(p3.x, p12.y), 0.0).rgb, 1.0) * w3.x * w12.y;
+    q += vec4(textureLod(u_foto, vec2(p12.x, p3.y), 0.0).rgb, 1.0) * w12.x * w3.y;
+    return max(q.rgb / q.a, 0.0);
+  }
   float lod = max(0.0, log2(paso) - 1.0);
-  vec2 a = paso * vec2(0.125, 0.375) / u_tam;
-  vec2 b = paso * vec2(0.375, -0.125) / u_tam;
+  vec2 a = paso * vec2(0.125, 0.375) / u_tamF;
+  vec2 b = paso * vec2(0.375, -0.125) / u_tamF;
   return 0.25 * (textureLod(u_foto, uv + a, lod).rgb + textureLod(u_foto, uv - a, lod).rgb
                + textureLod(u_foto, uv + b, lod).rgb + textureLod(u_foto, uv - b, lod).rgb);
+}
+vec2 fuente(vec2 px) { vec3 q = u_mapa * vec3(px, 1.0); return q.xy / q.z; }
+float g_luz = 1.0;         // compensa el viñeteo de la lente; lo deja preparado leer()
+vec3 leer(vec2 px, float paso) {
+  vec2 s = fuente(px);
+  g_luz = 1.0;
+  if (!u_lente) return muestra(s, paso);
+  vec2 medio = 0.5 * u_tamF, c = (s - medio) * u_radios.z;
+  float r = length(c) * u_radios.x;
+  c *= u_dist.w + r * (u_dist.z + r * (u_dist.y + r * (u_dist.x + r * u_dist4)));
+  float v = dot(c, c) * u_radios.y * u_radios.y;
+  g_luz = 1.0 / max(1.0 + v * (u_vin.x + v * (u_vin.y + v * u_vin.z)), 0.1);
+  if (u_tcaR == vec3(1.0, 0.0, 0.0) && u_tcaB == vec3(1.0, 0.0, 0.0)) return muestra(medio + c, paso);
+  r = length(c) * u_radios.x;
+  vec3 y = muestra(medio + c, paso);
+  y.r = muestra(medio + c * (u_tcaR.x + r * (u_tcaR.y + r * u_tcaR.z)), paso).r;
+  y.b = muestra(medio + c * (u_tcaB.x + r * (u_tcaB.y + r * u_tcaB.z)), paso).b;
+  return y;
 }
 vec3 aEscena(vec3 foto) {
   if (u_lineal) return foto * u_base;
   return u_curvaATrabajo * curvaInversa(max(u_fotoACurva * foto, 0.0));
 }
 vec3 escena(vec3 foto) {
-  vec3 x = max(u_balance * aEscena(foto), 0.0) * u_exposicion;
+  vec3 x = max(u_balance * aEscena(foto), 0.0) * (u_exposicion * g_luz);
+  if (u_tonal.x != 0.0 || u_tonal.y != 0.0) {      // luces y sombras: cambian la luz, no el color
+    float e = log2(max(dot(x, vec3(0.2627, 0.6780, 0.0593)), 1e-5) / GRIS);
+    x *= exp2(u_tonal.x * 1.6 * smoothstep(-0.5, 3.0, e) + u_tonal.y * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e));
+  }
   return u_contraste == 1.0 ? x : GRIS * pow(x / GRIS, vec3(u_contraste));
+}
+// Luz que llega a toda la película por igual o según la posición.
+vec3 ambiente(vec3 x, vec2 px) {
+  if (u_tonal.z != 0.0) {
+    vec2 d = (px / u_tam - 0.5) * 2.0;
+    x *= exp2(u_tonal.z * 2.4 * smoothstep(0.15, 1.9, dot(d, d)));
+  }
+  return x + u_tonal.w * GRIS * u_tonoPre;
 }
 `;
 
@@ -71,7 +143,8 @@ uniform float u_sigma;
 out vec4 sale;
 void main() {
   vec2 uv = gl_FragCoord.xy * u_pixel;
-  float suma = texture(u_entra, uv).r, peso = 1.0;
+  vec3 suma = texture(u_entra, uv).rgb;
+  float peso = 1.0;
   int n = int(ceil(u_sigma * 3.0));
   for (int i = 1; i <= n; i += 2) {
     float a = float(i), b = a + 1.0;
@@ -79,15 +152,26 @@ void main() {
     float wb = exp(-0.5 * b * b / (u_sigma * u_sigma));
     float w = wa + wb;
     vec2 d = u_dir * (a + wb / w);
-    suma += w * (texture(u_entra, uv + d).r + texture(u_entra, uv - d).r);
+    suma += w * (texture(u_entra, uv + d).rgb + texture(u_entra, uv - d).rgb);
     peso += 2.0 * w;
   }
-  sale = vec4(suma / peso, 0.0, 0.0, 1.0);
+  sale = vec4(suma / peso, 1.0);
 }`;
 
-export const REVELADO = `${COMUN}
+export const REVELADO = `${COMUN}${UTIL}
 uniform sampler2D u_luces, u_cerca, u_lejos;
 uniform vec2 u_desp;       // píxel de salida -> píxel de la vista
+uniform vec2 u_origen;     // esquina de la foto dentro del marco
+uniform bool u_conTono, u_conCapa, u_conMezcla, u_limita;
+uniform sampler2D u_tono;  // curvas y ruedas, una tabla por canal
+uniform sampler2D u_capa;  // marco y textos, ya dibujados al tamaño de este bloque
+uniform vec3 u_mezcla[8];  // por familia de color: tono, saturación y luz
+// Óptica: ocurre antes de la película
+uniform sampler2D u_niebla, u_rayos, u_mascara;
+uniform vec4 u_optica;     // niebla, rayos, movimiento, resplandor
+uniform vec3 u_mov;        // tipo, dirección
+uniform vec3 u_tonoLuz;    // color del resplandor
+uniform vec4 u_fuga;       // cantidad, tipo, semilla
 uniform float u_paso;      // píxeles de foto por píxel de salida
 uniform float u_alto;      // > 0: invierte el eje vertical (pantalla)
 uniform float u_corte;     // a la izquierda se ve el original
@@ -117,13 +201,6 @@ vec3 aPantalla(vec3 x) { return u_curvaASrgb * curva(max(u_trabajoACurva * x, 0.
 
 vec3 softplus(vec3 x) { return mix(log(1.0 + exp(min(x, 30.0))), x, step(30.0, x)); }
 
-uvec3 pcg(uvec3 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> 16u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  return v;
-}
 // Cristales dispersos: cada celda deja una mancha en un punto al azar. Sin rejilla visible.
 vec4 cristales(vec2 p, uint semilla) {
   ivec2 c = ivec2(floor(p));
@@ -174,7 +251,52 @@ vec3 peliculaDatos(vec3 x, vec2 px) {
   return tabla(u_tC, (s - (u_ajuste + u_copia) * 0.30103 - u_rPapel.x) / (u_rPapel.y - u_rPapel.x));
 }
 
+// Exposición larga alrededor del sujeto: lineal, zoom o giro.
+vec3 movimiento(vec2 px, vec3 x) {
+  float lado = max(u_tam.x, u_tam.y), largo = u_optica.z * lado;
+  vec2 c = px - 0.5 * u_tam;
+  vec2 d = u_mov.x < 0.5 ? u_mov.yz * largo : u_mov.x < 1.5 ? c * (largo / lado) * 2.0 : vec2(-c.y, c.x) * (largo / lado) * 2.0;
+  const float N = 28.0;
+  float sep = max(length(d) / N, u_paso);
+  float j = float(pcg(uvec3(uvec2(px * 4.0), 11u)).x) / 4294967295.0 - 0.5;
+  vec3 suma = vec3(0.0); float peso = 1e-4;
+  for (float i = 0.0; i < N; i++) {
+    float t = (i + 0.5 + j) / N - 0.5;
+    vec2 q = px + d * t;
+    if (u_mov.x > 1.5) { float g = (largo / lado) * 2.0 * t; q = 0.5 * u_tam + mat2(cos(g), sin(g), -sin(g), cos(g)) * c; }
+    q = clamp(q, vec2(0.5), u_tam - 0.5);
+    float w = 1.02 - texture(u_mascara, fuente(q) / u_tamF).r;     // el sujeto no deja estela
+    suma += w * escena(leer(q, sep)); peso += w;
+  }
+  return mix(suma / peso, x, texture(u_mascara, fuente(px) / u_tamF).r);
+}
+// Luz que entra por el chasis. Se suma antes de la película, así que satura como en una foto velada.
+vec3 fuga(vec2 px) {
+  vec2 uv = px / u_tam; uint s = uint(u_fuga.z);
+  float a = azar(vec2(1.0, 7.0), s), b = azar(vec2(2.0, 7.0), s), c = azar(vec2(3.0, 7.0), s);
+  if (b > 0.5) uv.x = 1.0 - uv.x;
+  if (c > 0.6) uv = uv.yx;
+  float onda = ruido(vec2(uv.y * 2.2 + a * 40.0, 3.0), s) + 0.4 * ruido(vec2(uv.y * 7.0, 9.0 + a), s);
+  vec3 y = vec3(0.0);
+  if (u_fuga.y < 0.5) {                     // borde
+    float d = uv.x - 0.10 * onda;
+    y = vec3(9.0, 1.5, 0.12) * exp(-d * mix(6.0, 11.0, a)) + vec3(5.0, 3.6, 1.6) * exp(-d * 26.0);
+  } else if (u_fuga.y < 1.5) {              // banda
+    float d = abs(uv.x - mix(0.2, 0.8, a) - 0.12 * (onda - 0.6) - 0.15 * (uv.y - 0.5)) / mix(0.05, 0.13, c);
+    y = vec3(4.6, 0.9, 0.18) * exp(-d * d) + vec3(1.0, 0.1, 0.35) * exp(-d * 0.7);
+  } else if (u_fuga.y < 2.5) {              // destello
+    vec2 q = uv - vec2(mix(-0.05, 0.15, a), mix(0.05, 0.95, c)); q.x *= u_tam.x / u_tam.y;
+    float d = length(q) + 0.05 * onda;
+    y = vec3(11.0, 3.0, 0.4) * exp(-d * d * 14.0) + vec3(2.4, 0.3, 0.5) * exp(-d * 3.2);
+  } else {                                  // fin de rollo
+    float d = (uv.x - mix(0.18, 0.42, a) - 0.05 * (onda - 0.6)) / 0.05;
+    y = vec3(60.0, 40.0, 22.0) * smoothstep(0.4, -1.4, d) + vec3(9.0, 1.4, 0.1) * exp(-max(d, 0.0) * 0.55);
+  }
+  return y * u_fuga.x;
+}
+
 // Saturación en OKLab: cambia la intensidad del color sin mover su tono ni su luz.
+// La mezcla hace lo mismo por familias de color, con transiciones suaves.
 vec3 saturar(vec3 c, float s) {
   const mat3 A = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005);
   const mat3 B = mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660);
@@ -182,24 +304,41 @@ vec3 saturar(vec3 c, float s) {
   const mat3 Ai = mat3(4.0767416621, -1.2684380046, -0.0041960863, -3.3077115913, 2.6097574011, -0.7034186147, 0.2309699292, -0.3413193965, 1.7076147010);
   vec3 lab = B * pow(max(A * c, 0.0), vec3(1.0 / 3.0));
   lab.yz *= s;
+  if (u_conMezcla) {
+    float croma = length(lab.yz), t = fract(atan(lab.z, lab.y) / 6.2831853) * 8.0;
+    int i = int(t) % 8; float f = t - floor(t); f = f * f * (3.0 - 2.0 * f);
+    vec3 m = mix(u_mezcla[i], u_mezcla[(i + 1) % 8], f) * smoothstep(0.01, 0.06, croma);
+    float g = m.x * 0.6, co = cos(g), si = sin(g);
+    lab.yz = mat2(co, si, -si, co) * lab.yz * max(0.0, 1.0 + m.y);
+    lab.x *= 1.0 + 0.35 * m.z;
+  }
   vec3 l = Bi * lab;
   return Ai * (l * l * l);
 }
-vec3 codificar(vec3 c) {
-  c = clamp(c, 0.0, 1.0);
-  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
-
 void main() {
   vec2 f = gl_FragCoord.xy;
   if (u_alto > 0.0) f.y = u_alto - f.y;
-  vec2 px = (f + u_desp) * u_paso;
-  if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(u_fondo, 1.0); return; }
+  vec2 px = (f + u_desp) * u_paso - u_origen;
+  vec4 capa = u_conCapa ? texelFetch(u_capa, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
+  if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(u_fondo * (1.0 - capa.a) + capa.rgb, 1.0); return; }
 
+  if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(u_fondo, 1.0); return; } }
   vec3 foto = leer(px, u_paso);
   vec3 y = u_lineal ? aPantalla(aEscena(foto)) : u_curvaASrgb * u_fotoACurva * foto;
   if (f.x >= u_corte) {
     vec3 x = escena(foto);
+    vec2 uvF = fuente(px) / u_tamF;
+    if (u_optica.z > 0.0) x = movimiento(px, x);
+    if (u_optica.x > 0.0) x = mix(x, texture(u_niebla, px / u_tam).rgb, 0.30 * u_optica.x) + 0.30 * u_optica.x * max(texture(u_niebla, px / u_tam).rgb - 0.25, 0.0);
+    if (u_optica.w > 0.0) {                   // el sujeto se enciende y la escena cae a la noche
+      vec2 m = texture(u_mascara, uvF).rg;
+      vec3 noche = dot(x, vec3(0.26, 0.68, 0.06)) * u_tonoLuz * 0.10 + x * 0.035;
+      vec3 y = mix(noche + u_tonoLuz * m.g * m.g * 0.85, x * mix(vec3(1.0), u_tonoLuz, 0.25) * 1.5 + u_tonoLuz * 0.05, m.r);
+      x = mix(x, y, u_optica.w);
+    }
+    if (u_optica.y > 0.0) x += u_optica.y * texture(u_rayos, px / u_tam).rgb;
+    x = ambiente(x, px);
+    if (u_fuga.x > 0.0) x += fuga(px);
     if (u_halo > 0.0) {
       vec2 uv = px / u_tam;
       float aqui = texture(u_luces, uv).r;
@@ -209,12 +348,223 @@ void main() {
     }
     vec3 limpia = aPantalla(x * exp2(u_copia));
     y = u_neutra ? limpia : mix(limpia, u_datos ? peliculaDatos(x, px) : pelicula(x, px), u_intensidad);
-    if (u_saturacion != 1.0) y = saturar(y, u_saturacion);
-  }
-  y = codificar(y);
+    if (u_saturacion != 1.0 || u_conMezcla) y = saturar(y, u_saturacion);
+    y = codificar(y);
+    if (u_conTono) {
+      vec3 t = (y * 1023.0 + 0.5) / 1024.0;
+      y = vec3(texture(u_tono, vec2(t.r, 0.5)).r, texture(u_tono, vec2(t.g, 0.5)).g, texture(u_tono, vec2(t.b, 0.5)).b);
+    }
+  } else y = codificar(y);
   if (u_trama == 1) {
     uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r);
     y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0;
   }
-  sale = vec4(y, 1.0);
+  sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
 }`;
+
+// ---- Óptica: luz de escena reducida, puntos brillantes y rayos ----
+export const ESCENA = `${COMUN}
+uniform float u_paso;
+uniform bool u_puntos;
+uniform sampler2D u_lejos;
+out vec4 sale;
+void main() {
+  vec2 px = gl_FragCoord.xy * u_paso;
+  vec3 x = min(escena(leer(px, u_paso)), 40.0);
+  if (u_puntos) {        // solo focos pequeños: un cielo blanco no da rayos
+    float l = max(x.r, max(x.g, x.b));
+    float techo = u_camara || u_lineal ? 0.75 : 1.6;
+    x *= max(l - techo, 0.0) / max(l, 1e-4);
+    x *= 1.0 - smoothstep(0.05, 0.45, texture(u_lejos, px / u_tam).r);
+  }
+  sale = vec4(x, 1.0);
+}`;
+// Un brazo de la estrella en tres pasadas: 4, 16 y 64 muestras de alcance.
+export const RAYO = `#version 300 es
+precision highp float;
+uniform sampler2D u_entra;
+uniform vec2 u_pixel, u_dir;
+uniform float u_salto, u_caida, u_peso;
+out vec4 sale;
+void main() {
+  vec2 uv = gl_FragCoord.xy * u_pixel;
+  vec3 y = vec3(0.0);
+  for (float i = 0.0; i < 4.0; i++) y += pow(u_caida, i * u_salto) * texture(u_entra, uv - u_dir * u_pixel * i * u_salto).rgb;
+  sale = vec4(y * u_peso, 1.0);
+}`;
+
+// ---- Arreglos sobre el archivo: ruido, manchas, retrato y nitidez ----
+export const PREVIO = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D u_foto, u_mascara, u_fina, u_ancha;
+uniform vec2 u_tamF;
+uniform float u_escala;     // exposición de partida, para trabajar en tonos visibles
+uniform vec3 u_detalle;     // ruido de luz, ruido de color, nitidez
+uniform vec4 u_retrato;     // piel, ojos, cejas, labios
+uniform vec3 u_labios;
+uniform int u_nManchas;
+uniform vec3 u_manchas[48]; // centro y radio
+uniform vec2 u_parches[48]; // de dónde se copia
+out vec4 sale;
+vec3 ver(vec3 c) { return pow(max(c * u_escala, 0.0), vec3(1.0 / 2.2)); }
+vec3 luz(vec3 c) { return pow(max(c, 0.0), vec3(2.2)) / u_escala; }
+vec3 pun(vec2 p) { return ver(textureLod(u_foto, p / u_tamF, 0.0).rgb); }
+float Y(vec3 c) { return dot(c, vec3(0.2627, 0.6780, 0.0593)); }
+void main() {
+  vec2 p = gl_FragCoord.xy, uv = p / u_tamF;
+  vec3 c = pun(p);
+  if (u_detalle.x > 0.0 || u_detalle.y > 0.0) {
+    float s = 0.02 + 0.10 * u_detalle.x, y0 = Y(textureLod(u_foto, uv, 1.0).rgb);
+    y0 = pow(max(y0 * u_escala, 0.0), 1.0 / 2.2);
+    vec4 l = vec4(0.0), k = vec4(0.0);
+    for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+      vec2 d = vec2(i, j); vec3 q = pun(p + d); float dy = (Y(q) - y0) / s;
+      float w = exp(-dot(d, d) / 7.0 - dy * dy); l += w * vec4(q, 1.0);
+    }
+    for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {        // el ruido de color es más ancho
+      vec2 d = vec2(i, j); vec3 q = ver(textureLod(u_foto, uv + d * 3.0 / u_tamF, 1.6).rgb); float dy = (Y(q) - y0) / 0.12;
+      float w = exp(-dot(d, d) / 4.0 - dy * dy); k += w * vec4(q, 1.0);
+    }
+    l /= l.a; k /= k.a;
+    float yy = mix(Y(c), Y(l.rgb), min(1.0, u_detalle.x * 1.6));
+    vec3 cro = mix(c - Y(c), k.rgb - Y(k.rgb), min(1.0, u_detalle.y * 1.4));
+    c = yy + cro;
+  }
+  for (int i = 0; i < u_nManchas; i++) {
+    vec3 m = u_manchas[i]; float r = length(p - m.xy) / m.z;
+    if (r >= 1.0) continue;
+    // Copia la textura de al lado y conserva el tono que rodea a la mancha.
+    vec3 aqui = vec3(0.0), alli = vec3(0.0);
+    float lod = max(0.0, log2(m.z * 0.35));
+    for (int k = 0; k < 12; k++) {
+      vec2 d = m.z * 1.25 * vec2(cos(float(k) * 0.5236), sin(float(k) * 0.5236));
+      float w = 1.0 / (0.2 + length(p - m.xy - d) / m.z);
+      aqui += w * ver(textureLod(u_foto, (m.xy + d) / u_tamF, lod).rgb); alli += w * ver(textureLod(u_foto, (u_parches[i] + d) / u_tamF, lod).rgb);
+      if (k == 11) { float t = 0.0; for (int q = 0; q < 12; q++) t += 1.0 / (0.2 + length(p - m.xy - m.z * 1.25 * vec2(cos(float(q) * 0.5236), sin(float(q) * 0.5236))) / m.z); aqui /= t; alli /= t; }
+    }
+    c = mix(c, pun(p - m.xy + u_parches[i]) + aqui - alli, smoothstep(1.0, 0.72, r));
+  }
+  if (u_retrato != vec4(0.0)) {
+    vec4 m = texture(u_mascara, uv);          // piel, ojos, cejas, labios
+    vec3 f = texture(u_fina, uv).rgb, a = texture(u_ancha, uv).rgb;
+    float piel = m.r * u_retrato.x * (1.0 - m.g) * (1.0 - m.b) * (1.0 - m.a);
+    vec3 banda = f - a;                       // manchas y rojeces: ni poro ni volumen
+    float roce = smoothstep(0.16, 0.05, length(banda));       // respeta el borde de la nariz o el pelo
+    c -= piel * roce * (0.85 * banda + 0.25 * min(c - f, 0.0));
+    float ojo = m.g * u_retrato.y;
+    if (ojo > 0.0) { float y = Y(c); c = c + ojo * (0.10 * smoothstep(0.12, 0.55, y) + 0.45 * (c - f)); c = mix(c, vec3(Y(c)), 0.22 * ojo * smoothstep(0.35, 0.7, y)); }
+    float ceja = m.b * u_retrato.z;
+    if (ceja > 0.0) c *= 1.0 - ceja * 0.42 * smoothstep(0.06, -0.10, Y(c) - Y(a));
+    float labio = m.a * u_retrato.w;
+    if (labio > 0.0) { vec3 tinta = u_labios / max(u_labios.r, max(u_labios.g, u_labios.b)); float fondo = 0.62 + 0.38 * Y(u_labios); c = mix(c, c * pow(tinta, vec3(0.72)) * fondo + 0.25 * max(c - f, 0.0), labio * 0.8); }   // pigmento: oscurece y tiñe, conserva el brillo
+  }
+  if (u_detalle.z > 0.0) {
+    float y = Y(c), v = (Y(pun(p + vec2(1, 0))) + Y(pun(p - vec2(1, 0))) + Y(pun(p + vec2(0, 1))) + Y(pun(p - vec2(0, 1)))) * 0.25;
+    float d = Y(pun(p)) - v;
+    c += u_detalle.z * 1.6 * sign(d) * max(abs(d) - 0.004, 0.0);
+  }
+  sale = vec4(luz(c), 1.0);
+}`;
+
+// ---- Efectos de cámara: parten de la foto ya revelada, a la resolución de cada aparato ----
+export const EFECTO = `#version 300 es
+precision highp float;
+precision highp int;
+${UTIL}
+uniform sampler2D u_baja, u_capa;
+uniform vec2 u_tam, u_origen, u_desp, u_tamB;
+uniform float u_paso, u_alto, u_fuerza;
+uniform vec3 u_fondo;
+uniform bool u_conCapa;
+uniform int u_tipo, u_trama;
+uniform float u_semilla;
+out vec4 sale;
+uint S() { return uint(u_semilla) + 3u; }
+vec3 B(vec2 p) { return texture(u_baja, p / u_tamB).rgb; }
+float Y(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 yiq(vec3 c) { return vec3(Y(c), dot(c, vec3(0.596, -0.274, -0.322)), dot(c, vec3(0.211, -0.523, 0.312))); }
+vec3 rgb(vec3 y) { return vec3(y.x + 0.956 * y.y + 0.621 * y.z, y.x - 0.272 * y.y - 0.647 * y.z, y.x - 1.106 * y.y + 1.703 * y.z); }
+
+vec3 vhs(vec2 p) {
+  float l = floor(p.y), n = azar(vec2(l, 3.0), S());
+  float salto = (ruido(vec2(l * 0.045, 1.0), S()) - 0.5) * 2.2 + (n - 0.5) * 0.9;
+  float pie = smoothstep(u_tamB.y - 11.0, u_tamB.y - 3.0, l);
+  salto += pie * (18.0 + 26.0 * azar(vec2(l, 5.0), S()));                 // cambio de cabezal
+  float pista = exp(-pow((l - u_tamB.y * mix(0.15, 0.8, azar(vec2(9.0, 9.0), S()))) / 5.0, 2.0));
+  salto += pista * 9.0 * (azar(vec2(l, 8.0), S()) - 0.3);
+  vec2 q = vec2(p.x + salto, l + 0.5);
+  float y = 0.0, w = 0.0; vec2 c = vec2(0.0); float wc = 0.0;
+  for (float i = -3.0; i <= 3.0; i++) { float k = exp(-i * i / 2.6); y += k * Y(B(q + vec2(i * 0.75, 0.0))); w += k; }
+  for (float i = -7.0; i <= 7.0; i++) { float k = exp(-i * i / 26.0); c += k * yiq(B(q + vec2(i * 1.7 - 5.0, 1.5))).yz; wc += k; }
+  y /= w; c /= wc;
+  y += 0.38 * (y - Y(B(q - vec2(3.2, 0.0))));                             // filo eléctrico
+  y = 0.045 + y * 0.93 + 0.055 * (azar(vec2(p.x * 0.7, l), S() + 1u) - 0.5) + pista * 0.5 * step(0.86, azar(vec2(floor(p.x / 9.0), l), S()));
+  c = c * 1.22 + 0.030 * (vec2(ruido(vec2(p.x * 0.05, l * 0.6), S() + 2u), ruido(vec2(p.x * 0.05, l * 0.6), S() + 4u)) - 0.5);
+  y *= 0.94 + 0.06 * step(0.5, fract(p.y));
+  return rgb(vec3(y, c)) + pie * 0.35 * azar(vec2(p.x * 0.5, l), S());
+}
+vec3 super8(vec2 p) {
+  vec3 c = vec3(0.0); float w = 0.0;
+  for (float j = -2.0; j <= 2.0; j++) for (float i = -2.0; i <= 2.0; i++) { float k = exp(-(i * i + j * j) / 2.5); c += k * B(p + vec2(i, j) * 1.15); w += k; }
+  c /= w;
+  vec2 d = p / u_tamB - 0.5;
+  c = pow(c, vec3(0.94, 1.0, 1.10)) * vec3(1.05, 0.99, 0.86) + vec3(0.035, 0.018, 0.012);
+  c *= 1.0 - 0.95 * smoothstep(0.10, 0.62, dot(d, d) * 1.35);
+  vec3 g = vec3(ruido(p * 0.62, S()), ruido(p * 0.62 + 40.0, S()), ruido(p * 0.62 + 80.0, S())) + 0.6 * vec3(ruido(p * 0.3, S() + 5u)) - 0.8;
+  c += g * 0.20 * (0.35 + Y(c)) * (1.15 - Y(c));
+  for (int i = 0; i < 3; i++) {                                           // rayas de proyector
+    float x = azar(vec2(i, 2), S()) * u_tamB.x + 5.0 * ruido(vec2(p.y * 0.008, i), S());
+    c += 0.24 * smoothstep(1.3, 0.2, abs(p.x - x)) * step(0.45, ruido(vec2(p.y * 0.02, float(i) * 7.0), S()));
+  }
+  for (int i = 0; i < 14; i++) {                                          // motas
+    vec2 q = vec2(azar(vec2(i, 11), S()), azar(vec2(i, 12), S())) * u_tamB; float r = 1.0 + 3.5 * pow(azar(vec2(i, 13), S()), 3.0);
+    vec2 e = p - q; e.x += 2.0 * sin(e.y * 0.6 + float(i));
+    c = mix(c, vec3(i % 3 == 0 ? 0.92 : 0.03), 0.8 * smoothstep(r + 0.8, r - 0.6, length(e * vec2(1.0, 0.5 + azar(vec2(i, 14), S())))));
+  }
+  return c;
+}
+vec3 digicam(vec2 p) {
+  vec3 c = B(p), v = 0.25 * (B(p + vec2(1.4, 0)) + B(p - vec2(1.4, 0)) + B(p + vec2(0, 1.4)) + B(p - vec2(0, 1.4)));
+  float y = Y(c) + 1.15 * (Y(c) - Y(v));                                  // enfoque excesivo de fábrica
+  vec2 b = floor(p / 8.0) * 8.0 + 4.0;                                    // color por bloques, como un JPG apretado
+  vec3 k = 0.25 * (B(b + vec2(-2, -2)) + B(b + vec2(2, -2)) + B(b + vec2(-2, 2)) + B(b + vec2(2, 2)));
+  vec2 cro = mix(yiq(v).yz, yiq(k).yz, 0.55) * 1.28;
+  y = smoothstep(-0.03, 0.93, y);
+  float borde = max(0.0, Y(B(p + vec2(3.0, 0))) - Y(c)) + max(0.0, Y(B(p - vec2(3.0, 0))) - Y(c));
+  c = rgb(vec3(y, cro)) + borde * vec3(0.10, -0.06, 0.24) * smoothstep(0.6, 1.0, max(Y(B(p + vec2(3.0, 0))), Y(B(p - vec2(3.0, 0)))));
+  c += (vec3(azar(p, S()), azar(p + 99.0, S()), azar(p + 199.0, S())) - 0.5) * 0.085 * (1.0 - 0.75 * y);
+  return c * vec3(0.985, 1.0, 1.035);
+}
+vec3 termica(vec2 p) {
+  vec3 c = vec3(0.0); float w = 0.0;
+  for (float j = -2.0; j <= 2.0; j++) for (float i = -2.0; i <= 2.0; i++) { float k = exp(-(i * i + j * j) / 2.0); c += k * B(p + vec2(i, j)); w += k; }
+  c /= w;
+  float t = clamp(0.62 * Y(c) + 0.55 * max(c.r - c.b, 0.0) + 0.05 + 0.02 * (azar(p, S()) - 0.5), 0.0, 1.0);
+  vec3 a = vec3(0.02, 0.0, 0.10), d[6] = vec3[6](vec3(0.20, 0.02, 0.45), vec3(0.62, 0.05, 0.55), vec3(0.93, 0.26, 0.20), vec3(0.99, 0.60, 0.06), vec3(1.0, 0.90, 0.30), vec3(1.0, 1.0, 0.94));
+  float q = t * 6.0; int i = int(min(q, 5.0));
+  return mix(i == 0 ? a : d[i - 1], d[i], q - float(i));
+}
+void main() {
+  vec2 f = gl_FragCoord.xy;
+  if (u_alto > 0.0) f.y = u_alto - f.y;
+  vec2 px = (f + u_desp) * u_paso - u_origen;
+  vec4 capa = u_conCapa ? texelFetch(u_capa, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
+  vec3 y = u_fondo;
+  if (px.x >= 0.0 && px.y >= 0.0 && px.x < u_tam.x && px.y < u_tam.y) {
+    vec2 p = px / u_tam * u_tamB;
+    vec3 e = u_tipo == 1 ? vhs(p) : u_tipo == 2 ? super8(p) : u_tipo == 3 ? digicam(p) : termica(p);
+    y = clamp(mix(B(p), e, u_fuerza), 0.0, 1.0);
+    if (u_trama == 1) { uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r); y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0; }
+  }
+  sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
+}`;
+
+// Copia reducida en tonos visibles, para separar poro, mancha y volumen.
+export const COPIA = `#version 300 es
+precision highp float;
+uniform sampler2D u_foto;
+uniform vec2 u_pixel;
+uniform float u_lod, u_escala;
+out vec4 sale;
+void main() { sale = vec4(pow(max(textureLod(u_foto, gl_FragCoord.xy * u_pixel, u_lod).rgb * u_escala, 0.0), vec3(1.0 / 2.2)), 1.0); }`;

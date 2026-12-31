@@ -1,6 +1,9 @@
-// Puente con el programa de Windows. En el navegador no existe y todo lo demás sigue funcionando.
+// Puente con el programa de Windows. En el navegador no existe y lo demás sigue funcionando.
 const tauri = window.__TAURI__;
 export const esPrograma = !!tauri;
+const pide = (orden, cuerpo, headers) => tauri.core.invoke(orden, cuerpo, headers && { headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, encodeURIComponent(v)])) });
+const bytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
+const NADA = new Uint8Array();
 
 // Las fotos llegan por memoria compartida con el programa: no se copian entre procesos.
 const esperas = new Map();
@@ -19,28 +22,56 @@ if (esPrograma) {
     });
   });
 }
-async function foto(orden, cuerpo) {
+async function foto(orden, cuerpo, headers = {}) {
   const id = ++numero, llega = new Promise((r) => esperas.set(id, r));
-  try { await tauri.core.invoke(orden, cuerpo, { headers: { id: String(id) } }); } catch (e) { esperas.delete(id); throw e; }
+  try { await pide(orden, cuerpo, { ...headers, id }); } catch (e) { esperas.delete(id); throw e; }
   return llega;
 }
-const bytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
 
-/** Archivo del disco elegido o soltado en la ventana. El programa lo lee por su cuenta. */
-class Archivo { constructor(name) { this.name = name; } }
-const archivo = (nombre) => (nombre ? new Archivo(nombre) : null);
-const enviar = async (f) => (f instanceof Archivo ? new Uint8Array() : bytes(f));
+/** Archivo del disco. La interfaz solo conoce su nombre y su clave: el programa sabe dónde está. */
+export class Archivo { constructor(name, id) { this.name = name; this.id = id; } }
+const archivo = (v) => (v ? new Archivo(v.nombre, v.id) : null);
+const de = async (f) => (f instanceof Archivo ? [NADA, { foto: f.id }] : [await bytes(f), {}]);
 
-export const elegirFoto = async () => archivo(await tauri.core.invoke('elegir_foto'));
-export const fotoInicial = async () => archivo(await tauri.core.invoke('foto_inicial'));
-export const alSoltar = (arrastrar, soltar) => {
+export const elegirFoto = async () => archivo(await pide('elegir_foto'));
+export const fotoInicial = async () => archivo(await pide('foto_inicial'));
+export const deBiblioteca = async (id) => archivo(await pide('elegir_id', { id }));
+export const alSoltar = (arrastrar, soltar, carpeta) => {
   tauri.event.listen('arrastre', (e) => arrastrar(e.payload));
   tauri.event.listen('soltada', (e) => soltar(archivo(e.payload)));
+  tauri.event.listen('carpeta', (e) => carpeta(e.payload));
 };
-export const leer = async (f) => (f instanceof Archivo ? new Blob([await tauri.core.invoke('leer_foto')]) : f);
-export const abrirRaw = async (f) => foto('abrir_raw', await enviar(f));
-export const completarRaw = () => foto('completar_raw', new Uint8Array());
-export const abrirTiff = async (f) => foto('abrir_tiff', await enviar(f));
+export const leer = async (f) => (f instanceof Archivo ? new Blob([await pide('leer_foto', NADA, { foto: f.id })]) : f);
+/** `completo` lo revela de una vez a tamaño real, sin pasar por la versión rápida. */
+export const abrirRaw = async (f, completo = false) => { const [b, h] = await de(f); return foto('abrir_raw', b, { ...h, completo: completo ? 1 : 0 }); };
+export const completarRaw = () => foto('completar_raw', NADA);
+export const abrirTiff = async (f) => { const [b, h] = await de(f); return foto('abrir_tiff', b, h); };
+export const buscarCaras = (gris, ancho, alto) => pide('buscar_caras', gris, { ancho, alto });
 
-export const elegirDestino = (nombre, extension) => tauri.core.invoke('elegir_destino', { nombre, extension });
-export const guardar = async (blob) => tauri.core.invoke('guardar', await bytes(blob));
+export const listarFotos = () => pide('listar_fotos');
+export const anadirCarpeta = () => pide('anadir_carpeta');
+export const quitarCarpeta = (indice) => pide('quitar_carpeta', { indice });
+export const metadatos = (ids) => pide('metadatos', { ids });
+export const guardarVista = async (id, blob) => pide('guardar_vista', blob ? await bytes(blob) : NADA, { foto: id });
+export const urlFoto = (id, { lado = 400, tipo = 'vista', v = 0 } = {}) => `http://foto.localhost/${tipo}/${id}?l=${lado}&v=${v}`;
+
+export const leerDatos = async (nombre) => JSON.parse(esPrograma ? await pide('leer_datos', { nombre }) : localStorage.getItem(`aurora-${nombre}`) ?? 'null');
+export const guardarDatos = async (nombre, valor) => { const texto = JSON.stringify(valor); if (esPrograma) await pide('guardar_datos', { nombre, texto }); else localStorage.setItem(`aurora-${nombre}`, texto); };
+
+export const elegirDestino = (nombre, extension) => pide('elegir_destino', { nombre, extension });
+/** Envía el archivo por trozos: un libro o un TIFF grande no necesita estar entero en memoria dos veces. */
+export async function guardar(blob) { const T = 1 << 25; let r; for (let i = 0; i === 0 || i < blob.size; i += T) r = await pide('guardar', await bytes(blob.slice(i, i + T)), { primera: i === 0 ? 1 : 0, ultima: i + T >= blob.size ? 1 : 0 }); return r; }
+export const elegirCarpetaDestino = () => pide('elegir_carpeta_destino');
+export const guardarEnCarpeta = async (nombre, blob) => pide('guardar_en_carpeta', await bytes(blob), { nombre });
+export const copiarFotos = (fotos) => pide('copiar_fotos', { fotos });
+let icc; export const perfilSrgb = async () => (icc ??= esPrograma ? new Uint8Array(await pide('perfil_srgb')) : null);
+
+/** Guarda un archivo donde elija el usuario. Devuelve false si cancela. `hacer()` crea el contenido después de elegir. */
+export async function guardarComo(nombre, hacer) {
+  const ext = nombre.split('.').pop();
+  if (esPrograma && !await elegirDestino(nombre, ext)) return false;
+  const blob = await hacer();
+  if (esPrograma) await guardar(blob);
+  else { const url = URL.createObjectURL(blob); Object.assign(document.createElement('a'), { href: url, download: nombre }).click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  return blob;
+}

@@ -3,9 +3,13 @@
 /src-tauri/gen/schemas/
 *.exe
 
-# Descargas, cachés y entorno de Python: solo se guarda el script propio
+# Descargas, cachés y entorno de Python: solo se guardan los scripts propios
 /herramientas/*
 !/herramientas/generar_peliculas.py
+!/herramientas/generar_lentes.py
+
+# Carpetas, estrellas y ajustes de cada usuario
+/Datos/
 
 # Ajustes locales y secretos
 /.claude/settings.local.json

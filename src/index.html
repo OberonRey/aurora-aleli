@@ -12,55 +12,70 @@
 <body class="vacia">
 <header class="barra">
   <h1 class="marca">Aurora Aleli</h1>
-  <button class="boton" id="abrir" type="button">Abrir foto</button>
-  <p class="archivo" id="archivo"></p>
-  <div class="grupo con-foto" role="group" aria-label="Historial">
-    <button class="boton icono" id="deshacer" type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
-      <svg viewBox="0 0 20 20"><path d="M7.5 4 3.5 8l4 4M4 8h7.5a4.5 4.5 0 0 1 0 9H8"/></svg></button>
-    <button class="boton icono" id="rehacer" type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>
-      <svg viewBox="0 0 20 20"><path d="m12.5 4 4 4-4 4M16 8H8.5a4.5 4.5 0 0 0 0 9H12"/></svg></button>
+  <nav class="salas" id="salas" role="tablist" aria-label="Salas"></nav>
+  <div class="herramientas" id="barra-revelar">
+    <button class="boton" id="abrir" type="button" title="Abrir foto (Ctrl+O)">Abrir foto</button>
+    <span class="hueco-flexible"></span>
+    <div class="grupo con-foto" role="group" aria-label="Historial">
+      <button class="boton icono" id="deshacer" type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled>
+        <svg viewBox="0 0 20 20"><path d="M7.5 4 3.5 8l4 4M4 8h7.5a4.5 4.5 0 0 1 0 9H8"/></svg></button>
+      <button class="boton icono" id="rehacer" type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>
+        <svg viewBox="0 0 20 20"><path d="m12.5 4 4 4-4 4M16 8H8.5a4.5 4.5 0 0 0 0 9H12"/></svg></button>
+    </div>
+    <div class="grupo lupa con-foto" role="group" aria-label="Zoom">
+      <output id="zoom" title="Zoom actual"></output>
+      <button class="boton" id="ajustar" type="button" title="Ver la foto entera (0)">Ajustar</button>
+      <button class="boton" id="cien" type="button" title="Ver al 100 % (1)">100 %</button>
+    </div>
+    <div class="grupo con-foto" role="group" aria-label="Comparar">
+      <button class="boton" id="antes" type="button" title="Mantén pulsado para ver el original (A)">Antes</button>
+      <button class="boton" id="dividir" type="button" title="Original a la izquierda, revelado a la derecha (D)" aria-pressed="false">Dividir</button>
+    </div>
+    <div class="menu con-foto">
+      <button class="boton principal" id="exportar" type="button" aria-haspopup="dialog" aria-expanded="false" title="Exportar (Ctrl+E)">Exportar</button>
+      <div class="desplegable" id="salida" role="dialog" aria-label="Exportar" hidden></div>
+    </div>
   </div>
-  <div class="grupo lupa con-foto" role="group" aria-label="Zoom">
-    <output id="zoom" title="Zoom actual"></output>
-    <button class="boton" id="ajustar" type="button" title="Ver la foto entera (0)">Ajustar</button>
-    <button class="boton" id="cien" type="button" title="Ver al 100 % (1)">100 %</button>
-  </div>
-  <div class="grupo con-foto" role="group" aria-label="Comparar">
-    <button class="boton" id="antes" type="button" title="Mantén pulsado para ver el original (A)">Antes</button>
-    <button class="boton" id="dividir" type="button" title="Original a la izquierda, revelado a la derecha (D)" aria-pressed="false">Dividir</button>
-  </div>
-  <div class="menu con-foto">
-    <button class="boton principal" id="exportar" type="button" aria-haspopup="menu" aria-expanded="false" title="Exportar (Ctrl+E)">Exportar</button>
-    <div class="desplegable" id="formatos" role="menu" hidden></div>
-  </div>
+  <div class="herramientas" id="barra-sala" hidden></div>
 </header>
 
-<main class="mesa" id="mesa">
-  <canvas id="lienzo" tabindex="0" aria-label="Foto. Rueda para acercar, arrastrar para mover, doble clic para ver al 100 %"></canvas>
-  <div class="corte" id="corte" role="slider" tabindex="0" aria-label="Posición de la comparación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></div>
-  <section class="bienvenida" id="bienvenida">
-    <h2>Suelta una foto aquí</h2>
-    <p>RAW, TIFF, JPG, PNG, WebP o AVIF. Se revela en tu PC y el original no se modifica.</p>
-    <div class="acciones">
-      <button class="boton principal" id="abrir2" type="button">Abrir foto</button>
-      <button class="boton" id="prueba" type="button">Usar una imagen de prueba</button>
-    </div>
-  </section>
-  <p class="aviso" id="aviso" role="status" hidden></p>
-</main>
-
-<nav class="tira con-foto" id="tira" role="radiogroup" aria-label="Películas"></nav>
-
-<aside class="panel con-foto" id="panel" aria-label="Ajustes">
-  <section class="ficha">
-    <canvas id="grafico" role="img" aria-label="Histograma y curvas de la película"></canvas>
-    <h2 id="peli-nombre"></h2>
-    <p id="peli-nota"></p>
-    <p id="peli-base" class="base"></p>
-  </section>
-  <div id="controles"></div>
-  <button class="boton ancho" id="restablecer" type="button">Restablecer ajustes</button>
-</aside>
+<div class="sala revelar" id="sala-revelar">
+  <main class="mesa" id="mesa">
+    <canvas id="lienzo" tabindex="0" aria-label="Foto. Rueda para acercar, arrastrar para mover, doble clic para ver al 100 %"></canvas>
+    <canvas id="sobre" aria-hidden="true"></canvas>
+    <div class="corte" id="corte" role="slider" tabindex="0" aria-label="Posición de la comparación" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></div>
+    <section class="bienvenida" id="bienvenida">
+      <h2>Suelta una foto aquí</h2>
+      <p>RAW, TIFF, JPG, PNG, WebP o AVIF. Se revela en tu PC y el original no se modifica.</p>
+      <div class="acciones">
+        <button class="boton principal" id="abrir2" type="button">Abrir foto</button>
+        <button class="boton" id="prueba" type="button">Usar una imagen de prueba</button>
+      </div>
+    </section>
+    <p class="archivo con-foto" id="archivo"></p>
+  </main>
+  <nav class="tira con-foto" id="tira" role="radiogroup" aria-label="Películas"></nav>
+  <aside class="panel con-foto" id="panel" aria-label="Ajustes">
+    <section class="medidor">
+      <canvas id="grafico" role="img" aria-label="Medidor de la foto"></canvas>
+      <div id="medidores"></div>
+    </section>
+    <section class="ficha" id="ficha">
+      <h2 id="peli-nombre"></h2>
+      <p id="peli-nota"></p>
+      <p id="peli-base" class="base"></p>
+    </section>
+    <div id="controles"></div>
+    <button class="boton borde ancho" id="restablecer" type="button">Restablecer todo</button>
+  </aside>
+  <nav class="riel con-foto" id="riel" role="tablist" aria-label="Herramientas" aria-orientation="vertical"></nav>
+</div>
+<div class="sala" id="sala-biblioteca" hidden></div>
+<div class="sala" id="sala-mockups" hidden></div>
+<div class="sala" id="sala-tablero" hidden></div>
+<div class="sala" id="sala-calendario" hidden></div>
+<div class="sala" id="sala-libro" hidden></div>
+<p class="aviso" id="aviso" role="status" hidden></p>
 <input id="selector" type="file" accept="image/*,.cr2,.cr3,.crw,.nef,.nrw,.arw,.srf,.sr2,.raf,.orf,.rw2,.dng,.pef,.srw,.3fr,.iiq,.x3f,.erf,.mrw,.kdc,.dcr,.mos,.rwl,.tif,.tiff" hidden>
 </body>
 </html>

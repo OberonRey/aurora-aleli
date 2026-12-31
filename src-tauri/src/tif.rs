@@ -100,7 +100,7 @@ pub fn abrir(datos: &[u8]) -> Result<Foto, String> {
 }
 
 /// Aplica la orientación TIFF/EXIF (1 a 8).
-fn girar(p: Vec<f16>, w: usize, h: usize, giro: u16) -> (usize, usize, Vec<f16>) {
+pub fn girar(p: Vec<f16>, w: usize, h: usize, giro: u16) -> (usize, usize, Vec<f16>) {
     if !(2..=8).contains(&giro) {
         return (w, h, p);
     }

@@ -1,0 +1,175 @@
+// Zonas de retrato y sujeto. Se guardan como cajas y trazos, no como imágenes: ocupan poco y se pueden deshacer.
+import { AJUSTES } from './motor/motor.js';
+
+const LADO = 1024, ZONAS = ['piel', 'ojos', 'cejas', 'labios'];
+const paso = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mediana = (v) => (v.length ? [...v].sort((a, b) => a - b)[v.length >> 1] : 0);
+
+/** Luz y color de cada píxel, para separar piel, ojos y labios. */
+function plano({ data, width: w, height: h }) {
+  const n = w * h, y = new Float32Array(n), a = new Float32Array(n), b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = data[i * 4] / 255, g = data[i * 4 + 1] / 255, z = data[i * 4 + 2] / 255, s = r + g + z + 0.06;
+    y[i] = 0.299 * r + 0.587 * g + 0.114 * z; a[i] = (r - g) / s; b[i] = (g - z) / s;
+  }
+  return { w, h, y, a, b };
+}
+/** Máscaras de una cara (caja en píxeles, cara derecha). Devuelve cuatro Float32Array del tamaño de la imagen. */
+export function segmentarCara(p, [cx, cy, cw, ch]) {
+  const { w, h, y: Y, a: A, b: B } = p, sale = Object.fromEntries(ZONAS.map((z) => [z, new Float32Array(w * h)]));
+  const cada = (x0, y0, x1, y1, f) => { for (let y = Math.max(0, Math.floor(cy + y0 * ch)); y < Math.min(h, cy + y1 * ch); y++) for (let x = Math.max(0, Math.floor(cx + x0 * cw)); x < Math.min(w, cx + x1 * cw); x++) f(y * w + x, (x - cx) / cw, (y - cy) / ch); };
+  const my = [], ma = [], mb = [];
+  cada(0.24, 0.48, 0.76, 0.68, (i) => { my.push(Y[i]); ma.push(A[i]); mb.push(B[i]); });
+  const s = { y: mediana(my), a: mediana(ma), b: mediana(mb) };
+  const da = Math.max(0.018, mediana(ma.map((v) => Math.abs(v - s.a))) * 3), db = Math.max(0.018, mediana(mb.map((v) => Math.abs(v - s.b))) * 3);
+  const esPiel = (i) => { const u = (A[i] - s.a) / (da * 1.9), v = (B[i] - s.b) / (db * 2.4), l = Math.log2((Y[i] + 0.02) / (s.y + 0.02)); return Math.exp(-(u * u + v * v) * 0.5) * paso(-1.9, -1.0, l) * (1 - paso(0.75, 1.3, l)); };
+  cada(-0.35, -0.42, 1.35, 1.55, (i, x, y) => {
+    const e = Math.hypot((x - 0.5) / 0.66, (y - 0.46) / (y < 0.46 ? 0.56 : 0.80)), cuello = Math.hypot((x - 0.5) / 0.44, (y - 1.12) / 0.34);
+    sale.piel[i] = paso(0.30, 0.72, esPiel(i)) * Math.max(1 - paso(0.80, 1.08, e), 1 - paso(0.75, 1.0, cuello));
+  });
+  // Ojos: en cada mitad, la zona más oscura y con más contraste a la altura esperada.
+  for (const lado of [0.30, 0.70]) {
+    let sx = 0, sy = 0, sw = 0;
+    cada(lado - 0.14, 0.27, lado + 0.14, 0.50, (i, x, y) => {
+      const o = Math.max(0, s.y * 0.62 - Y[i]) ** 1.5 * Math.exp(-(((y - 0.39) / 0.06) ** 2) - (((x - lado) / 0.10) ** 2)); sx += o * x; sy += o * y; sw += o;
+    });
+    const ex = sw ? sx / sw : lado, ey = Math.min(0.46, Math.max(0.32, sw ? sy / sw : 0.39));
+    cada(lado - 0.2, 0.22, lado + 0.2, 0.58, (i, x, y) => {
+      const e = Math.hypot((x - ex) / 0.105, (y - ey) / 0.052);
+      sale.ojos[i] = Math.max(sale.ojos[i], (1 - paso(0.62, 1.05, e)) * (0.35 + 0.65 * (1 - esPiel(i))));
+      const dentro = 1 - paso(0.75, 1.05, Math.hypot((x - ex) / 0.17, (y - (ey - 0.115)) / 0.060));
+      sale.cejas[i] = Math.max(sale.cejas[i], dentro * paso(0.10, 0.45, -Math.log2((Y[i] + 0.02) / (s.y + 0.02))));
+    });
+  }
+  // Labios: más rojos que la piel de esa misma cara. Se mira el color promediado para no copiar el ruido.
+  const rA = Math.max(1, Math.round(cw * 0.018)), R = caja(A, w, h, rA);
+  const rojo = []; let lx = 0, ly = 0, lw = 0;
+  cada(0.28, 0.68, 0.72, 0.94, (i, x, y) => { const r = Math.max(0, R[i] - s.a) * Math.exp(-(((y - 0.80) / 0.075) ** 2) - (((x - 0.5) / 0.17) ** 2)); rojo.push(r); lx += r * x; ly += r * y; lw += r; });
+  const q = [...rojo].sort((a, b) => b - a), techo = Math.max(0.02, q[Math.floor(q.length * 0.05)] ?? 0);
+  const mx = lw ? lx / lw : 0.5, mY = lw ? ly / lw : 0.80;
+  cada(0.2, 0.62, 0.8, 1.0, (i, x, y) => { sale.labios[i] = (1 - paso(0.72, 1.08, Math.hypot((x - mx) / 0.235, (y - mY) / 0.092))) * paso(0.15, 0.52, (R[i] - s.a) / techo); });
+  return sale;
+}
+
+const caja = (v, w, h, r) => {        // media móvil separable
+  const t = new Float32Array(w * h), s = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) { let q = 0; for (let x = -r; x <= r; x++) q += v[y * w + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { t[y * w + x] = q / (2 * r + 1); q += v[y * w + Math.min(w - 1, x + r + 1)] - v[y * w + Math.max(0, x - r)]; } }
+  for (let x = 0; x < w; x++) { let q = 0; for (let y = -r; y <= r; y++) q += t[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { s[y * w + x] = q / (2 * r + 1); q += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
+  return s;
+};
+/** Filtro guiado: ajusta una máscara blanda a los bordes de la imagen. */
+export function guiar(m, g, w, h, r, eps) {
+  const por = (a, b) => a.map((v, i) => v * b[i]), mg = caja(g, w, h, r), mm = caja(m, w, h, r), gg = caja(por(g, g), w, h, r), gm = caja(por(g, m), w, h, r);
+  const a = gm.map((v, i) => (v - mg[i] * mm[i]) / (gg[i] - mg[i] ** 2 + eps)), b = mm.map((v, i) => v - a[i] * mg[i]), A = caja(a, w, h, r), B = caja(b, w, h, r);
+  return g.map((v, i) => Math.min(1, Math.max(0, A[i] * v + B[i])));
+}
+/** Sujeto aproximado: parte de las caras (o del centro) y aprende los colores de figura y fondo. */
+export function segmentarSujeto(img, caras) {
+  const p = plano(img), { w, h, y: Y, a: A, b: B } = p, n = w * h, previa = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let v = 0.06;
+    if (!caras.length) v = 0.08 + 0.80 * (1 - paso(0.45, 1.0, Math.hypot((x / w - 0.5) / 0.42, (y / h - 0.56) / 0.52)));
+    for (const [cx, cy, cw, ch] of caras) {
+      const u = (x / w - cx) / cw, t = (y / h - cy) / ch;
+      const cabeza = 1 - paso(0.80, 1.15, Math.hypot((u - 0.5) / 0.72, (t - 0.38) / 0.90));
+      const medio = 0.45 + Math.min(1.25, Math.max(0, t - 0.95) * 1.5), cuerpo = t > 0.9 ? 1 - paso(0.72, 1.12, Math.abs(u - 0.5) / medio) : 0;
+      v = Math.max(v, 0.985 * cabeza, 0.965 * cuerpo);
+    }
+    previa[y * w + x] = v;
+  }
+  const N = 14, cubo = new Uint16Array(n);
+  for (let i = 0; i < n; i++) cubo[i] = Math.min(N - 1, Math.floor(Y[i] * N)) * N * N + Math.min(N - 1, Math.max(0, Math.floor((A[i] + 0.35) * 1.6 * N))) * N + Math.min(N - 1, Math.max(0, Math.floor((B[i] + 0.35) * 1.6 * N)));
+  let q = previa;
+  for (let k = 0; k < 6; k++) {
+    const f = new Float32Array(N ** 3).fill(1e-4), b = new Float32Array(N ** 3).fill(1e-4); let sf = 0, sb = 0;
+    for (let i = 0; i < n; i++) { f[cubo[i]] += q[i]; b[cubo[i]] += 1 - q[i]; sf += q[i]; sb += 1 - q[i]; }
+    const r = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const l = Math.min(5, Math.max(1 / 5, (f[cubo[i]] / sf) / (b[cubo[i]] / sb))), o = l * previa[i]; r[i] = o / (o + 1 - previa[i]); }
+    q = guiar(r, Y, w, h, 5, 0.0015);
+  }
+  return q.map((v) => paso(0.30, 0.68, v));
+}
+
+const lienzo = (w, h) => new OffscreenCanvas(Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+function deAlfa(m, w, h) { const l = lienzo(w, h), d = new ImageData(w, h); for (let i = 0; i < w * h; i++) d.data[i * 4 + 3] = m[i] * 255 + 0.5; l.getContext('2d').putImageData(d, 0, 0); return l; }
+/** Pinta sobre un lienzo en coordenadas del archivo algo dibujado con la foto girada `g` cuartos. */
+function desgirar(c, W, H, img, g) {
+  c.save(); c.translate(W / 2, H / 2); c.rotate((-g * Math.PI) / 2);
+  const [w, h] = g % 2 ? [H, W] : [W, H]; c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
+}
+
+export class Mascaras {
+  constructor(motor) { this.motor = motor; this.olvidar(); }
+  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; }
+  /** La foto sin película ni recorte, girada `g` cuartos de vuelta. */
+  base(g = 0, lado = LADO) {
+    const k = `${g}-${lado}`;
+    return (this.bases[k] ??= this.motor.miniatura({ ...AJUSTES, pelicula: 'neutra', giro: g }, lado));
+  }
+  async detectar(g, buscar) {
+    const img = this.base(g), gris = new Uint8Array(img.width * img.height);
+    for (let i = 0; i < gris.length; i++) gris[i] = 0.299 * img.data[i * 4] + 0.587 * img.data[i * 4 + 1] + 0.114 * img.data[i * 4 + 2];
+    // Windows ciñe la caja a cejas y boca; aquí se amplía hasta la frente y la barbilla.
+    return (await buscar(gris, img.width, img.height)).map(([x, y, w, h]) => [...[x - 0.165 * w, y - 0.23 * h, w * 1.35, h * 1.34].map((v) => +v.toFixed(4)), g]);
+  }
+  #trazos(c, z, a, W, H) {
+    const lado = Math.max(W, H);
+    for (const t of a.trazos ?? []) {
+      if (t.z !== z || !t.p) continue;
+      const r = t.r * lado; c.save();
+      c.globalCompositeOperation = t.b ? 'destination-out' : 'source-over'; c.filter = `blur(${Math.max(0.4, r * 0.28)}px)`;
+      c.lineCap = c.lineJoin = 'round'; c.lineWidth = r * 1.5; c.beginPath();
+      for (let i = 0; i < t.p.length; i += 2) c.lineTo(t.p[i] * W, t.p[i + 1] * H);
+      if (t.p.length === 2) c.lineTo(t.p[0] * W + 0.01, t.p[1] * H);
+      c.stroke(); c.restore();
+    }
+  }
+  /** Rehace solo la máscara que haya cambiado. Devuelve si alguna cambió. */
+  actualizar(a) {
+    const { foto } = this.motor; if (!foto) return false;
+    const k = LADO / Math.max(foto.w, foto.h), W = Math.round(foto.w * k), H = Math.round(foto.h * k); let cambio = false;
+    const de = (zs) => (a.trazos ?? []).filter((t) => zs.includes(t.z));
+    const kr = JSON.stringify([a.caras, de(ZONAS)]), ks = JSON.stringify([de(['sujeto']), de(['sujeto']).some((t) => t.auto) && a.caras]);
+    if (kr !== this.clave.retrato) {
+      this.clave.retrato = kr; cambio = true;
+      if (!a.caras?.length && !de(ZONAS).length) { this.motor.ponerMascara('retrato'); for (const z of ZONAS) delete this.lienzos[z]; } else {
+        const c = Object.fromEntries(ZONAS.map((z) => [z, (this.lienzos[z] = lienzo(W, H)).getContext('2d', { willReadFrequently: true })]));
+        for (const [x, y, w, h, g] of a.caras ?? []) {
+          const img = this.base(g), s = segmentarCara((img.plano ??= plano(img)), [x * img.width, y * img.height, w * img.width, h * img.height]);
+          for (const z of ZONAS) { c[z].filter = `blur(${Math.max(0.5, w * img.width * 0.006)}px)`; desgirar(c[z], W, H, deAlfa(s[z], img.width, img.height), g); c[z].filter = 'none'; }
+        }
+        const rgba = new Uint8Array(W * H * 4);
+        ZONAS.forEach((z, q) => { this.#trazos(c[z], z, a, W, H); const d = c[z].getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) rgba[i * 4 + q] = d[i * 4 + 3]; });
+        this.motor.ponerMascara('retrato', W, H, rgba);
+      }
+    }
+    if (ks !== this.clave.sujeto) {
+      this.clave.sujeto = ks; cambio = true;
+      if (!de(['sujeto']).length) { this.motor.ponerMascara('sujeto'); delete this.lienzos.sujeto; } else {
+        const l = (this.lienzos.sujeto = lienzo(W, H)), c = l.getContext('2d', { willReadFrequently: true }), auto = de(['sujeto']).find((t) => t.auto);
+        if (auto) { const img = this.base(auto.g, 384), m = segmentarSujeto(img, (a.caras ?? []).filter((q) => q[4] === auto.g)); c.imageSmoothingQuality = 'high'; desgirar(c, W, H, deAlfa(m, img.width, img.height), auto.g); }
+        this.#trazos(c, 'sujeto', a, W, H);
+        const b = lienzo(W / 4, H / 4), cb = b.getContext('2d'); cb.filter = `blur(${(LADO / 4) * 0.045}px)`; cb.drawImage(l, 0, 0, b.width, b.height);
+        const f = lienzo(W, H), cf = f.getContext('2d'); cf.drawImage(b, 0, 0, W, H);
+        const d = c.getImageData(0, 0, W, H).data, e = cf.getImageData(0, 0, W, H).data, rgba = new Uint8Array(W * H * 4);
+        for (let i = 0; i < W * H; i++) { rgba[i * 4] = d[i * 4 + 3]; rgba[i * 4 + 1] = e[i * 4 + 3]; }
+        this.motor.ponerMascara('sujeto', W, H, rgba);
+      }
+    }
+    return cambio;
+  }
+  /** Mancha en (x, y) con radio r: elige al lado el trozo que mejor encaja. */
+  parche(x, y, r) {
+    const img = this.base(0), { w, h, y: Y } = (img.plano ??= plano(img)), lado = Math.max(w, h), R = Math.max(2, r * lado);
+    const en = (u, v) => Y[Math.min(h - 1, Math.max(0, Math.round(v))) * w + Math.min(w - 1, Math.max(0, Math.round(u)))];
+    let mejor = null, menos = Infinity;
+    for (const d of [2.3, 3.2, 4.4]) for (let k = 0; k < 16; k++) {
+      const t = (k * Math.PI) / 8, u = x * w + Math.cos(t) * R * d, v = y * h + Math.sin(t) * R * d;
+      if (u < R || v < R || u > w - R || v > h - R) continue;
+      let e = 0, s = 0, q = 0;
+      for (let i = 0; i < 12; i++) { const c = Math.cos(i * 0.5236) * R * 1.2, z = Math.sin(i * 0.5236) * R * 1.2; e += Math.abs(en(u + c, v + z) - en(x * w + c, y * h + z)); const o = en(u + c * 0.5, v + z * 0.5); s += o; q += o * o; }
+      const p = e / 12 + 2.5 * Math.sqrt(Math.max(0, q / 12 - (s / 12) ** 2)) + d * 0.004; if (p < menos) { menos = p; mejor = [u / w, v / h]; }
+    }
+    return mejor && [x, y, r, ...mejor].map((v) => +v.toFixed(5));
+  }
+}

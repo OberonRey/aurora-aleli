@@ -18,7 +18,9 @@ moxcms = "0.9"
 tiff = "0.11"
 rfd = "0.18"
 webview2-com = "0.39"
-windows = "0.62"
+windows = { version = "0.62", features = ["Media_FaceAnalysis", "Graphics_Imaging", "Storage_Streams", "Foundation", "Foundation_Collections", "Win32_Foundation", "Win32_System_Time"] }
+kamadak-exif = "0.6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 libz-sys = { version = "1", features = ["static"] }
 
 [features]

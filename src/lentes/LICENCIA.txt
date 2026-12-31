@@ -1,0 +1,5 @@
+Perfiles de lentes derivados de la base de datos de Lensfun (https://lensfun.github.io), de sus autores y colaboradores.
+Licencia: Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
+
+Cambios: convertidos a JSON; solo lentes rectilíneas; de cada viñeteo se guarda la medida a mayor distancia.
+Este archivo conserva la misma licencia. Se genera con herramientas/generar_lentes.py.
