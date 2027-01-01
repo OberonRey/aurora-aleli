@@ -12,6 +12,8 @@ Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los 
 - **Vídeo**: fotos y clips en una línea de tiempo con pistas, 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
 - **Calendario**: sesiones y entregas, con archivo `.ics` y hoja de sesión.
 
+La interfaz tiene dos temas, retro y oscuro, que se cambian con el botón de arriba a la derecha. En los dos, la foto se ve sobre un gris neutro.
+
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
 
 ## Funciones con IA
