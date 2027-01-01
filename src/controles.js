@@ -2,7 +2,9 @@
 import { AJUSTES, EFECTOS, conDistancia } from './motor/motor.js';
 import { hayNitidez } from './motor/locales.js';
 import { MARCOS } from './motor/marco.js';
-import { esPrisma } from './motor/prisma.js';
+import { TALLA, esPrisma } from './motor/prisma.js';
+import { porId } from './motor/peliculas.js';
+import { DE_FOTO, elegida, inicio } from './motor/capas.js';
 
 const signo = (v, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d).replace('.', ',')}`;
 const llano = (v) => String(Math.round(v));
@@ -22,7 +24,7 @@ export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz
 const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], marcos: ['marco'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], prismas: ['vidrio'], talla: ['corteVidrio'], cristal: ['centroVidrio'], centroarco: ['centroArco'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
 const NEUTROS = ['corteVidrio', 'semillaFuga', 'colorLabios', 'lut', 'centroVidrio', 'semillaArco'];
 export const camposDe = (s) => [...new Set([...s.controles, ...(s.finos ?? [])].flatMap((c) => (c.hueco ? DE_HUECO[c.hueco] ?? [] : [c.id])))].filter((k) => k in AJUSTES);
-const cambiado = (a, k) => a[k] !== AJUSTES[k] && JSON.stringify(a[k]) !== JSON.stringify(AJUSTES[k]);
+const cambiado = (a, k) => { const v = inicio(elegida(a))[k] ?? AJUSTES[k]; return a[k] !== v && JSON.stringify(a[k]) !== JSON.stringify(v); }, conPeli = (a) => !porId(a.pelicula).neutra;
 
 export const PESTANAS = {
   pelicula: [
@@ -32,11 +34,12 @@ export const PESTANAS = {
     ] },
     { titulo: 'Copia', controles: [
       pct('intensidad', 'Intensidad', 100, { soloPelicula: true }),
-      pct('grano', 'Grano', 200, { soloPelicula: true, ayuda: '100 es el grano natural de la película elegida' }),
+      pct('granoSolo', 'Grano', 200, { si: (a) => !conPeli(a), ayuda: 'Grano de plata sin cambiar el color. 100 es el de una película de ISO 400' }),
+      pct('grano', 'Grano', 200, { si: conPeli, ayuda: '100 es el grano natural de la película elegida' }),
       pct('halo', 'Halo de luz', 300, { soloPelicula: true, ayuda: 'Halation. 100 es el natural de la película elegida' }),
       ev('copia', 'Brillo de copia', 'Aclara u oscurece la copia sin cambiar cómo se expuso la película'),
     ], finos: [
-      pct('tamGrano', 'Tamaño del grano', 250, { min: 50, soloPelicula: true }),
+      pct('tamGrano', 'Tamaño del grano', 250, { min: 50 }),
       pct('radioHalo', 'Extensión del halo', 200, { min: 25, soloPelicula: true }),
     ] },
     { titulo: 'Tabla de color', si: (a) => a.lut, controles: [pct('fuerzaLut', 'Intensidad de la tabla', 100), { id: 'lut', boton: 'Quitar la tabla', cambia: () => null }] },
@@ -122,6 +125,21 @@ export const PESTANAS = {
       { id: 'dosLados', casilla: 'Repetir a los dos lados', si: (a) => a.vidrio === 'repite' },
       { id: 'sujetoVidrio', casilla: 'No tocar al sujeto', si: esPrisma },
       hueco('notaprisma'), hueco('cristal'),
+    ], finos: [
+      pct('opPrisma', 'Opacidad', 100, { si: esPrisma }),
+      bi('luzPrisma', 'Luz de las copias', { si: esPrisma }),
+      bi('satPrisma', 'Color de las copias', { si: esPrisma, ayuda: 'De copias en blanco y negro a colores más vivos' }),
+      bi('tonoPrisma', 'Tono de las copias', { si: esPrisma, ayuda: 'Hacia la izquierda, frías; hacia la derecha, cálidas' }),
+      bi('escalaPrisma', 'Tamaño de las copias', { si: (a) => ['cristal', 'fantasma', 'repite'].includes(a.vidrio), ayuda: 'Cada copia se ve más pequeña o más grande que la foto' }),
+      { id: 'copiasPrisma', nombre: 'Número de copias', min: 1, max: 6, paso: 1, texto: llano, si: (a) => a.vidrio === 'fantasma' },
+      bi('balancePrisma', 'Equilibrio', { si: (a) => a.vidrio === 'fantasma', ayuda: 'Da más fuerza a las copias de un lado' }),
+      pct('mesaPrisma', 'Cara del centro', 100, { si: (a) => a.vidrio === 'caleido' || (a.vidrio === 'cristal' && !!TALLA[a.corteVidrio]?.mesa) }),
+      pct('mesaPrisma', 'Grosor del anillo', 100, { en: 'grosorAnillo', si: (a) => a.vidrio === 'anillo' }),
+      pct('ondasPrisma', 'Ondas', 100, { si: (a) => a.vidrio === 'reflejo', ayuda: 'El reflejo se mueve como en el agua' }),
+      pct('caePrisma', 'Se oscurece al alejarse', 100, { si: (a) => ['reflejo', 'repite'].includes(a.vidrio) }),
+      pct('veloPrisma', 'Neblina del cristal', 100, { si: (a) => esPrisma(a) && a.vidrio !== 'caleido' }),
+      pct('filoPrisma', 'Brillo del canto', 100, { si: (a) => ['cristal', 'reflejo', 'repite'].includes(a.vidrio), ayuda: 'Se nota con poca suavidad' }),
+      pct('centroPrisma', 'Centro limpio', 100, { si: (a) => ['cristal', 'fantasma'].includes(a.vidrio), ayuda: 'Un círculo sin efecto. Arrastra el rombo sobre la foto para colocarlo' }),
     ] },
     { sub: 'prisma', titulo: 'Arcoíris sobre la foto', controles: [
       pct('arcoiris', 'Cantidad', 100, { ayuda: 'La luz de colores que deja un prisma al sol' }),
@@ -130,6 +148,9 @@ export const PESTANAS = {
       pct('largoArco', 'Largo', 100, { si: (a) => a.arcoiris > 0 }),
       pct('anchoArco', 'Ancho', 100, { si: (a) => a.arcoiris > 0 }),
       { id: 'giroArco', nombre: 'Giro', min: -180, max: 180, paso: 1, texto: (v) => `${signo(v)}°`, si: (a) => a.arcoiris > 0 },
+      bi('curvaArco', 'Curva', { si: (a) => a.arcoiris > 0 && a.tipoArco === 'franja' }),
+      pct('vetasArco', 'Vetas de luz', 100, { si: (a) => a.arcoiris > 0 && a.tipoArco !== 'arco', ayuda: 'De una luz lisa a las vetas de un cristal irregular' }),
+      bi('tonoArco', 'Tono', { si: (a) => a.arcoiris > 0, ayuda: 'Hacia la izquierda, más frío; hacia la derecha, más cálido' }),
       { id: 'arcoDetras', casilla: 'Detrás del sujeto', si: (a) => a.arcoiris > 0 },
       hueco('centroarco'),
       { id: 'semillaArco', boton: 'Probar otra forma', si: (a) => a.arcoiris > 0, cambia: (v) => (v % 997) + 1 },
@@ -138,6 +159,8 @@ export const PESTANAS = {
       pct('chispas', 'Cantidad', 100, { ayuda: 'Cada foco de luz pequeño se abre en colores. Luce de noche, con bombillas o reflejos' }),
       lista('brazosChispa', 'Brazos', [[2, '2'], [4, '4'], [6, '6'], [8, '8']], { si: (a) => a.chispas > 0 }),
       pct('largoChispa', 'Alcance', 100, { si: (a) => a.chispas > 0 }),
+      pct('colorChispa', 'Color', 100, { si: (a) => a.chispas > 0, ayuda: 'De rayos casi blancos a colores puros' }),
+      bi('tonoChispa', 'Tono', { si: (a) => a.chispas > 0 }),
       pct('giroChispa', 'Giro', 90, { si: (a) => a.chispas > 0, texto: (v) => `${v}°` }),
     ] },
     { sub: 'vidrio', titulo: 'Vidrio delante de la foto', cuando: deVidrio, controles: [
@@ -336,9 +359,11 @@ export function crearControles(raiz, { mover, soltar, huecos, alSub, restaurar, 
       }
       sec.append(cuerpo);
       if (s.sub) sec.dataset.sub = s.sub;
-      if (s.si) todos.push({ poner: (a) => { sec.hidden = !s.si(a); } });
+      // Lo que arregla el archivo es de la foto entera: con una capa elegida no se enseña.
+      const deFoto = ['pelicula', 'luz', 'color', 'efectos'].includes(clave) && campos.length > 0 && campos.every((k) => DE_FOTO.includes(k));
+      if (s.si || deFoto) todos.push({ poner: (a) => { sec.hidden = (s.si && !s.si(a)) || (deFoto && elegida(a) > 0); } });
       s.controles.forEach((c) => crear(c, cuerpo));
-      if (s.finos) { const mas = el('details', {}, el('summary', { textContent: 'Ajuste fino' })); s.finos.forEach((c) => crear(c, mas)); cuerpo.append(mas); }
+      if (s.finos) { const mas = el('details', {}, el('summary', { textContent: 'Ajuste fino' })); s.finos.forEach((c) => crear(c, mas)); cuerpo.append(mas); if (s.finos.every((c) => c.si)) todos.push({ poner: (a) => { mas.hidden = !s.finos.some((c) => c.si(a)); } }); }
       hoja.append(sec);
     }
     raiz.append(hoja);

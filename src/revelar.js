@@ -25,6 +25,8 @@ import { conRegla, enderezar } from './enderezar.js';
 import { MARCA, SITIOS, conMarca, pintarMarca, prepararMarca } from './marca-agua.js';
 import { PERFILES } from './motor/perfiles.js';
 import { CLAVES, PATRON, nombrar } from './nombres.js';
+import { elegida, elegir as elegirCapa, inicio, peliculaDe } from './motor/capas.js';
+import { panelCapas } from './panel-capas.js';
 
 /** Deshacer de cada foto mientras la app está abierta: volver a una foto no lo borra. */
 const historias = new Map(), FOTOS_CON_HISTORIA = 24;
@@ -61,17 +63,26 @@ $('riel').addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp
 export function irA(id) {
   const antes = pestana; pestana = id; herramienta = null;
   for (const [k, b] of bTabs) { b.setAttribute('aria-selected', k === id); b.tabIndex = k === id ? 0 : -1; $(`hoja-${k}`).hidden = k !== id; }
-  $('ficha').hidden = id !== 'pelicula'; $('panel').scrollTop = 0;
+  $('ficha').hidden = id !== 'pelicula'; capas.caja.hidden = !CON_CAPAS.includes(id); $('panel').scrollTop = 0;
   if ((antes === 'encuadre') !== (id === 'encuadre')) vista.entera = true;
   reflejarHerramienta(); if (motor.foto) reflejar();
 }
+
+/** Lo que se puede poner en cada capa. Lo demás es de la foto entera. */
+const CON_CAPAS = ['pelicula', 'luz', 'color', 'efectos'];
+const capas = panelCapas({
+  ajustes: () => ajustes, aplicar: (a) => aplicar(a), cambiar: (a) => { cambiar(a); pedir(); }, soltar: () => soltar(), haySujeto: () => !!mascaras.figura || (ajustes.trazos ?? []).some((t) => t.z === 'sujeto'),
+  alPlegar: (si) => almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {}).Capas = si; almacen.guardar('preferencias'); }),
+  elegir(a) { if (a === ajustes) return; ajustes = a; if (herramienta) tomar(null); claveSobre = ''; recordar(); reflejar(); },
+});
+$('controles').before(capas.caja);
 
 // ---- Vista ----
 const vista = { sin: null, avisos: false, zoom: 1, x: 0, y: 0, entera: true, antes: false, dividir: false, corte: 0.5 };
 const dpr = () => window.devicePixelRatio || 1;
 /** Lo que se pinta: al encuadrar se ve la foto entera, sin marco. */
 const mostrados = () => (pestana === 'encuadre' ? { ...ajustes, recorte: null, marco: '', limita: true } : vista.sin ? { ...ajustes, ...deFabrica(vista.sin) } : ajustes);
-const deFabrica = (ids) => Object.fromEntries(ids.map((k) => [k, AJUSTES[k]]));
+const deFabrica = (ids) => { const d = inicio(elegida(ajustes)); return Object.fromEntries(ids.map((k) => [k, d[k] ?? AJUSTES[k]])); };
 const medidas = () => motor.salida(mostrados());
 
 function encajar(m) {
@@ -100,12 +111,16 @@ function dibujar() {
   mascaras.actualizar(ajustes);
   origen = [Math.round(vista.x * vista.zoom - lienzo.width / 2), Math.round(vista.y * vista.zoom - lienzo.height / 2)];
   const cx = Math.round(vista.corte * lienzo.width);
-  motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes, verZona: zonaVista() });
+  const falta = motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes, verZona: zonaVista() });
+  if (!falta || a !== afinada) { turnoFino++; clearTimeout(relojFino); afinada = null; if (falta) { afinada = a; relojFino = setTimeout(afinar, 160, a); } }
   pintarSobre(a, m, cx);
   corte.hidden = !vista.dividir || vista.antes;
   corte.style.left = `${lienzo.offsetLeft + vista.corte * lienzo.clientWidth}px`; corte.setAttribute('aria-valuenow', Math.round(vista.corte * 100));
   $('zoom').textContent = `${Math.round(vista.zoom * 100)} %`;
 }
+/** Con capas y la foto de cerca, el detalle completo llega al dejar quieto el control. */
+let relojFino = 0, turnoFino = 0, afinada = null;
+async function afinar(a) { const mio = ++turnoFino; if (await motor.afinar(a, () => mio === turnoFino && visible && !exportando)) pedir(); else if (afinada === a) afinada = null; }
 new ResizeObserver(([e]) => {
   const t = e.devicePixelContentBoxSize?.[0], w = t ? t.inlineSize : Math.round(e.contentRect.width * dpr()), h = t ? t.blockSize : Math.round(e.contentRect.height * dpr());
   if (!w || !h) return;
@@ -540,7 +555,7 @@ function enderezarAuto(modo) {
   geometria(modo === 'horizonte' ? { angulo: r.angulo } : modo === 'verticales' ? { angulo: r.angulo, perspV: r.perspV } : r);
 }
 /** La foto sin película ni color añadido, para medir la luz de la escena. */
-const sinColor = () => ({ ...AJUSTES, ...Object.fromEntries(['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'lente', 'distorsion', 'vinLente', 'exposicion', 'reluz'].map((k) => [k, ajustes[k]])), pelicula: 'neutra', grano: 0, halo: 0 });
+const sinColor = () => (elegida(ajustes) ? { ...ajustes, ...inicio(1) } : { ...AJUSTES, ...Object.fromEntries(['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'lente', 'distorsion', 'vinLente', 'exposicion', 'reluz'].map((k) => [k, ajustes[k]])), pelicula: 'neutra', grano: 0, halo: 0 });
 function balanceAuto() {
   const base = { ...sinColor(), temperatura: 0, tinte: 0 }, l = grises(motor.miniatura(base, 160)); if (!l.length) return avisar('No encuentro nada gris o blanco en la foto. Prueba con el cuentagotas.');
   const leer = (x) => mediaDe(motor.miniatura({ ...base, ...x }, 160), l), m0 = leer({}), { temperatura, tinte } = neutralizar(leer, undefined, [m0[0] * 0.2, m0[1] * 0.2]), k = Math.min(1, 45 / Math.max(1, Math.abs(temperatura)), 25 / Math.max(1, Math.abs(tinte)));      // deja algo de la luz del momento
@@ -553,7 +568,8 @@ function muestra(im, p) {
   return s.map((v) => v / n);
 }
 const { poner: ponerControles, sub: irASub, plegar } = crearControles($('controles'), { mover, soltar, huecos, restaurar, ver: (ids) => { vista.sin = ids; pedir(); }, alPlegar: (t, si) => { almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {})[t] = si; almacen.guardar('preferencias'); }); refrescarMinis(0); }, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (!motor.foto) return; reflejar(); if (v === 'prisma') setTimeout(() => motor.foto && motor.prepararPrismas(ajustes), 60); } });
-const iguales = (a, b) => a === b || JSON.stringify(almacen.resumir(a)) === JSON.stringify(almacen.resumir(b));
+/** Cambiar de capa no cambia la foto: se comparan siempre vistas desde la misma. */
+const forma = (a) => { const r = almacen.resumir(elegirCapa(a, 0)); return JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]])); }, iguales = (a, b) => a === b || forma(a) === forma(b);
 let relojVista;
 function anotar() {
   if (iguales(ajustes, historia[punto])) return false;
@@ -574,10 +590,10 @@ export async function guardarVista() {
 }
 function saltar(d) { if (!historia[punto + d]) return; punto += d; ajustes = historia[punto]; recordar(); reflejar(); }
 function reflejar() {
-  const p = porId(ajustes.pelicula); ponerControles(ajustes, !p.neutra);
+  const p = porId(ajustes.pelicula); ponerControles(ajustes, !p.neutra); capas.poner(ajustes);
   for (const q of cuadros) { const si = q.p === p; q.b.setAttribute('aria-checked', si); q.b.tabIndex = si ? 0 : -1; if (si && motor.foto) q.b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('peli-nombre').textContent = `${p.nombre} ${p.iso}`.trim(); $('peli-nota').textContent = p.nota; $('peli-base').textContent = p.base ? `Datos: ${p.base}.` : '';
-  $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, pelicula: ajustes.pelicula, lente: ajustes.lente });
+  $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, lente: ajustes.lente });
   if (tiraDe === 'preajustes' || tiraDe === 'versiones') marcarPreajuste(); pedir(); refrescarMinis(); prepararIa();
 }
 /** Pide a la IA lo que necesiten los efectos encendidos, sin parar la interfaz. */
@@ -617,7 +633,7 @@ export async function abrir(f, base) {
     if (otra && archivo?.id) { historias.delete(archivo.id); historias.set(archivo.id, { historia, punto }); if (historias.size > FOTOS_CON_HISTORIA) historias.delete(historias.keys().next().value); }
     archivo = f; nombre = titulo; document.body.classList.remove('vacia');
     if (devueltas.has(f.id)) { ajustes = { ...AJUSTES, pelicula: 'neutra' }; historia = [ajustes]; punto = 0; if (otra) { vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); } }
-    else if (otra) { ajustes = guardada ?? { ...AJUSTES, pelicula: ajustes.pelicula, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; const h = f.id && historias.get(f.id); if (h && guardada && iguales(h.historia[h.punto], ajustes)) ({ historia, punto } = h); vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
+    else if (otra) { ajustes = guardada ?? { ...AJUSTES, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; const h = f.id && historias.get(f.id); if (h && guardada && iguales(h.historia[h.punto], ajustes)) ({ historia, punto } = h); vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
   } catch (e) {
     console.error(e); if (mio === turnoFoto) avisar(`No se pudo abrir «${titulo}». ${pesada ? e?.message ?? e : 'Puede estar dañado o tener un formato no compatible.'}`);
     return false;
@@ -668,7 +684,7 @@ export function crearOpcionesSalida(caja, titulo, hacer) {
     f.poner(prefs.formato); t.poner(prefs.lado); n.poner(prefs.destino); c.poner(prefs.fuerza); c.caja.hidden = !prefs.destino; q.poner(prefs.calidad); q.caja.hidden = !['jpg', 'webp'].includes(prefs.formato); d.i.checked = prefs.datos; nota.textContent = FORMATOS[prefs.formato].detalle;
     au.i.checked = prefs.firma; au.x.textContent = firmaDe.nombre || firmaDe.derechos ? `Firmar como ${firmaDe.nombre || firmaDe.derechos}` : 'Firmar con tu nombre'; au.caja.title = firmaDe.nombre ? 'Guarda la autoría dentro del archivo' : 'Escribe antes tu nombre en Preferencias › Autoría'; au.i.disabled = !firmaDe.nombre && !firmaDe.derechos;
     perfil.poner(prefs.perfil); notaP.textContent = PERFILES[prefs.perfil].detalle; pC.r.textContent = PERFILES[prefs.perfil].nombre;
-    if (document.activeElement !== patron) patron.value = prefs.patron; const x = nombrar(prefs.patron, { original: nombre.replace(/\.[^.]+$/, '') || 'IMG_0042', pelicula: porId(ajustes.pelicula).neutra ? '' : porId(ajustes.pelicula).nombre, fecha: meta?.fecha || '2026-05-14', numero: 1, autor: firmaDe.nombre }); ejemplo.textContent = `${x}.${prefs.formato}`; pN.r.textContent = prefs.patron === PATRON ? '' : x;
+    if (document.activeElement !== patron) patron.value = prefs.patron; const x = nombrar(prefs.patron, { original: nombre.replace(/\.[^.]+$/, '') || 'IMG_0042', pelicula: porId(peliculaDe(ajustes)).neutra ? '' : porId(peliculaDe(ajustes)).nombre, fecha: meta?.fecha || '2026-05-14', numero: 1, autor: firmaDe.nombre }); ejemplo.textContent = `${x}.${prefs.formato}`; pN.r.textContent = prefs.patron === PATRON ? '' : x;
     const m = M(); tipo.poner(m.tipo); cosas.hidden = !m.tipo; texto.hidden = tono.caja.hidden = m.tipo !== 'texto'; elige.hidden = m.tipo !== 'logo'; elige.textContent = m.logo ? 'Cambiar logo…' : 'Elegir logo…'; if (document.activeElement !== texto) texto.value = m.texto; for (const q of sitio.children) q.setAttribute('aria-checked', q.dataset.v === m.sitio); tam.poner(m.tam); alfa.poner(m.alfa); tono.poner(m.tono); pM.r.textContent = { '': 'No', texto: m.texto, logo: m.logo ? 'Logo' : 'Sin logo' }[m.tipo]; if (pM.caja.open) pintaMuestra();
   };
   caja.classList.add('de-salida'); caja.append(f.caja, nota, t.caja, n.caja, c.caja, q.caja, pN.caja, pM.caja, pC.caja, d.caja, au.caja, b); poner();
@@ -711,7 +727,7 @@ export async function exportar(ext = prefs.formato) {
   if (exportando || !motor.foto) return;
   const f = FORMATOS[ext]; exportando = true;
   try {
-    const blob = await nativo.guardarComo(nombreSalida(nombre, ajustes.pelicula, meta).replace(/\w+$/, ext), async () => {
+    const blob = await nativo.guardarComo(nombreSalida(nombre, peliculaDe(ajustes), meta).replace(/\w+$/, ext), async () => {
       bExportar.disabled = $('abrir').disabled = true; await aPunto();      // un RAW se exporta siempre a tamaño completo
       return f.hacer(motor, ajustes, { ...(await salidaPara(motor, ajustes, capaDe(ajustes, motor.salida(ajustes), info()), meta)), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
@@ -805,7 +821,7 @@ bAntes.addEventListener('keyup', () => verAntes(false));
 addEventListener('blur', () => { verAntes(false); espacio = false; });
 const alternarDividir = () => { vista.dividir = !vista.dividir; $('dividir').setAttribute('aria-pressed', vista.dividir); pedir(); };
 $('dividir').onclick = alternarDividir; $('deshacer').onclick = () => saltar(-1); $('rehacer').onclick = () => saltar(1);
-$('restablecer').onclick = () => { vista.entera = true; textoSel = -1; aplicar({ ...AJUSTES, pelicula: ajustes.pelicula, lente: !!perfil && ES_RAW.test(nombre) }); };
+$('restablecer').onclick = () => { vista.entera = true; textoSel = -1; aplicar({ ...AJUSTES, lente: !!perfil && ES_RAW.test(nombre) }); };
 
 // ---- Teclado (solo con esta sala a la vista) ----
 let espacio = false;
@@ -836,7 +852,7 @@ export const ajustesActuales = () => ajustes;
 /** Aplica desde fuera (por ejemplo, al pegar un revelado en la biblioteca). */
 export const ponerAjustes = (a) => aplicar(a);
 export async function iniciar() {
-  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; firmaDe = p.autor ?? {}; if (!FORMATOS[prefs.formato]) prefs.formato = 'jpg'; if (!PERFILES[prefs.perfil]) prefs.perfil = 'srgb'; plegar(p.apartados); irASub('efectos', 'lente'); plegarTira(!!p.tiraPlegada, false); ponerAncho(p.anchoPanel); await prepararTira(p); irA('pelicula'); reflejar();
+  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; firmaDe = p.autor ?? {}; if (!FORMATOS[prefs.formato]) prefs.formato = 'jpg'; if (!PERFILES[prefs.perfil]) prefs.perfil = 'srgb'; plegar(p.apartados); capas.plegar(p.apartados?.Capas === false); irASub('efectos', 'lente'); plegarTira(!!p.tiraPlegada, false); ponerAncho(p.anchoPanel); await prepararTira(p); irA('pelicula'); reflejar();
 }
 /** Abre una pestaña del panel y, dentro, el apartado que se pida. Lo usa la ayuda. */
 export function llevarA(hoja, sub, seccion) { irA(hoja); if (sub) irASub(hoja, sub); if (seccion) plegar({ [seccion]: true }); }

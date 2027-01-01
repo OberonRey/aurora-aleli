@@ -27,7 +27,7 @@ test('cada prisma y cada arcoíris se pausan, se quitan y tienen nombre', () => 
 });
 test('todo lo que tiene ajustes de prisma se puede restablecer desde su apartado', () => {
   const campos = new Set(PESTANAS.efectos.filter((s) => s.sub === 'prisma').flatMap(camposDe));
-  for (const k of Object.keys(AJUSTES).filter((q) => /Arco$|arcoiris|[cC]hispa|arcoVidrio|bordeVidrio|sujetoVidrio|transpVidrio|dosLados|arcoDetras/.test(q))) assert.ok(campos.has(k), k);
+  for (const k of Object.keys(AJUSTES).filter((q) => /Arco$|arcoiris|[cC]hispa|arcoVidrio|bordeVidrio|sujetoVidrio|transpVidrio|dosLados|arcoDetras|Prisma$/.test(q))) assert.ok(campos.has(k), k);
   assert.ok(SUBS.efectos.prisma.slice(1).some((k) => k.call?.(null, { vidrio: 'anillo' }))); assert.ok(!SUBS.efectos.vidrio[1]({ vidrio: 'anillo' }));
 });
 test('mover un asa deja el prisma donde se suelta', () => {

@@ -19,6 +19,9 @@ export const TALLA = {
 export const MESA_CALEIDO = 0.62;
 /** Franja de la repetición y radios del anillo, en partes del tamaño. */
 export const ANCHO_REPITE = 0.60, ANILLO = [0.62, 1.00];
+/** Tamaño de la cara del centro, y grueso del tubo del anillo, con el ajuste del panel. */
+export const mesaDe = (a) => { const k = (a.mesaPrisma ?? 50) / 50, t = TALLA[a.corteVidrio]; if (a.vidrio === 'caleido') return Math.max(0.12, MESA_CALEIDO * k); return t?.mesa ? Math.min(t.n === 8 ? 0.53 : t.borde - 0.06, Math.max(0.04, t.mesa * k)) : 0; };
+export const dentroAnillo = (a) => Math.max(0.15, 1 - (1 - ANILLO[0]) * Math.max(0.1, (a.mesaPrisma ?? 50) / 50));
 export const tallaCaleido = (corte) => TALLA[corte] ?? TALLA.hexagono;
 
 const ESPECTRO = `
@@ -37,6 +40,9 @@ vec3 rendija(float t, float a) {
 export const PRISMA = (tipo) => `${ESPECTRO}
 uniform vec4 u_prisma;
 uniform vec4 u_talla;
+uniform vec4 u_prisma2;          // luz, saturación y tono de las copias; neblina
+uniform vec4 u_prisma3;          // brillo del canto, centro limpio en px, opacidad, escala de cada copia
+uniform vec4 u_prisma4;          // copias, equilibrio, ondas, caída de la luz; en el anillo, su radio interior
 uniform int u_anillo;            // la gema tiene un segundo anillo de caras, inclinado al revés
 // Más allá del borde la foto sigue en espejo: estirar el último píxel deja rayas.
 vec2 enFoto(vec2 q) { q = mod(q, 2.0 * u_tam); return u_tam - abs(q - u_tam); }
@@ -50,26 +56,29 @@ vec3 una(vec2 px, float paso) {
   return desviada(px, paso);
 #endif
 }
+// Luz y color propios de las copias.
+vec3 copia(vec3 x) { x = max(mix(vec3(dot(x, vec3(0.27, 0.68, 0.05))), x, 1.0 + u_prisma2.y), 0.0) * exp2(u_prisma2.x * 1.5); return x * (1.0 + u_prisma2.z * vec3(0.22, 0.01, -0.28)); }
 // La foto vista a través de una cara. \`e\` es cuánto separa los colores: se suman muchos tonos, no tres copias.
 // Los medios tonos pierden color al mezclarse; lo que de verdad se abre en arcoíris son las luces y los bordes contra ellas.
 vec4 porCara(vec2 q, vec2 e, float paso) {
   float L = length(e);
-  if (L < 0.4 * paso) { vec3 x = desviada(enFoto(q), paso); return vec4(x, g_det); }
+  if (L < 0.4 * paso) { vec3 x = desviada(enFoto(q), paso); return vec4(copia(x), g_det); }
   int n = L < 3.0 * paso ? 7 : 16; float p = max(paso, 2.2 * L / float(n)), det = 0.0, peso = 0.0; vec3 s = vec3(0.0), k = vec3(0.0), gris = vec3(0.0);
   for (int i = 0; i < n; i++) {
     float t = 2.0 * (float(i) + 0.5) / float(n) - 1.0, g = exp(-2.5 * t * t); vec3 c = espectro(t), x = una(enFoto(q + e * t), p);
     s += c * x; k += c; gris += g * x; peso += g; det += g * g_det;
   }
   s /= k; gris /= peso; float l = dot(gris, vec3(0.27, 0.68, 0.05));
-  return vec4(mix(gris, s, 0.45 + 0.45 * smoothstep(0.10, 0.90, l)), det / peso);
+  return vec4(copia(mix(gris, s, 0.45 + 0.45 * smoothstep(0.10, 0.90, l))), det / peso);
 }
 // Luz de la propia escena que se dispersa dentro del cristal: un velo muy tenue con el color de la zona.
 vec3 velo(vec2 q, float r) { float g = g_det; vec3 y = vec3(0.0); for (float i = 0.0; i < 6.0; i++) { float t = i * 2.39996; y += una(enFoto(q + r * sqrt((i + 0.5) / 6.0) * vec2(cos(t), sin(t))), r * 0.6); } g_det = g; return y / 6.0; }
 // Brillo del canto del cristal: fino, blanco y a trozos.
-float filo(float d, float ancho, vec2 p) { return exp(-cuad(d / ancho)) * smoothstep(0.35, 0.85, ruido(p * 2.3 + 17.0, 51u)); }
+float filo(float d, float ancho, vec2 p) { return u_prisma3.x * exp(-cuad(d / ancho)) * smoothstep(0.35, 0.85, ruido(p * 2.3 + 17.0, 51u)); }
 vec3 porVidrio(vec2 px, float paso, float w0) {
   float R = u_vidrio2.z, f = u_vidrio.z, ang = u_vidrio.w, arco = pow(u_prisma.x, 1.4), suave = u_prisma.y, fuera = 0.0;
-  vec4 suma = vec4(0.0); float brillo = 0.0, hecho = 0.0, limpio = 0.0;
+  vec4 suma = vec4(0.0); float brillo = 0.0, hecho = 0.0, limpio = 0.0, menor = min(u_tam.x, u_tam.y); vec2 eje = u_vidrio2.xy;
+  w0 *= u_prisma3.z; if (u_prisma3.y > 0.0) w0 *= smoothstep(0.55 * u_prisma3.y, u_prisma3.y, length(px - eje)); if (w0 < 0.002) return conLente(px, paso);
 #if ${tipo} == 3
   // Cristal tallado. Cada cara desplaza la foto; los bordes se funden porque el cristal está pegado al objetivo.
   float s = 0.004 + 0.24 * suave * suave, vivo = 1.0 - smoothstep(0.0, 0.6, suave), junta = 9.0; vec2 p = girar(px - u_vidrio2.xy, ang) / R;
@@ -97,24 +106,26 @@ vec3 porVidrio(vec2 px, float paso, float w0) {
   }
   for (int i = 0; i < nc; i++) {
     vec2 d = girar(caras[i].xy, -ang) * (-R * 0.62 * f);
-    suma += caras[i].z * vec4(vec3(caras[i].w), 1.0) * porCara(px + d, d * arco * 0.30, max(paso, R * 0.010 * suave * (0.4 + length(p))));
+    suma += caras[i].z * vec4(vec3(caras[i].w), 1.0) * porCara(eje + (px - eje) * u_prisma3.w + d, d * arco * 0.30, max(paso, R * 0.010 * suave * (0.4 + length(p))));
   }
   float dentro = 1.0 - fuera; limpio = hecho > 0.0 ? max(limpio, fuera) : 1.0; limpio = mix(limpio, 1.0, 0.85 * u_prisma.z * dentro); suma *= (1.0 - limpio) / max(hecho, 1e-4);
   if (limpio > 0.003) suma += limpio * vec4(conLente(px, paso), g_det);
-  suma.rgb = mix(suma.rgb, velo(px, R * 0.35), 0.10 * dentro * (0.3 + suave));
+  suma.rgb = mix(suma.rgb, velo(px, R * 0.35), min(0.10 * u_prisma2.w, 0.6) * dentro * (0.3 + suave));
   suma.rgb += vivo * filo(junta, 0.007, p) * max(dentro, 0.5) * 0.45 * (suma.rgb + 0.04);
 #elif ${tipo} == 4
   // Reflejo: el cristal hace de espejo a un lado de la línea, cada vez más borroso.
-  float m = min(u_tam.x, u_tam.y), s = m * (0.003 + 0.26 * suave * suave); vec2 n = vec2(cos(ang), sin(ang)); float d = dot(px - u_vidrio2.xy, n), w = smoothstep(-s, s, d) * min(1.0, f * 1.7), b = max(d, 0.0);
+  float m = menor, s = m * (0.003 + 0.26 * suave * suave); vec2 n = vec2(cos(ang), sin(ang)); float d = dot(px - u_vidrio2.xy, n), w = smoothstep(-s, s, d) * min(1.0, f * 1.7), b = max(d, 0.0);
   fuera = 1.0 - w; suma = fuera * vec4(conLente(px, paso), g_det);
-  if (w > 0.003) suma += w * vec4(vec3(0.94), 1.0) * porCara(px - n * 2.0 * b, n * arco * (0.012 * m + 0.07 * b), max(paso, b * (0.004 + 0.022 * suave)));
+  // Ondas de agua: más juntas cerca de la línea y más anchas lejos.
+  vec2 t = vec2(-n.y, n.x), ola = vec2(0.0); if (u_prisma4.z > 0.0) { float l = b / m, z = dot(px, t) / m, y = log(1.0 + 9.0 * l); ola = u_prisma4.z * m * (0.014 + 0.22 * l) * (n * (ruido(vec2(y * 15.0, z * 2.6 / (0.25 + l)), 61u) - 0.5) + t * 0.5 * (ruido(vec2(y * 11.0 + 40.0, z * 2.0 / (0.25 + l)), 62u) - 0.5)); }
+  if (w > 0.003) suma += w * vec4(vec3(0.94 * exp(-u_prisma4.w * 3.0 * b / m)), 1.0) * porCara(px - n * 2.0 * b + ola, n * arco * (0.012 * m + 0.07 * b), max(paso, b * (0.004 + 0.022 * suave)));
   // El canto del cristal deja una línea de colores.
   float canto = m * (0.016 + 0.07 * suave), v = dot(px - u_vidrio2.xy, vec2(-n.y, n.x)) / m;
-  suma.rgb = mix(suma.rgb, velo(px, m * 0.10), 0.16 * w);
-  suma.rgb += min(1.0, f * 1.7) * u_prisma.x * 1.1 * rendija(d / canto, 0.55) * (0.15 + 0.85 * smoothstep(0.30, 0.80, ruido(vec2(v * 2.6 + 3.0, 1.0), 52u))) * (suma.rgb + 0.012);
+  suma.rgb = mix(suma.rgb, velo(px, m * 0.10), min(0.16 * u_prisma2.w, 0.7) * w);
+  suma.rgb += u_prisma3.x * min(1.0, f * 1.7) * u_prisma.x * 1.1 * rendija(d / canto, 0.55) * (0.15 + 0.85 * smoothstep(0.30, 0.80, ruido(vec2(v * 2.6 + 3.0, 1.0), 52u))) * (suma.rgb + 0.012);
 #elif ${tipo} == 5
   // Caleidoscopio: el centro queda limpio y alrededor se repite en espejo.
-  int N = int(u_talla.x); float g = 6.2831853 / u_talla.x, mesa = ${MESA_CALEIDO.toFixed(2)}, lejos = 0.0, veces = 0.0; vec2 p = girar(px - u_vidrio2.xy, ang) / R, q = p, dir = vec2(0.0);
+  int N = int(u_talla.x); float g = 6.2831853 / u_talla.x, mesa = u_talla.y, lejos = 0.0, veces = 0.0; vec2 p = girar(px - u_vidrio2.xy, ang) / R, q = p, dir = vec2(0.0);
   for (int i = 0; i < 8; i++) {
     float alto = -9.0; vec2 n = vec2(0.0);
     for (int k = 0; k < N; k++) { float a = float(k) * g + u_talla.w; vec2 c = vec2(cos(a), sin(a)); float h = dot(q, c); if (h > alto) { alto = h; n = c; } }
@@ -126,27 +137,28 @@ vec3 porVidrio(vec2 px, float paso, float w0) {
   suma = fuera * vec4(conLente(px, paso), g_det);
   if (w > 0.003) suma += w * vec4(vec3(pow(0.90, veces)), 1.0) * porCara(u_vidrio2.xy + girar(q, -ang) * R, girar(dir, -ang) * arco * R * 0.10 * min(lejos + 0.05, 1.0), max(paso, R * 0.014 * suave * min(lejos, 1.5)));
 #elif ${tipo} == 6
-  // Doble fantasma: dos copias transparentes, una a cada lado.
-  float m = min(u_tam.x, u_tam.y), p = max(paso, m * 0.020 * suave * suave); vec2 d = vec2(cos(ang), sin(ang)) * m * 0.44 * f;
-  vec4 x = vec4(conLente(px, paso), g_det), a = porCara(px - d, -d * arco * 0.45, p), b = porCara(px + d, d * arco * 0.45, p); float k = 1.0 - 0.75 * u_prisma.z;
-  suma = mix(x, vec4(0.50 * x.rgb + 0.27 * a.rgb + 0.23 * b.rgb, 0.7 * x.a), k);
+  // Doble fantasma: copias transparentes a los lados, cada vez más lejos y más tenues.
+  float m = menor, p = max(paso, m * 0.020 * suave * suave), k = 1.0 - 0.75 * u_prisma.z, peso = 0.0; vec2 d = vec2(cos(ang), sin(ang)) * m * 0.44 * f, c = 0.5 * u_tam;
+  vec4 x = vec4(conLente(px, paso), g_det); vec3 y = vec3(0.0); int n = int(u_prisma4.x);
+  for (int i = 0; i < n; i++) { float lado = (i & 1) == 0 ? -1.0 : 1.0, h = float(i / 2 + 1), v = (lado < 0.0 ? 0.54 : 0.46) * pow(0.62, h - 1.0) * max(1.0 + lado * u_prisma4.y, 0.0); if (v < 0.004) continue; y += v * porCara(c + (px - c) * pow(u_prisma3.w, h) + lado * h * d, lado * h * d * arco * 0.45, p * h).rgb; peso += v; }
+  suma = mix(x, vec4(mix(0.50 * x.rgb + 0.50 * y / max(peso, 1e-3), velo(px, m * 0.12), max(u_prisma2.w - 1.0, 0.0) * 0.25), 0.7 * x.a), peso > 0.0 ? k : 0.0);
 #elif ${tipo} == 7
   // Repetición en línea: a un lado la foto, al otro franjas que la repiten cada vez más lejos.
   float ancho = R * ${ANCHO_REPITE.toFixed(2)}, k = dot(px - u_vidrio2.xy, vec2(cos(ang), sin(ang))) / ancho, lado = 1.0; if (u_prisma.w > 0.5) { lado = sign(k); k = abs(k) - 0.5; }
   float j = max(floor(k + 0.5), 0.0), s = 0.004 + 0.49 * suave, w = smoothstep(-s, s, k - j); vec2 n = lado * vec2(cos(ang), sin(ang)) * ancho * (0.25 + f); vec4 limpia = vec4(conLente(px, paso), g_det);
   for (int i = 0; i < 2; i++) {
     float v = i == 0 ? 1.0 - w : w, h = j + float(i); if (v < 0.003) continue;
-    suma += v * (h < 0.5 ? limpia : mix(limpia, vec4(vec3(pow(0.97, h)), 1.0) * porCara(px - n * h, -n * arco * 0.22 * (0.7 + 0.3 * h), max(paso, R * 0.006 * suave * h)), pow(1.0 - 0.6 * u_prisma.z, h)));
+    suma += v * (h < 0.5 ? limpia : mix(limpia, vec4(vec3(pow(0.97 - 0.45 * u_prisma4.w, h)), 1.0) * porCara(eje + (px - eje) * pow(u_prisma3.w, h) - n * h, -n * arco * 0.22 * (0.7 + 0.3 * h), max(paso, R * 0.006 * suave * h)), pow(1.0 - 0.6 * u_prisma.z, h)));
   }
-  brillo = (1.0 - smoothstep(0.0, 0.6, suave)) * step(0.5, j + 0.5 * step(0.0, k)) * filo((k - j) * ancho / R, 0.005, (px - u_vidrio2.xy) / R); suma.rgb += brillo * 0.40 * (suma.rgb + 0.04);
+  brillo = (1.0 - smoothstep(0.0, 0.6, suave)) * step(0.5, j + 0.5 * step(0.0, k)) * filo((k - j) * ancho / R, 0.005, (px - u_vidrio2.xy) / R); suma.rgb += brillo * 0.40 * (suma.rgb + 0.04); if (u_prisma2.w > 1.0) suma.rgb = mix(suma.rgb, velo(px, R * 0.20), (u_prisma2.w - 1.0) * 0.35 * smoothstep(-0.1, 0.3, k));
 #else
   // Anillo: un tubo de cristal alrededor del objetivo refleja la escena y la tiñe de colores.
-  vec2 v = (px - u_vidrio2.xy) / R; float r = length(v), t = (r - ${ANILLO[0].toFixed(2)}) / ${(ANILLO[1] - ANILLO[0]).toFixed(2)}, s = 0.02 + 0.55 * suave, w = smoothstep(0.0, s, t) * (1.0 - smoothstep(1.0 - s * 0.6, 1.0 + s * 0.6, t)) * min(1.0, f * 1.7); vec2 dir = v / max(r, 1e-4);
+  vec2 v = (px - u_vidrio2.xy) / R; float r = length(v), r0 = u_prisma4.x, t = (r - r0) / (1.0 - r0), s = 0.02 + 0.55 * suave, w = smoothstep(0.0, s, t) * (1.0 - smoothstep(1.0 - s * 0.6, 1.0 + s * 0.6, t)) * min(1.0, f * 1.7); vec2 dir = v / max(r, 1e-4);
   suma = vec4(conLente(px, paso), g_det);
   if (w > 0.003) {
-    vec4 c = porCara(u_vidrio2.xy + dir * R * (${ANILLO[0].toFixed(2)} - 0.9 * (r - ${ANILLO[0].toFixed(2)})), dir * R * arco * 0.10, max(paso, R * (0.006 + 0.045 * suave)));
+    vec4 c = porCara(u_vidrio2.xy + dir * R * (r0 - 0.9 * (r - r0)), dir * R * arco * 0.10, max(paso, R * (0.006 + 0.045 * suave)));
     vec2 o = dir * 1.0; float trozo = smoothstep(0.28, 0.78, ruido(o * 1.3 + 9.0, 41u)), fina = 0.75 + 0.5 * ruido(o * 9.0 + 31.0, 42u);
-    c.rgb = mix(c.rgb, velo(px, R * 0.20), 0.18); c.rgb = c.rgb * 0.97 + u_prisma.x * 1.5 * trozo * fina * rendija(t * 3.0 - 1.5, 0.50) * (c.rgb + 0.05); suma = mix(suma, c, w);
+    c.rgb = mix(c.rgb, velo(px, R * 0.20), min(0.18 * u_prisma2.w, 0.7)); c.rgb = c.rgb * 0.97 + u_prisma.x * 1.5 * trozo * fina * rendija(t * 3.0 - 1.5, 0.50) * (c.rgb + 0.05); suma = mix(suma, c, w);
   }
 #endif
   if (w0 < 0.998) { vec3 x = conLente(px, paso); suma = mix(vec4(x, g_det), suma, w0); }
@@ -160,13 +172,14 @@ vec3 porVidrio(vec2 px, float paso, float w0) {
 export const ARCOIRIS = (conEspectro) => `${conEspectro ? '' : ESPECTRO}
 uniform vec4 u_arco;             // centro en px, ángulo, cantidad
 uniform vec4 u_arco2;            // largo y ancho en px, forma, detrás del sujeto
+uniform vec3 u_arco3;            // curva de la franja, fuerza de las vetas y tono
 uniform float u_colorArco;       // de una luz casi blanca a colores vivos
 uniform int u_semillaArco;
 vec3 haz(float v) { float a = mix(1.20, 0.26, u_colorArco); vec3 y = rendija(v * (1.0 + a), a); return mix(y, vec3(dot(y, vec3(0.30, 0.45, 0.25))), 0.12); }
 // El cristal nunca es perfecto: la luz llega en vetas finas a lo largo del haz y con más fuerza en unos sitios que en otros.
 float vetas(float u, float v, float n) {
   float w = ruido(vec2(u * 1.1 + n * 3.7, v * 0.9 + n), 31u) - 0.5, a = ruido(vec2(v * 3.4 + 2.2 * w + n * 9.1, u * 0.55 + n), 32u), b = ruido(vec2(v * 9.0 + 3.0 * w + n, u * 0.9 + 7.0), 33u);
-  float filo = 1.0 - abs(2.0 * a - 1.0); return (0.42 + 0.85 * filo * filo * filo + 0.28 * b) * (0.50 + 0.75 * ruido(vec2(u * 2.3 + n * 5.3, v * 0.35), 34u));
+  float filo = 1.0 - abs(2.0 * a - 1.0); return max(mix(0.72, (0.42 + 0.85 * filo * filo * filo + 0.28 * b) * (0.50 + 0.75 * ruido(vec2(u * 2.3 + n * 5.3, v * 0.35), 34u)), u_arco3.y), 0.0);
 }
 vec3 conArco(vec3 x, vec2 px, float paso) {
   float L = u_arco2.x, A = u_arco2.y, n = float(u_semillaArco), g = g_det, velo = 0.010; vec3 l = vec3(0.0);
@@ -174,7 +187,7 @@ vec3 conArco(vec3 x, vec2 px, float paso) {
   float forma = clamp(log2(dot(desviada(clamp(px, vec2(0.5), u_tam - 0.5), max(paso, A * 0.55)), vec3(0.3, 0.6, 0.1)) + 0.02) + 2.5, -2.5, 2.5); g_det = g;
   vec2 q = girar(px - u_arco.xy, u_arco.z); q.y += A * 0.16 * forma;
   if (u_arco2.z < 0.5) {           // franja: un haz que entra limpio por un lado y se abre y se apaga por el otro
-    float u = q.x / L, v = q.y / (A * (1.0 + 0.38 * u)) + 0.18 * u * u;
+    float u = q.x / L, v = (q.y - u_arco3.x * 0.45 * L * u * u) / (A * (1.0 + 0.38 * u)) + 0.18 * u * u;
     l = haz(v) * vetas(u, v, n) * smoothstep(-1.15, -0.35, u) * exp(-1.3 * cuad(max(u - 0.1, 0.0))) * (1.0 - smoothstep(0.9, 1.5, u));
   } else if (u_arco2.z < 1.5) {    // arco: reflejo dentro del objetivo, desenfocado y a trozos; este sí vela un poco
     vec2 c = q - vec2(0.0, L); float t = atan(q.x, L - q.y), v = (L - length(c)) / (A * 1.35), h = 0.25 + 0.95 * smoothstep(0.25, 0.75, ruido(vec2(t * 1.7 + n * 4.1, n), 35u));
@@ -186,7 +199,7 @@ vec3 conArco(vec3 x, vec2 px, float paso) {
   }
   if (u_arco2.w > 0.5) l *= 1.0 - texture(u_mascara, enArchivo(px)).r;
   // Donde la foto ya es clara, la luz añadida no la quema.
-  l *= u_arco.w; l /= 1.0 + 0.55 * max(dot(x, vec3(0.3, 0.6, 0.1)) * (1.0 + l) - 0.45, 0.0); return x * (1.0 + l) + velo * mix(l, vec3(dot(l, vec3(0.3, 0.5, 0.2))), 0.65);
+  l *= u_arco.w * (1.0 + u_arco3.z * vec3(0.35, 0.02, -0.45)); l /= 1.0 + 0.55 * max(dot(x, vec3(0.3, 0.6, 0.1)) * (1.0 + l) - 0.45, 0.0); return x * (1.0 + l) + velo * mix(l, vec3(dot(l, vec3(0.3, 0.5, 0.2))), 0.65);
 }`;
 
 /** Luces de cristal: cada foco pequeño se abre en arcoíris a su alrededor, como con una red de difracción. */
@@ -195,6 +208,7 @@ precision highp float;
 uniform sampler2D u_entra;
 uniform vec2 u_pixel;
 uniform vec4 u_chispa;           // cantidad, alcance en px, giro, brazos
+uniform vec2 u_chispa2;          // viveza de los colores y tono
 out vec4 sale;
 ${ESPECTRO}
 void main() {
@@ -202,9 +216,9 @@ void main() {
   for (float b = 0.0; b < u_chispa.w; b++) {
     float t = u_chispa.z + b * 6.2831853 / u_chispa.w, fuerza = 0.72 + 0.28 * cos(b * 2.1 + 0.4); vec2 d = vec2(cos(t), sin(t)) * u_pixel * u_chispa.y;
     for (float i = 0.0; i < 24.0; i++) {
-      float k = (i + 0.5) / 24.0, r = 0.10 + 0.90 * k; vec3 c = mix(vec3(0.9), espectro(1.15 - 2.30 * k), 0.72 * smoothstep(0.05, 0.45, k));
+      float k = (i + 0.5) / 24.0, r = 0.10 + 0.90 * k; vec3 c = mix(vec3(0.9), espectro(1.15 - 2.30 * k), u_chispa2.x * smoothstep(0.05, 0.45, k));
       y += fuerza * exp(-1.3 * k) * c * texture(u_entra, uv - d * r).rgb;
     }
   }
-  sale = vec4(y * u_chispa.x / 24.0, 1.0);
+  sale = vec4(y * (1.0 + u_chispa2.y * vec3(0.35, 0.02, -0.45)) * u_chispa.x / 24.0, 1.0);
 }`;

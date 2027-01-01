@@ -1,7 +1,7 @@
 import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA, DETALLE_H, DETALLE_V, SALIDA, MASCARA } from './shaders.js';
 import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, hayNitidez, mideRelieve, valoresZonas } from './locales.js';
 import { cruda } from './optica.js';
-import { CENTRO_ARCO, CHISPAS, PRISMAS, TALLA, TIPOS_ARCO, largoArco, tallaCaleido } from './prisma.js';
+import { CENTRO_ARCO, CHISPAS, PRISMAS, TALLA, TIPOS_ARCO, dentroAnillo, largoArco, mesaDe, tallaCaleido } from './prisma.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
 import { PERFILES } from './perfiles.js';
 import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
@@ -408,12 +408,14 @@ export class Motor {
     gl.uniform1i(u.u_corteVidrio, CORTES.indexOf(a.corteVidrio));
     if (tipo > 2) {
       const t = tipo === 5 ? tallaCaleido(a.corteVidrio) : TALLA[a.corteVidrio] ?? TALLA.hexagono;
-      gl.uniform4f(u.u_prisma, a.arcoVidrio / 100, a.bordeVidrio / 100, a.transpVidrio / 100, a.dosLados ? 1 : 0); gl.uniform4f(u.u_talla, t.n, t.mesa, t.borde, t.giro); gl.uniform1i(u.u_anillo, a.corteVidrio === 'gema' ? 1 : 0);
+      gl.uniform4f(u.u_prisma, a.arcoVidrio / 100, a.bordeVidrio / 100, a.transpVidrio / 100, a.dosLados ? 1 : 0); gl.uniform4f(u.u_talla, t.n, mesaDe(a), t.borde, t.giro); gl.uniform1i(u.u_anillo, a.corteVidrio === 'gema' ? 1 : 0);
+      gl.uniform4f(u.u_prisma2, a.luzPrisma / 100, a.satPrisma / 100, a.tonoPrisma / 100, a.veloPrisma / 50); gl.uniform4f(u.u_prisma3, a.filoPrisma / 50, (a.centroPrisma / 100) * 0.9 * Math.min(e.w, e.h), a.opPrisma / 100, 2 ** (-a.escalaPrisma / 200));
+      gl.uniform4f(u.u_prisma4, a.vidrio === 'anillo' ? dentroAnillo(a) : a.copiasPrisma, a.balancePrisma / 100, a.ondasPrisma / 100, a.caePrisma / 100);
     }
     if (arco) {
       const [x, y] = a.centroArco ?? CENTRO_ARCO, m = Math.min(e.w, e.h);
       gl.uniform4f(u.u_arco, x * e.w, y * e.h, (a.giroArco * Math.PI) / 180, (a.arcoiris / 100) ** 1.3 * 4.2);
-      gl.uniform4f(u.u_arco2, m * largoArco(a.largoArco), m * (0.012 + 0.0030 * a.anchoArco), TIPOS_ARCO.indexOf(a.tipoArco), a.arcoDetras ? 1 : 0); gl.uniform1i(u.u_semillaArco, a.semillaArco); gl.uniform1f(u.u_colorArco, a.colorArco / 100);
+      gl.uniform4f(u.u_arco2, m * largoArco(a.largoArco), m * (0.012 + 0.0030 * a.anchoArco), TIPOS_ARCO.indexOf(a.tipoArco), a.arcoDetras ? 1 : 0); gl.uniform1i(u.u_semillaArco, a.semillaArco); gl.uniform1f(u.u_colorArco, a.colorArco / 100); gl.uniform3f(u.u_arco3, a.curvaArco / 100, a.vetasArco / 50, a.tonoArco / 100);
     }
     this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
   }
@@ -689,7 +691,7 @@ export class Motor {
   #chispas(a, puntos) {
     const { gl } = this, { w, h } = puntos, lado = Math.max(w, h), largo = lado * (0.03 + 0.22 * (a.largoChispa / 100)), { prog, u } = (this.pChispas ??= this.#programa(CHISPAS));
     this.#desenfocar(puntos, 'chispa', w, h, Math.max(0.8, largo * 0.016));
-    gl.useProgram(prog); this.#textura(1, this.destinos.chispa.tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform4f(u.u_chispa, (a.chispas / 100) ** 1.3 * 2.4, largo, (a.giroChispa * Math.PI) / 180, a.brazosChispa);
+    gl.useProgram(prog); this.#textura(1, this.destinos.chispa.tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform4f(u.u_chispa, (a.chispas / 100) ** 1.3 * 2.4, largo, (a.giroChispa * Math.PI) / 180, a.brazosChispa); gl.uniform2f(u.u_chispa2, a.colorChispa / 100, a.tonoChispa / 100);
     this.#hacia(this.destinos.rayos); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
   }
   /** Filtro de estrella: cada brazo se alarga en cuatro pasadas cortas. */

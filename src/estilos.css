@@ -872,3 +872,27 @@ body.con-vuelta:not(.solo) .sala { grid-row: 3; }
 .senalado { border-radius: 6px; outline: 3px solid var(--luz); outline-offset: 4px; animation: senala .7s ease-in-out 3 alternate; }
 @keyframes senala { from { outline-offset: 9px; } to { outline-offset: 3px; } }
 @media (prefers-reduced-motion: reduce) { .senalado { animation: none; } }
+
+/* ---- Capas ---- */
+.capas { margin-bottom: var(--e2, 8px); }
+.capas .pliega small { margin-left: auto; padding-right: 8px; font: 12px/1 var(--ui); }
+.mandos-capa .accion[hidden] { display: none; }
+.lista-capas { display: grid; gap: 2px; }
+.fila-capa { display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 4px; }
+.fila-capa.elegida { background: var(--alto); box-shadow: inset 2px 0 0 var(--luz); }
+.fila-capa.oculta .nombre-capa { opacity: .5; }
+.fila-capa.encima { box-shadow: 0 -2px 0 var(--luz); }
+.seccion.capas .accion { visibility: visible; }
+.nombre-capa { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 6px 4px; border: 0; background: none; color: var(--texto); font: 13px/1.1 var(--ui); text-align: left; cursor: pointer; }
+.nombre-capa b { font-weight: 600; }
+.nombre-capa b, .nombre-capa span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nombre-capa span { color: var(--suave); font-size: 12px; line-height: 1.2; }
+.fila-capa small { padding-right: 8px; color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fila-capa > .campo { flex: 1; min-width: 0; margin: 3px 6px 3px 0; }
+.mandos-capa { display: flex; align-items: center; margin-top: 6px; }
+.mandos-capa > span { flex: 1; }
+.control-elige { display: flex; align-items: center; gap: 10px; }
+.control-elige > label, .control-elige > span { flex: none; width: 52px; }
+.control-elige .opciones { flex: 1; margin: 0; }
+.control-elige .fichas { display: grid; grid-template-columns: repeat(3, 1fr); }
+.control-elige .campo { flex: 1; min-width: 0; }

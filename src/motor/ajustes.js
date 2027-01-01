@@ -24,7 +24,8 @@ export const AJUSTES = Object.freeze({
   tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
   anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
   vidrio: '', anchoVidrio: 35, fuerzaVidrio: 50, giroVidrio: 0, zonaVidrio: 'todo', corteVidrio: 'hexagono', centroVidrio: null, tamVidrio: 50,
-  arcoVidrio: 25, bordeVidrio: 45, transpVidrio: 0, dosLados: false, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 30, colorArco: 40, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
+  luzPrisma: 0, satPrisma: 0, tonoPrisma: 0, veloPrisma: 50, filoPrisma: 50, opPrisma: 100, centroPrisma: 0, escalaPrisma: 0, mesaPrisma: 50, copiasPrisma: 2, balancePrisma: 0, ondasPrisma: 0, caePrisma: 0,
+  curvaArco: 0, vetasArco: 50, tonoArco: 0, colorChispa: 72, tonoChispa: 0, arcoVidrio: 25, bordeVidrio: 45, transpVidrio: 0, dosLados: false, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 30, colorArco: 40, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
   reluz: null, niveles: null, lut: null, fuerzaLut: 100, ruidoIA: 0, ruidoMedio: true, pausa: null,
   capas: null, capa: 0,
 });
