@@ -205,16 +205,18 @@ export function colocarSellos(a, w, h) {
   return Array.from({ length: n }, (_, i) => { const f = Math.floor(i / col), suyos = f === fil - 1 ? n - f * col : col, g = (r() - 0.5) * 0.11; let x = (((i % col) + 0.5 + (col - suyos) / 2) * w) / col, y = ((f + 0.5) * h) / fil; if (n === 1 && a.centroSello) { x = a.centroSello[0] * w; y = a.centroSello[1] * h; } return { x, y, w: an, h: al, g }; });
 }
 function sellos(c, m, a) {
-  const M = c.getTransform(), W = c.canvas.width, H = c.canvas.height, l = colocarSellos(a, m.w, m.h);
-  const papel = new OffscreenCanvas(W, H), p = papel.getContext('2d'); p.setTransform(M); p.translate(m.x, m.y); p.fillStyle = a.papelSello; p.fillRect(0, 0, m.w, m.h);
+  const M = c.getTransform(), l = colocarSellos(a, m.w, m.h), z = Math.hypot(M.a, M.b);
+  // Margen alrededor del bloque: sin él, la sombra de lo que cae fuera se corta en la junta al exportar.
+  const P = Math.ceil(Math.max(...l.map((q) => q.h)) * 0.021 * 8 * z) + 2, W = c.canvas.width + 2 * P, H = c.canvas.height + 2 * P;
+  const papel = new OffscreenCanvas(W, H), p = papel.getContext('2d'); p.setTransform(M.a, M.b, M.c, M.d, M.e + P, M.f + P); p.translate(m.x, m.y); p.fillStyle = a.papelSello; p.fillRect(0, 0, m.w, m.h);
   for (const q of l) {
     const r = q.h * 0.021, borde = r * 3.1, fuera = contorno(a.formaSello, q.w, q.h), dentro = contorno(a.formaSello, q.w, q.h, borde), en = (g) => { g.translate(q.x, q.y); g.rotate(q.g); };
     const hoja = new OffscreenCanvas(W, H), s = hoja.getContext('2d'); s.setTransform(p.getTransform()); en(s); s.fillStyle = '#fbf9f2'; trazar(s, fuera); s.fill(); s.globalCompositeOperation = 'destination-out';
     for (const lado of fuera) { const tramos = lado.slice(1).map((b, i) => Math.hypot(b[0] - lado[i][0], b[1] - lado[i][1])), largo = tramos.reduce((x, y) => x + y, 0), n = Math.max(3, Math.round(largo / (r * 2.75))); let i = 0, lleva = 0; for (let k = 0; k <= n; k++) { const d = (k / n) * largo; while (i < tramos.length - 1 && lleva + tramos[i] < d) lleva += tramos[i++]; const t = (d - lleva) / tramos[i], [x0, y0] = lado[i], [x1, y1] = lado[i + 1]; s.beginPath(); s.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, 0, 7); s.fill(); } }
-    const z = Math.hypot(M.a, M.b); p.save(); p.setTransform(1, 0, 0, 1, 0, 0); p.shadowColor = 'rgba(30,22,12,.42)'; p.shadowBlur = r * 2.6 * z; p.shadowOffsetY = r * 0.8 * z; p.drawImage(hoja, 0, 0); p.restore();
+    p.save(); p.setTransform(1, 0, 0, 1, 0, 0); p.shadowColor = 'rgba(30,22,12,.42)'; p.shadowBlur = r * 2.6 * z; p.shadowOffsetY = r * 0.8 * z; p.drawImage(hoja, 0, 0); p.restore();
     p.save(); en(p); p.globalCompositeOperation = 'destination-out'; trazar(p, dentro); p.fill(); p.restore();
   }
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(papel, 0, 0); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(papel, -P, -P); c.restore();
 }
 
 const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'], dos = (n) => String(n).padStart(2, '0');

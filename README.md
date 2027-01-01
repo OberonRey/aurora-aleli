@@ -5,11 +5,11 @@ Revelado de fotos con película, para Windows. No se conecta a Internet: las fot
 Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
-- **Revelar**: películas, preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, perfiles de lente, retrato, marcos y textos.
+- **Revelar**: películas que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, perfiles de lente, retrato, cámaras antiguas, marcos, sellos recortados y textos.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
 - **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
-- **Vídeo**: fotos y clips con 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
+- **Vídeo**: fotos y clips en una línea de tiempo con pistas, 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
 - **Calendario**: sesiones y entregas, con archivo `.ics` y hoja de sesión.
 
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
