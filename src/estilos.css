@@ -136,6 +136,7 @@ body:not(.vacia) .bienvenida { display: none; }
 .ficha h2 { font: 600 21px/1.2 var(--rotulo); }
 .ficha p { margin-top: 3px; color: var(--suave); }
 .ficha .base { margin-top: 6px; font-size: 12px; }
+.panel { overflow-x: hidden; }
 .panel .hoja { display: grid; gap: 6px; padding-top: 8px; }
 .seccion { background: var(--tarjeta); border-radius: 6px; }
 .seccion > h3 { display: flex; align-items: center; margin: 0; padding-right: 4px; font: 600 14px/1 var(--rotulo); }

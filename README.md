@@ -5,7 +5,7 @@ Revelado de fotos con película, para Windows. No se conecta a Internet: las fot
 Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
-- **Revelar**: películas que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, perfiles de lente, retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, perfiles de lente, retrato, cámaras antiguas, marcos, sellos recortados y textos.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
 - **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
@@ -16,14 +16,18 @@ Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa ca
 
 ## Funciones con IA
 
-El desenfoque por distancia, las luces, el recorte del sujeto y la reducción de ruido usan modelos que funcionan en la tarjeta gráfica del PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
+El desenfoque por distancia, las luces, el recorte del sujeto, la selección de objetos con un clic y la reducción de ruido usan modelos que funcionan en la tarjeta gráfica del PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
 
 | Archivo en `modelos` | Origen | Licencia |
 |---|---|---|
 | `distancia.onnx` | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | Apache 2.0 |
 | `sujeto.onnx` | [BiRefNet lite](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX) | MIT |
 | `ruido.onnx`, `scunet_color_real_psnr.onnx.data` | [SCUNet](https://github.com/cszn/SCUNet), convertido por [Heliosoph](https://huggingface.co/Heliosoph/scunet-onnx) | Apache 2.0 |
+| `raw.onnx` | [Okeinla](https://github.com/darktable-org/darktable-ai/tree/master/models/rawdenoise-okeinla), del proyecto de modelos de darktable. Limpia los RAW con sensor Bayer | GPL 3.0 |
+| `objeto.onnx`, `objeto-clic.onnx` | [SAM 2.1 Small](https://github.com/darktable-org/darktable-ai/tree/master/models/mask-object-sam21-small), de Meta | Apache 2.0 |
 | `onnxruntime.dll`, `DirectML.dll` | ONNX Runtime 1.24.4 y DirectML, de Microsoft | MIT y licencia de Microsoft |
+
+Los modelos son archivos independientes que el programa abre si los encuentra: cada uno conserva su licencia.
 
 La carpeta no está en el repositorio: viene en el ZIP de cada versión.
 
