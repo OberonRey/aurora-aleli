@@ -1,7 +1,7 @@
 import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR } from './shaders.js';
 import { cruda } from './optica.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
-import { A_TRABAJO, abrirTablas, balance, inversa, mulM, preparar } from './curva.js';
+import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
 import { PELICULAS, porId } from './peliculas.js';
 import { encuadre, lente } from './geometria.js';
 import { medidas } from './marco.js';
@@ -9,7 +9,7 @@ import { N_TONO, deprimarios, tablaTono } from './tono.js';
 
 export const AJUSTES = Object.freeze({
   pelicula: 'jara', intensidad: 100,
-  exposicion: 0, contraste: 0, copia: 0, forzado: 0, blancos: 0, negros: 0,
+  exposicion: 0, contraste: 0, copia: 0, negativo: 0, forzado: 0, blancos: 0, negros: 0,
   temperatura: 0, tinte: 0, saturacion: 0, vibranza: 0,
   pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, pielRef: null, primarios: null,
   grano: 100, tamGrano: 100, halo: 100, radioHalo: 100,
@@ -22,10 +22,11 @@ export const AJUSTES = Object.freeze({
   movimiento: 0, tipoMov: 'lineal', anguloMov: 0,
   resplandor: 0, tonoResplandor: 'luna',
   fuga: 0, tipoFuga: 'borde', semillaFuga: 1, preexp: 0, tonoPre: 'calido',
-  efecto: '', fuerzaEfecto: 100, fechaEfecto: false,
+  efecto: '', fuerzaEfecto: 100, fechaEfecto: false, modeloDigi: 2004, paleta: 'hierro',
   piel: 0, ojos: 0, cejas: 0, labios: 0, colorLabios: '#b5485a',
   caras: null, trazos: null, manchas: null,
   marco: '', grosorMarco: 100, rotulo: '', textos: null,
+  formaSello: 'apaisado', numSellos: 1, tamSello: 60, papelSello: '#efe9dc', centroSello: null,
   optica: '', desenfoque: 45, foco: null, margenFoco: 5, brilloLente: 50, formaLente: 'burbuja',
   tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
   anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
@@ -56,7 +57,8 @@ const linealDe = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 
 const LADO_LENTE = 1600;
 
 // Color de la luz en Rec.2020 lineal, y resolución a la que graba cada aparato.
-const LUZ_SUJETO = { luna: [0.62, 0.80, 1.35], mar: [0.35, 1.05, 0.98], natural: [1.12, 0.98, 0.80] };
+const LUZ_SUJETO = { luna: [0.62, 0.80, 1.35], mar: [0.35, 1.05, 0.98], natural: [1.12, 0.98, 0.80], silueta: [0.66, 0.86, 1.30] };
+export const PALETAS = ['hierro', 'blanco', 'negro', 'arcoiris', 'artico', 'lava', 'nocturna'], DIGICAM = { 2001: 760, 2004: 1200, 2007: 1600 };
 const LUZ_PREVIA = { calido: [1.7, 0.85, 0.35], magenta: [1.5, 0.45, 1.1], frio: [0.35, 0.85, 1.7], neutro: [1, 1, 1] };
 const TIPOS_FUGA = ['borde', 'banda', 'destello', 'rollo'];
 const TIPOS_MOV = ['lineal', 'zoom', 'giro'];
@@ -79,6 +81,10 @@ export async function cargarPeliculas() {
   }));
 }
 export const preparada = (id) => preparadas.get(id);
+// Color del velo de cada película con poca luz. A ojo, no medido: las cálidas viran a malva, las frías a verde o azul.
+const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.32, 0.90, 0.84], feria: [1.30, 0.84, 1.00], menta: [0.78, 1.08, 1.02], bosque: [0.78, 1.10, 0.92], neon: [0.74, 1.02, 1.28], umbral: [0.84, 0.92, 1.50], cobalto: [0.98, 0.86, 1.36], grafito: [1, 1, 1], niebla: [1, 1, 1] };
+const copias = new Map();
+function compensada(peli, ev) { if (!ev || peli.neutra) return 0; const k = `${peli.id} ${ev}`; if (!copias.has(k)) { if (copias.size > 400) copias.clear(); copias.set(k, compensar(preparada(peli.id), ev, !!peli.datos)); } return copias.get(k); }
 
 export class Motor {
   constructor(lienzo) {
@@ -638,7 +644,7 @@ export class Motor {
     this.#halo(a);
     const efecto = EFECTOS[a.efecto], corte = v.corte ?? -1;
     if (!efecto?.tipo || corte >= 1e8) return this.#foto(a, destino, v);
-    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), k = efecto.corto / Math.min(e.w, e.h);
+    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), k = (a.efecto === 'digicam' ? DIGICAM[a.modeloDigi] : efecto.corto) / Math.min(e.w, e.h);
     const w = Math.max(1, Math.round(e.w * k)), h = Math.max(1, Math.round(e.h * k));
     const baja = this.#destino('baja', w, h, gl.RGBA16F);
     this.#foto(a, baja, { paso: 1 / k, trama: 0, marco: false });
@@ -654,7 +660,7 @@ export class Motor {
     gl.uniform1f(u.u_fuerza, a.fuerzaEfecto / 100);
     gl.uniform3fv(u.u_fondo, FONDO);
     gl.uniform1i(u.u_tipo, efecto.tipo); gl.uniform1i(u.u_trama, v.trama ?? 1);
-    gl.uniform1f(u.u_semilla, a.semillaFuga);
+    gl.uniform1f(u.u_semilla, a.semillaFuga); gl.uniform1i(u.u_modelo, a.efecto === 'digicam' ? a.modeloDigi : PALETAS.indexOf(a.paleta));
     this.#hacia(destino);
     if (corte > 0) { gl.enable(gl.SCISSOR_TEST); gl.scissor(corte, 0, Math.max(0, W - corte), H); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -716,7 +722,7 @@ export class Motor {
     gl.uniform4f(u.u_optica, a.niebla / 100, this.hayRayos ? 1 : 0, (a.movimiento / 100) * 0.22, a.resplandor / 100);
     const t = (a.anguloMov * Math.PI) / 180;
     gl.uniform3f(u.u_mov, TIPOS_MOV.indexOf(a.tipoMov), Math.cos(t), -Math.sin(t));
-    gl.uniform3fv(u.u_tonoLuz, LUZ_SUJETO[a.tonoResplandor] ?? LUZ_SUJETO.natural);
+    gl.uniform1i(u.u_silueta, a.tonoResplandor === 'silueta' ? 1 : 0); gl.uniform3fv(u.u_tonoLuz, LUZ_SUJETO[a.tonoResplandor] ?? LUZ_SUJETO.natural);
     gl.uniform4f(u.u_fuga, (a.fuga / 100) ** 1.5 * 0.75, TIPOS_FUGA.indexOf(a.tipoFuga), a.semillaFuga, 0);
     this.#textura(1, destinos.luces.tex, u.u_luces);
     this.#textura(2, destinos.cerca.tex, u.u_cerca);
@@ -730,12 +736,12 @@ export class Motor {
     gl.uniformMatrix3fv(u.u_trabajoACurva, true, foto.aCurva);
     gl.uniformMatrix3fv(u.u_curvaASrgb, true, foto.curvaASrgb);
     gl.uniform1i(u.u_neutra, p.neutra ? 1 : 0);
-    gl.uniform1f(u.u_copia, a.copia);
+    gl.uniform1f(u.u_copia, a.copia); gl.uniform2f(u.u_negativo, 2 ** a.negativo, compensada(peli, a.negativo)); gl.uniform4f(u.u_velo, ...(VELO[peli.id] ?? VELO.otras), p.neutra || (peli.datos && !p.nc) ? 0 : a.negativo);
     gl.uniform1f(u.u_intensidad, a.intensidad / 100);
     gl.uniform1f(u.u_saturacion, 1 + a.saturacion / 100);
     gl.uniform1f(u.u_halo, peli.halo * (a.halo / 100) * 0.10);
     const lado = Math.max(foto.w, foto.h);
-    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (peli.datos ? 0.03 : 0.155),
+    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.03 : 0.155),
       (peli.grano[1] * (a.tamGrano / 100) * lado) / 3000, peli.grano[2]);
     gl.uniform1i(u.u_datos, peli.datos ? 1 : 0);
     const tablas = peli.datos ? this.#tablas(peli.id, p) : [null, null, null];

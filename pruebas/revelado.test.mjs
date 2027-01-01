@@ -1,7 +1,11 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs'; import assert from 'node:assert/strict';
 import { N_TONO, deprimarios, tablaTono } from '../src/motor/tono.js';
 import { aplicar, encuadre, ajustarRecorte, cabe } from '../src/motor/geometria.js';
 import { AJUSTES } from '../src/motor/motor.js';
+import { PELICULAS } from '../src/motor/peliculas.js';
+import { aEscena, abrirTablas, compensar, preparar, revelar, revelarDatos } from '../src/motor/curva.js';
+import { colocarSellos } from '../src/capa.js';
 
 const en = (t, x, k) => t[Math.round(x * (N_TONO - 1)) * 4 + k];
 test('los primarios no tiñen los grises', () => {
@@ -36,3 +40,18 @@ test('encuentra la caída de las verticales', () => { const r = enderezar(escena
 test('no endereza donde no hay líneas', () => { const w = 300, h = 200, data = new Uint8ClampedArray(w * h * 4); let s = 9; for (let i = 0; i < w * h; i++) { s = (s * 16807) % 2147483647; data.set([90 + (s % 80), 90 + (s % 80), 90 + (s % 80), 255], i * 4); } assert.equal(enderezar({ data, width: w, height: h }, 'horizonte'), null); assert.equal(enderezar(escena({}, 300, 200, false), 'verticales'), null); });
 test('la regla lleva la línea al eje más cercano', () => { assert.equal(conRegla(0, 100, 5.24), -3); assert.equal(conRegla(1, 5.24, 100), 4); });
 test('el cuentagotas deja gris el punto elegido', () => { const leer = ({ temperatura: t, tinte: i }) => [0.02 + i * 0.0006 + t * 0.0001, -0.03 + t * 0.0008 - i * 0.0002], r = neutralizar(leer); assert.ok(Math.hypot(...leer(r)) < 0.002); });
+test('el laboratorio corrige el brillo de un negativo mal expuesto, salvo en diapositiva', () => {
+  const d = 'src/peliculas/', indice = JSON.parse(fs.readFileSync(`${d}indice.json`, 'utf8')), Y = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  for (const q of PELICULAS.filter((p) => !p.neutra)) {
+    let p; if (q.datos) { const b = fs.readFileSync(`${d}${q.datos}.bin`); p = abrirTablas(indice[q.datos], b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); } else p = preparar(q);
+    const f = q.datos ? revelarDatos : revelar, x = (k) => Array(3).fill((q.datos ? 0.18 : aEscena(0.18)) * 2 ** k), cero = Y(f(p, x(0), 0)); assert.equal(compensar(p, 0, !!q.datos), 0);
+    for (const ev of [-3, -2, -1, 1, 2, 3]) { const c = compensar(p, ev, !!q.datos), sin = Math.abs(Math.log2(Y(f(p, x(ev), 0)) / cero)), con = Math.abs(Math.log2(Y(f(p, x(ev), c)) / cero)); assert.ok(Number.isFinite(c)); if (q.datos && !p.nc) assert.equal(c, 0); else assert.ok(con < sin * 0.6 + 0.02, `${q.id} ${ev}: ${con} de ${sin}`); }
+  }
+});
+test('los sellos caben en la foto y no se pisan', () => {
+  for (const formaSello of ['apaisado', 'vertical', 'cuadrado', 'redondo', 'ovalado', 'triangular']) for (const numSellos of [1, 2, 3, 4, 6, 9]) for (const [w, h] of [[3000, 2000], [2000, 3000], [2000, 2000], [3000, 1000]]) {
+    const l = colocarSellos({ ...AJUSTES, formaSello, numSellos, tamSello: 100 }, w, h); assert.equal(l.length, numSellos);
+    for (const q of l) assert.ok(q.w > 50 && q.x - q.w / 2 > -1 && q.x + q.w / 2 < w + 1 && q.y - q.h / 2 > -1 && q.y + q.h / 2 < h + 1, `${formaSello} ${numSellos} ${w}x${h}`);
+    for (const a of l) for (const b of l) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= a.w || Math.abs(a.y - b.y) >= a.h);
+  }
+});

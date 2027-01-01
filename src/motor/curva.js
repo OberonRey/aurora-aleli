@@ -114,6 +114,17 @@ export function revelar(p, x, copiaEV = 0) {
   return d.map((v, c) => Math.max(0, p.negro[c] + p.escala[c] * copia(GRIS * 2 ** (v + p.luz[c] + copiaEV), p.papel)));
 }
 
+/**
+ * Copia que hace el laboratorio con un negativo expuesto `ev` pasos de más o de menos: corrige casi todo el brillo del gris medio.
+ * El resto del carácter (negros lavados y teñidos con poca luz, pastel con mucha) lo pone `caracter` en el sombreador, ajustado a ojo.
+ * Una diapositiva no tiene copia que la salve, así que no se corrige.
+ */
+export function compensar(p, ev, datos) {
+  if (!ev || p.neutra || (datos && !p.nc)) return 0;
+  const y = (k, c) => { const x = Array(3).fill((datos ? GRIS : aEscena(GRIS)) * 2 ** k), v = (datos ? revelarDatos : revelar)(p, x, c); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const meta = y(0, 0); let a = -8, b = 8; const sube = y(ev, 1) > y(ev, -1); for (let i = 0; i < 24; i++) { const c = (a + b) / 2; if (y(ev, c) < meta === sube) a = c; else b = c; } return ((a + b) / 2) * (ev < 0 ? 0.66 : 0.9);
+}
+
 export const codificar = (v) => {
   const c = Math.min(1, Math.max(0, v));
   return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;

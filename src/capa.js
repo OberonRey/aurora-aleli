@@ -188,6 +188,35 @@ function sello(c, m, a) {
   if (a.rotulo) { const px = k * 0.045; c.fillStyle = '#fff'; c.shadowColor = 'rgba(0,0,0,.4)'; c.shadowBlur = px * 0.2; c.font = `600 ${px}px Bahnschrift, sans-serif`; c.textBaseline = 'alphabetic'; c.fillText(a.rotulo.toLocaleUpperCase('es'), m.x + px * 0.6, m.y + m.h - px * 0.7); }
 }
 
+// ---- Sellos recortados ----
+/** Contorno de un sello centrado en el origen, metido `i` hacia dentro. Cada lado es una lista de puntos. */
+function contorno(forma, w, h, i = 0) {
+  if (forma === 'redondo' || forma === 'ovalado') return [Array.from({ length: 181 }, (_, k) => { const t = (k / 180) * Math.PI * 2; return [Math.cos(t) * (w / 2 - i), Math.sin(t) * (h / 2 - i)]; })];
+  let p = [[-w / 2 + i, -h / 2 + i], [w / 2 - i, -h / 2 + i], [w / 2 - i, h / 2 - i], [-w / 2 + i, h / 2 - i]];
+  if (forma === 'triangular') { const l = Math.hypot(w / 2, h), radio = (w * h) / (w + 2 * l), k = 1 - i / radio, cy = h / 2 - radio; p = [[0, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([x, y]) => [x * k, cy + (y - cy) * k]); }
+  return p.map((a, j) => [a, p[(j + 1) % p.length]]);
+}
+const trazar = (c, lados) => { c.beginPath(); lados.flat().forEach(([x, y], k) => (k ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
+/** Sitio, medida y giro de cada sello en una foto de w × h. */
+export function colocarSellos(a, w, h) {
+  const n = a.numSellos, pr = { apaisado: 1.28, vertical: 0.78, cuadrado: 1, redondo: 1, ovalado: 0.8, triangular: 1.15 }[a.formaSello] ?? 1, r = azar(a.semillaFuga * 31 + 7); let mejor = null;
+  for (let col = 1; col <= n; col++) { const fil = Math.ceil(n / col), lado = Math.min(w / col / pr, h / fil); if (!mejor || lado > mejor.lado) mejor = { col, fil, lado }; }
+  const { col, fil, lado } = mejor, al = lado * (n > 1 ? 0.55 + 0.37 * (a.tamSello / 100) : 0.92 * (a.tamSello / 100)), an = al * pr;
+  return Array.from({ length: n }, (_, i) => { const f = Math.floor(i / col), suyos = f === fil - 1 ? n - f * col : col, g = (r() - 0.5) * 0.11; let x = (((i % col) + 0.5 + (col - suyos) / 2) * w) / col, y = ((f + 0.5) * h) / fil; if (n === 1 && a.centroSello) { x = a.centroSello[0] * w; y = a.centroSello[1] * h; } return { x, y, w: an, h: al, g }; });
+}
+function sellos(c, m, a) {
+  const M = c.getTransform(), W = c.canvas.width, H = c.canvas.height, l = colocarSellos(a, m.w, m.h);
+  const papel = new OffscreenCanvas(W, H), p = papel.getContext('2d'); p.setTransform(M); p.translate(m.x, m.y); p.fillStyle = a.papelSello; p.fillRect(0, 0, m.w, m.h);
+  for (const q of l) {
+    const r = q.h * 0.021, borde = r * 3.1, fuera = contorno(a.formaSello, q.w, q.h), dentro = contorno(a.formaSello, q.w, q.h, borde), en = (g) => { g.translate(q.x, q.y); g.rotate(q.g); };
+    const hoja = new OffscreenCanvas(W, H), s = hoja.getContext('2d'); s.setTransform(p.getTransform()); en(s); s.fillStyle = '#fbf9f2'; trazar(s, fuera); s.fill(); s.globalCompositeOperation = 'destination-out';
+    for (const lado of fuera) { const tramos = lado.slice(1).map((b, i) => Math.hypot(b[0] - lado[i][0], b[1] - lado[i][1])), largo = tramos.reduce((x, y) => x + y, 0), n = Math.max(3, Math.round(largo / (r * 2.75))); let i = 0, lleva = 0; for (let k = 0; k <= n; k++) { const d = (k / n) * largo; while (i < tramos.length - 1 && lleva + tramos[i] < d) lleva += tramos[i++]; const t = (d - lleva) / tramos[i], [x0, y0] = lado[i], [x1, y1] = lado[i + 1]; s.beginPath(); s.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, 0, 7); s.fill(); } }
+    const z = Math.hypot(M.a, M.b); p.save(); p.setTransform(1, 0, 0, 1, 0, 0); p.shadowColor = 'rgba(30,22,12,.42)'; p.shadowBlur = r * 2.6 * z; p.shadowOffsetY = r * 0.8 * z; p.drawImage(hoja, 0, 0); p.restore();
+    p.save(); en(p); p.globalCompositeOperation = 'destination-out'; trazar(p, dentro); p.fill(); p.restore();
+  }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(papel, 0, 0); c.restore();
+}
+
 const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'], dos = (n) => String(n).padStart(2, '0');
 function fechado(c, m, a, fecha) {
   const f = fecha ? new Date(fecha) : new Date(), k = Math.min(m.w, m.h);
@@ -213,6 +242,7 @@ export function dibujarCapa(c, a, m, { medir, fecha } = {}) {
   else if (MARCOS[a.marco]?.instantanea) instantanea(c, m, a);
   else if (a.marco === 'blanco' || a.marco === 'negro') paspartu(c, m, a, a.marco === 'blanco');
   else if (a.marco === 'sello') sello(c, m, a);
+  else if (a.marco === 'sellos') sellos(c, m, a);
   c.restore();
   if (a.fechaEfecto && ['vhs', 'digicam'].includes(a.efecto)) fechado(c, m, a, fecha);
   if (a.textos) {

@@ -8,7 +8,7 @@ import { FORMATOS, aLienzo } from './motor/exportar.js';
 import { crearControles, deslizador, el, icono, opciones } from './controles.js';
 import { MEDIDORES, editorCurvas, editorMezcla, editorPrimarios, editorRuedas, medidor } from './laboratorio.js';
 import { Mascaras } from './mascaras.js';
-import { FUENTES, PAREJAS, analizar, cajaTexto, capaDe, dibujarCapa, hayCapa } from './capa.js';
+import { FUENTES, PAREJAS, analizar, cajaTexto, capaDe, colocarSellos, dibujarCapa, hayCapa } from './capa.js';
 import { ES_RAW, ES_TIFF, leerFoto } from './entrada.js';
 import * as almacen from './almacen.js';
 import * as nativo from './nativo.js';
@@ -108,7 +108,7 @@ let claveSobre = '', cursor = null, verZonas = true, textoSel = -1;
 const info = () => ({ medir, fecha: meta.fecha });
 function pintarSobre(a, m, cx) {
   const c = sobre.getContext('2d'), herra = pestana === 'encuadre' || herramienta || textoSel >= 0;
-  const l = asas(a, m), clave = herra || l.length ? '' : JSON.stringify([origen, vista.zoom, vista.antes, vista.dividir && cx, a.marco, a.grosorMarco, a.rotulo, a.textos, a.pelicula, a.semillaFuga, a.efecto, a.fechaEfecto, a.recorte, !!medir]);
+  const l = asas(a, m), clave = herra || l.length ? '' : JSON.stringify([origen, vista.zoom, vista.antes, vista.dividir && cx, a.marco, a.formaSello, a.numSellos, a.tamSello, a.papelSello, a.centroSello, a.grosorMarco, a.rotulo, a.textos, a.pelicula, a.semillaFuga, a.efecto, a.fechaEfecto, a.recorte, !!medir]);
   if (clave && clave === claveSobre) return;
   claveSobre = clave;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, sobre.width, sobre.height);
@@ -134,7 +134,9 @@ const COLOR_ZONA = { piel: [255, 120, 90], ojos: [90, 170, 255], cejas: [250, 21
 const pincel = () => herramienta?.tipo === 'pincel' || herramienta?.tipo === 'mancha';
 /** Asas de los efectos que se ven ahora, en píxeles de la foto encuadrada. */
 function asas(a, m) {
-  if (pestana !== 'efectos' || !motor.foto) return [];
+  if (!motor.foto) return []; const suelto = pestana === 'marco' && a.marco === 'sellos' && a.numSellos === 1;
+  if (suelto) { const [q] = colocarSellos(a, m.w, m.h); return [{ x: q.x, y: q.y, tipo: 'rombo', mueve: (x, y) => ({ centroSello: [x / m.w, y / m.h].map((v) => +Math.min(1, Math.max(0, v)).toFixed(4)) }) }]; }
+  if (pestana !== 'efectos') return [];
   const { w, h } = motor.foto, e = encuadre(a, w, h), L = lente(perfil, a, w, h), l = asasDe({ ...a, reluz: a.reluz && { cuarto: {}, fondo: {}, ...a.reluz } }, sub, m, { luzElegida: ctxE.luzViva, aFotoDe: (x, y) => { const [u, v] = aPantalla(a, m, x, y); return [(u + origen[0]) / vista.zoom - m.x, (v + origen[1]) / vista.zoom - m.y]; }, aArchivoDe: (x, y) => aFuente(e, L, w, h, x, y) });
   for (const q of l) if (q.tipo === 'luz') q.largoPx = Math.max(m.w, m.h); return l;
 }
@@ -444,7 +446,7 @@ function mover(id, v, encuadra) {
   cambiar({ [id]: v });
   if (encuadra) { girando = true; clearTimeout(relojGiro); relojGiro = setTimeout(() => { girando = false; claveSobre = ''; pedir(); }, 700); ajustes = ajustarRecorte({ ...ajustes, recorte: historia[punto].recorte }, motor.foto.w, motor.foto.h); }
   if (id === 'marco') {
-    const m = MARCOS[v]; textoSel = -1; vista.entera = true;
+    const m = MARCOS[v]; textoSel = -1; vista.entera = true; if (v === 'sellos' && !ajustes.centroSello) cambiar({ centroSello: ctxE.centroSujeto() });
     if (m.instantanea) { cambiar({ proporcion: 'marco' }); ajustes = recorteDe(ajustes, motor.foto.w, motor.foto.h, m.foto[0] / m.foto[1]); }
     else if (ajustes.proporcion === 'marco') { cambiar({ proporcion: '', recorte: null }); ajustes = ajustarRecorte(ajustes, motor.foto.w, motor.foto.h); }
   }
@@ -625,7 +627,7 @@ lienzo.addEventListener('pointerdown', (e) => {
       const nv = {}; ['r', 'g', 'b'].forEach((k, i) => { const q = [...(ajustes.niveles?.[k] ?? [0, 1, 1, 0, 1])], v = +(s[i] / n).toFixed(4); if (t === 'negro') q[0] = Math.min(v, q[2] - 0.05); else q[2] = Math.max(v, q[0] + 0.05); nv[k] = q; }); tomar(null);
       return aplicar({ niveles: { ...ajustes.niveles, ...nv } });
     }
-    if (!herramienta && pestana === 'efectos') {
+    if (!herramienta && (pestana === 'efectos' || pestana === 'marco')) {
       const [x, y] = aFoto(p, m), l = asas(mostrados(), m), R = (15 * dpr()) / vista.zoom, q = l.filter((s) => s.mueve && Math.hypot(s.x - x, s.y - y) < R).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
       if (q) { if (q.luz != null) ctxE.elegirLuz(q.luz); gesto = { t: 'asa', q, dx: q.x - x, dy: q.y - y, m, i: l.indexOf(q) }; return; }
     }

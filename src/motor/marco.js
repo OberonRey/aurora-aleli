@@ -10,6 +10,7 @@ export const MARCOS = {
   blanco: { nombre: 'Paspartú blanco' },
   negro: { nombre: 'Paspartú negro' },
   sello: { nombre: 'Sello', nota: 'Borde dentado, listo para recortar' },
+  sellos: { nombre: 'Sellos recortados', nota: 'Uno o varios sellos cortados de la foto, sobre papel' },
 };
 /** Foto de w × h dentro de su marco: { W, H, x, y }. */
 export function medidas(marco, w, h, grosor = 100) {

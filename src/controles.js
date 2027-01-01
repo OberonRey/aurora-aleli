@@ -23,12 +23,15 @@ const cambiado = (a, k) => a[k] !== AJUSTES[k] && JSON.stringify(a[k]) !== JSON.
 
 export const PESTANAS = {
   pelicula: [
+    { titulo: 'Negativo', controles: [
+      { ...ev('negativo', 'Exposición', 'Como disparar el carrete con menos o más luz. El laboratorio corrige el brillo y queda el carácter: negros lavados al bajar, tonos pastel al subir'), soloPelicula: true },
+      { id: 'forzado', nombre: 'Forzado', min: -2, max: 3, paso: 0.5, soloPelicula: true, ayuda: 'Revelar más o menos tiempo: sube o baja el contraste y el grano', texto: (v) => signo(v, 1) },
+    ] },
     { titulo: 'Copia', controles: [
       pct('intensidad', 'Intensidad', 100, { soloPelicula: true }),
       pct('grano', 'Grano', 200, { soloPelicula: true, ayuda: '100 es el grano natural de la película elegida' }),
       pct('halo', 'Halo de luz', 300, { soloPelicula: true, ayuda: 'Halation. 100 es el natural de la película elegida' }),
       ev('copia', 'Brillo de copia', 'Aclara u oscurece la copia sin cambiar cómo se expuso la película'),
-      { id: 'forzado', nombre: 'Forzado', min: -2, max: 3, paso: 0.5, soloPelicula: true, ayuda: 'Revelar más o menos tiempo: sube o baja el contraste y el grano', texto: (v) => signo(v, 1) },
     ], finos: [
       pct('tamGrano', 'Tamaño del grano', 250, { min: 50, soloPelicula: true }),
       pct('radioHalo', 'Extensión del halo', 200, { min: 25, soloPelicula: true }),
@@ -120,11 +123,13 @@ export const PESTANAS = {
     ] },
     { sub: 'luz', titulo: 'Sujeto que brilla', controles: [
       pct('resplandor', 'Cantidad', 100),
-      lista('tonoResplandor', 'Luz', [['luna', 'Luna'], ['mar', 'Mar'], ['natural', 'Natural']], { si: (a) => a.resplandor > 0 }),
+      lista('tonoResplandor', 'Luz', [['luna', 'Luna'], ['mar', 'Mar'], ['natural', 'Natural'], ['silueta', 'Silueta de luz']], { si: (a) => a.resplandor > 0 }),
       hueco('sujeto'),
     ] },
     { sub: 'camara', titulo: 'Cámara antigua', controles: [
       lista('efecto', 'Aparato', nombres(EFECTOS)),
+      lista('modeloDigi', 'Cámara', [[2001, 'De 2001'], [2004, 'De 2004'], [2007, 'De 2007']], { si: (a) => a.efecto === 'digicam' }),
+      lista('paleta', 'Colores', [['hierro', 'Hierro'], ['blanco', 'Blanco caliente'], ['negro', 'Negro caliente'], ['arcoiris', 'Arcoíris'], ['artico', 'Ártico'], ['lava', 'Lava'], ['nocturna', 'Visión nocturna']], { si: (a) => a.efecto === 'termica' }),
       pct('fuerzaEfecto', 'Intensidad', 100, { si: (a) => a.efecto }),
       { id: 'fechaEfecto', casilla: 'Fecha en la imagen', si: (a) => ['vhs', 'digicam'].includes(a.efecto) },
       { id: 'semillaFuga', boton: 'Cambiar defectos', si: (a) => ['vhs', 'super8'].includes(a.efecto), cambia: (v) => (v % 997) + 1 },
@@ -157,7 +162,12 @@ export const PESTANAS = {
     { titulo: 'Marco', sinOjo: true, controles: [
       lista('marco', '', nombres(MARCOS), { columna: true }),
       pct('grosorMarco', 'Grosor', 250, { min: 30, si: (a) => ['escaneo', 'blanco', 'negro', 'sello'].includes(a.marco) }),
-      { id: 'rotulo', nombre: 'Rótulo', escribe: 'Escribe en el marco', si: (a) => a.marco && a.marco !== 'escaneo' },
+      lista('formaSello', 'Forma', [['apaisado', 'Apaisado'], ['vertical', 'Vertical'], ['cuadrado', 'Cuadrado'], ['redondo', 'Redondo'], ['ovalado', 'Ovalado'], ['triangular', 'Triángulo']], { si: (a) => a.marco === 'sellos' }),
+      lista('numSellos', 'Cuántos', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [9, '9']], { si: (a) => a.marco === 'sellos' }),
+      pct('tamSello', 'Tamaño', 100, { min: 20, si: (a) => a.marco === 'sellos' }),
+      { id: 'papelSello', nombre: 'Papel', colores: ['#efe9dc', '#ffffff', '#d9c7a6', '#b9c4b4', '#a9bccb', '#1c1c1c'], si: (a) => a.marco === 'sellos' },
+      { id: 'semillaFuga', boton: 'Cambiar el giro', si: (a) => a.marco === 'sellos', cambia: (v) => (v % 997) + 1 },
+      { id: 'rotulo', nombre: 'Rótulo', escribe: 'Escribe en el marco', si: (a) => a.marco && !['escaneo', 'sellos'].includes(a.marco) },
     ] },
     { titulo: 'Texto', sinOjo: true, controles: [hueco('textos')] },
   ],
