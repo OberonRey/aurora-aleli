@@ -66,6 +66,7 @@ document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && e.key >= '1' && e.key <= '7') { e.preventDefault(); return ir(SALAS[e.key - 1][0]); }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && !(e.ctrlKey && 'oe'.includes(e.key.toLowerCase()))) return;
   if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); vuelta.guardar(); return; }
+  if (e.key === '?' && !document.querySelector('dialog[open]')) { e.preventDefault(); return pedirAyuda(); }
   if (e.key === 'F1') { e.preventDefault(); return abrirPreferencias('atajos', { avisar }); }
   if (actual === 'revelar' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
     const m = teclaMarca(e.key.toLowerCase()); if (m !== null && abierta && !$('vecinas').hidden && !e.repeat) return marcar([abierta], m);
@@ -80,6 +81,12 @@ function ponerTema(t) {
   document.querySelector('meta[name="color-scheme"]').content = retro ? 'light' : 'dark'; ponerFondo(retro ? 0x6f / 255 : 0.09);
   $('tema').title = $('tema').ariaLabel = retro ? 'Cambiar al tema oscuro' : 'Cambiar al tema retro';
 }
+/** La burbuja de ayuda se carga la primera vez que se abre. */
+let burbuja = null;
+async function pedirAyuda() {
+  try { burbuja ??= import('./ayuda/burbuja.js').then((m) => m.crearAyuda($('ayuda'), { ir, sala: () => actual, llevarA: revelar.llevarA, preferencias: (a) => abrirPreferencias(a, { avisar }), avisar })); (await burbuja).alternar(); } catch (e) { burbuja = null; console.error(e); avisar(`No se pudo abrir la ayuda. ${e?.message ?? e}`); }
+}
+$('ayuda').onclick = pedirAyuda;
 $('preferencias').onclick = () => abrirPreferencias('atajos', { avisar });
 $('tema').onclick = async () => { const p = await cargar('preferencias', {}); p.tema = p.tema === 'oscuro' ? 'retro' : 'oscuro'; ponerTema(p.tema); guardar('preferencias'); dispatchEvent(new Event('resize')); };
 let dentro = 0;
@@ -94,7 +101,7 @@ if (nativo.esPrograma) nativo.alSoltar((si) => document.body.classList.toggle('s
 addEventListener('error', (e) => console.error(e.message));
 alFallar(avisar);
 
-if (new URLSearchParams(location.search).has('medir')) window.__medir = { ...revelar.medicion, acciones, vuelta: vuelta.medicion, abrir: revelar.abrir, ir, listas, vaciar };
+if (new URLSearchParams(location.search).has('medir')) window.__medir = { ...revelar.medicion, ayuda: async () => (await burbuja)?.medicion, pedirAyuda, acciones, vuelta: vuelta.medicion, abrir: revelar.abrir, ir, listas, vaciar };
 try {
   ponerTema((await cargar('preferencias', {})).tema); await cargarMarcas(); await revelar.iniciar(); await ir('revelar');
   nativo.alRecibir(() => vuelta.recoger().catch((e) => avisar(String(e?.message ?? e)))); await vuelta.recoger();

@@ -846,3 +846,29 @@ body.con-vuelta:not(.solo) .sala { grid-row: 3; }
 .vuelta .nota { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vuelta .boton { flex: none; }
 .vuelta .principal { min-width: 168px; font-variant-numeric: tabular-nums; }
+
+/* Burbuja de ayuda */
+.burbuja { position: fixed; z-index: 15; top: 58px; right: 12px; display: flex; flex-direction: column; width: min(372px, calc(100vw - 24px)); max-height: min(600px, calc(100vh - 78px)); border: 1px solid var(--riel); border-radius: 12px; background: var(--panel); box-shadow: 0 18px 50px #0009; }
+.burbuja::before { content: ""; position: absolute; top: -7px; right: 92px; width: 12px; height: 12px; transform: rotate(45deg); border: 1px solid var(--riel); border-width: 1px 0 0 1px; background: var(--panel); }
+.burbuja.movida::before { display: none; }
+.burbuja header { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; border-radius: 11px 11px 0 0; cursor: move; touch-action: none; }
+.burbuja header h2 { flex: 1; font: 600 17px/1.2 var(--rotulo); }
+.charla { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; gap: 10px; padding: 8px 14px 14px; overflow-y: auto; user-select: text; }
+.mensaje { max-width: 94%; padding: 10px 12px; border-radius: 10px; background: var(--tarjeta); overflow-wrap: anywhere; }
+.mensaje.mio { align-self: flex-end; background: var(--riel); color: var(--vivo); border-bottom-right-radius: 3px; }
+.mensaje.suyo { align-self: flex-start; border-bottom-left-radius: 3px; }
+.mensaje h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--vivo); }
+.mensaje ol { margin: 0; padding-left: 20px; }
+.mensaje li + li { margin-top: 4px; }
+.mensaje .nota { margin-top: 8px; }
+.mensaje > .boton { margin-top: 10px; }
+.otras { display: grid; justify-items: start; gap: 6px; margin-top: 10px; }
+.otras p { color: var(--suave); font-size: 12px; }
+.otras p:empty { display: none; }
+.otras .boton { height: auto; min-height: 30px; max-width: 100%; padding: 5px 10px; text-align: left; white-space: normal; }
+.burbuja form { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--linea); }
+.burbuja form .campo { flex: 1; min-width: 0; }
+.solo .burbuja { display: none; }
+.senalado { border-radius: 6px; outline: 3px solid var(--luz); outline-offset: 4px; animation: senala .7s ease-in-out 3 alternate; }
+@keyframes senala { from { outline-offset: 9px; } to { outline-offset: 3px; } }
+@media (prefers-reduced-motion: reduce) { .senalado { animation: none; } }

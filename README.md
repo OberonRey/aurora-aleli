@@ -14,6 +14,8 @@ Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): e
 - **Vídeo**: fotos y clips en una línea de tiempo con pistas, 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
 - **Calendario**: sesiones y entregas, con archivo `.ics` y hoja de sesión.
 
+El botón de la burbuja, arriba a la derecha, abre la ayuda: pregúntale con tus palabras cómo se hace algo, te da los pasos y te lleva al control. Funciona sin Internet.
+
 La interfaz tiene dos temas, retro y oscuro, que se cambian con el botón de arriba a la derecha. En los dos, la foto se ve sobre un gris neutro.
 
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
@@ -75,6 +77,7 @@ Comandos:
 - `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
 - `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
 - `lightroom`, `src-tauri/src/lightroom.rs`, `src/vuelta.js`: complemento de Lightroom Classic, encargos y cola de fotos. `src-tauri/src/unica.rs`: una sola ventana por biblioteca. `instalador`: guion de Inno Setup.
+- `src/ayuda`: la burbuja de ayuda. `respuestas.js` tiene las preguntas y los pasos, y `buscar.js` entiende lo que se escribe. Si cambias el nombre de un botón, cámbialo también ahí.
 - `src/pdf.js`, `src/imprentas.js`: PDF de imprenta y medidas de cada una.
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.

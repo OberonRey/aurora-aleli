@@ -4,7 +4,7 @@ import * as almacen from './almacen.js';
 import { el } from './controles.js';
 
 export const ATAJOS = [
-  ['En toda la app', [['Alt + 1 … 7', 'Cambiar de sala'], ['F1', 'Ver estos atajos'], ['Ctrl + Z · Ctrl + Y', 'Deshacer y rehacer'], ['Esc', 'Cerrar o soltar la herramienta']]],
+  ['En toda la app', [['Alt + 1 … 7', 'Cambiar de sala'], ['F1', 'Ver estos atajos'], ['?', 'Preguntar a la ayuda'], ['Ctrl + Z · Ctrl + Y', 'Deshacer y rehacer'], ['Esc', 'Cerrar o soltar la herramienta']]],
   ['Clasificar, en Biblioteca y Revelar', [['P', 'Elegir'], ['X', 'Rechazar'], ['U', 'Quitar la marca'], ['← →', 'Foto anterior o siguiente']]],
   ['Biblioteca', [['0 … 5', 'Estrellas'], ['Espacio', 'Ver en grande, o comparar de 2 a 4 fotos'], ['Intro', 'Revelar'], ['Ctrl + A', 'Elegir todas'], ['Ctrl + C · Ctrl + V', 'Copiar y pegar el revelado'], ['F5', 'Volver a leer las carpetas']]],
   ['Revelar', [['Ctrl + O', 'Abrir foto'], ['Ctrl + E', 'Exportar'], ['Ctrl + S', 'Guardar en Lightroom'], ['0 · 1', 'Ver entera · Ver al 100 %'], ['A', 'Mantener para ver el original'], ['D', 'Dividir: original y revelado'], ['F', 'Ver solo la foto'], ['T', 'Mostrar u ocultar la tira de abajo'], ['J', 'Señalar lo quemado y lo negro'], ['O', 'Ver la zona en rojo'], ['Mayús + rueda', 'Tamaño del pincel']]],

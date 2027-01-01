@@ -838,4 +838,6 @@ export const ponerAjustes = (a) => aplicar(a);
 export async function iniciar() {
   await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; firmaDe = p.autor ?? {}; if (!FORMATOS[prefs.formato]) prefs.formato = 'jpg'; if (!PERFILES[prefs.perfil]) prefs.perfil = 'srgb'; plegar(p.apartados); irASub('efectos', 'lente'); plegarTira(!!p.tiraPlegada, false); ponerAncho(p.anchoPanel); await prepararTira(p); irA('pelicula'); reflejar();
 }
+/** Abre una pestaña del panel y, dentro, el apartado que se pida. Lo usa la ayuda. */
+export function llevarA(hoja, sub, seccion) { irA(hoja); if (sub) irASub(hoja, sub); if (seccion) plegar({ [seccion]: true }); }
 export const medicion = { autoRevelar, enderezarAuto, balanceAuto, curva, restaurar, irASub, limpiarRuido, aplicarPreajuste, verTira, plegarTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };

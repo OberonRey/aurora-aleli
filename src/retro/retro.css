@@ -316,3 +316,10 @@
 [data-tema="retro"] .comparar .lupa output { color: #fff; font-weight: 600; }
 [data-tema="retro"] body.con-vuelta:not(.solo) { grid-template-rows: 58px 50px minmax(0, 1fr); }
 [data-tema="retro"] .vuelta { margin: 0 14px 8px 12px; border: 0; border-radius: 10px; background: #fff; box-shadow: var(--borde); }
+
+/* Burbuja de ayuda */
+[data-tema="retro"] .burbuja { top: 70px; border: 0; background: #fff7f2; box-shadow: var(--pila); }
+[data-tema="retro"] .burbuja::before { border: 2px solid var(--azul); border-width: 2px 0 0 2px; background: #2b64cc; }
+[data-tema="retro"] .burbuja header { background: var(--titulo); color: #fff; }
+[data-tema="retro"] .mensaje { box-shadow: inset 0 0 0 1.5px #b9d6fb; }
+[data-tema="retro"] .mensaje.mio { background: var(--miel); box-shadow: inset 0 0 0 1.5px var(--azul); }
