@@ -71,7 +71,7 @@ export function irA(id) {
 /** Lo que se puede poner en cada capa. Lo demás es de la foto entera. */
 const CON_CAPAS = ['pelicula', 'luz', 'color', 'efectos'];
 const capas = panelCapas({
-  ajustes: () => ajustes, aplicar: (a) => aplicar(a), cambiar: (a) => { cambiar(a); pedir(); }, soltar: () => soltar(), haySujeto: () => !!mascaras.figura || (ajustes.trazos ?? []).some((t) => t.z === 'sujeto'),
+  ajustes: () => ajustes, aplicar: (a) => aplicar(a), cambiar: (a) => { cambiar(a); pedir(); }, soltar: () => soltar(), buscando: () => !!preparando, haySujeto: () => !!mascaras.figura || (ajustes.trazos ?? []).some((t) => t.z === 'sujeto'),
   alPlegar: (si) => almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {}).Capas = si; almacen.guardar('preferencias'); }),
   elegir(a) { if (a === ajustes) return; ajustes = a; if (herramienta) tomar(null); claveSobre = ''; recordar(); reflejar(); },
 });
@@ -602,10 +602,11 @@ async function prepararIa() {
   if (motor.foto && await tenerLut(motor, ajustes)) { pedir(); refrescarMinis(); }
   if (!motor.foto || preparando || !(await mascaras.faltan(ajustes)).length || preparando) return preparando;
   const f = archivo;
-  preparando = mascaras.preparar(ajustes, (si) => ocupado(si ? 'Analizando la foto…' : ''), pedir);
-  try { if (await preparando && f === archivo) { reflejar(); } } catch (e) { console.error(e); } finally { preparando = null; }
+  preparando = mascaras.preparar(ajustes, (si) => ocupado(si ? 'Analizando la foto…' : ''), pedir); reflejaCapas();
+  try { if (await preparando && f === archivo) { reflejar(); } } catch (e) { console.error(e); } finally { preparando = null; reflejaCapas(); }
   if (f !== archivo) prepararIa();
 }
+const reflejaCapas = () => { if (document.activeElement?.tagName !== 'INPUT' || !capas.caja.contains(document.activeElement)) capas.poner(ajustes); };
 const ocupado = (t) => { const q = $('ocupado'); q.textContent = t; q.hidden = !t; };
 
 // ---- Abrir ----

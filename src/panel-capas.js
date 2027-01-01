@@ -49,7 +49,7 @@ export function panelCapas(x) {
     if (con) lista.querySelector('[aria-selected="true"]')?.focus();
     const c = l[k]; nueva.disabled = copia.disabled = l.length >= C.MAX_CAPAS; deUna.hidden = !k; for (const [b, no] of [[copia, l.length < 2 && !resumen(c.a)], [sube, !k || k === l.length - 1], [baja, k < 2], [quita, !k]]) b.hidden = no;
     cuantas.textContent = l.length < 2 ? '' : c.nombre; op.poner(c.op); modo.value = c.modo; zona.poner(c.zona);
-    nota.textContent = l.length < 2 ? 'Cada capa lleva su película, su grano, su luz, su color y sus efectos.' : k && c.zona !== 'todo' && !x.haySujeto() ? 'Aún no hay un sujeto separado. Si no aparece solo, márcalo en Efectos › Luz › Sujeto que brilla.' : k && !resumen(c.a) ? `Lo que cambies ahora en Película, Luz, Color y Efectos se aplica solo a «${c.nombre}».` : ''; nota.hidden = !nota.textContent;
+    nota.textContent = l.length < 2 ? 'Cada capa lleva su película, su grano, su luz, su color y sus efectos.' : k && c.zona !== 'todo' && !x.haySujeto() ? x.buscando() ? 'Buscando al sujeto… La primera vez tarda unos segundos.' : 'Aún no hay un sujeto separado. Si no aparece solo, márcalo en Efectos › Luz › Sujeto que brilla.' : k && !resumen(c.a) ? `Lo que cambies ahora en Película, Luz, Color y Efectos se aplica solo a «${c.nombre}».` : ''; nota.hidden = !nota.textContent;
   }
   lista.addEventListener('keydown', (e) => { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (!d || e.target.tagName === 'INPUT') return; e.preventDefault(); const a = x.ajustes(), k = C.elegida(a); if (e.altKey) x.aplicar(C.mover(a, k, k + d)); else x.elegir(C.elegir(a, k + d)); });
   return { caja, poner, plegar };
