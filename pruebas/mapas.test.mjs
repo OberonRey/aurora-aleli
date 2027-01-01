@@ -21,3 +21,13 @@ test('si la segunda mirada ve otra cosa, se queda la primera', () => {
   const r = juntarCerca(mapa(200, 200, (u, v) => en(u, v, 0.4, 0.4, 0.6, 0.7)), mapa(200, 200, (u) => u < 0.2), [0.3, 0.3, 0.4, 0.5], 200, 200);
   assert.ok(r.d[110 * 200 + 100] > 0.95);
 });
+
+test('el contorno fino solo cambia la franja del borde', async () => {
+  const { afinarContorno, cuadrosDe } = await import('../src/mapas.js');
+  const hacer = (w, h, f) => { const d = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = f((x + 0.5) / w, (y + 0.5) / h); return { w, h, d }; };
+  const lejos = hacer(256, 256, (u) => Math.min(1, Math.max(0, (u - 0.48) / 0.04))), l = cuadrosDe(lejos);
+  assert.ok(l.length >= 1 && l.length <= 4); for (const [x, y, w, h] of l) assert.ok(x >= 0 && y >= 0 && x + w <= 1.0001 && y + h <= 1.0001);
+  const cuadros = l.map((c) => ({ c, m: hacer(256, 256, (u) => (c[0] + u * c[2] > 0.5 ? 1 : 0)) })), r = afinarContorno(lejos, cuadros, null, 1024, 1024), en = (u, v) => r[Math.floor(v * 1024) * 1024 + Math.floor(u * 1024)];
+  assert.equal(en(0.1, 0.5), 0); assert.equal(en(0.9, 0.5), 1); assert.ok(en(0.493, 0.5) < 0.1 && en(0.507, 0.5) > 0.9);
+  const malos = afinarContorno(lejos, l.map((c) => ({ c, m: hacer(64, 64, () => 0) })), null, 1024, 1024); assert.ok(malos[512 * 1024 + 700] > 0.95);   // un cuadro que no ve a nadie se descarta
+});

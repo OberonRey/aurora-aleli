@@ -71,6 +71,40 @@ export function juntarCerca(lejos, cerca, [cx, cy, cw, ch], W, H) {
   if (o && y / o > 0.72) for (let j = 0; j < h; j++) s.set(q.subarray(j * w, j * w + w), (y0 + j) * W + x0);
   return { w: W, h: H, d: s };
 }
+/** Cuadros, de 0 a 1, que cubren el contorno de la figura: la IA los mira uno a uno, ampliados. Vacío si no hay figura. */
+export function cuadrosDe({ w, h, d }, lado = 0.46, tope = 4) {
+  const L = Math.max(w, h), t = Math.min(Math.round(L * lado), w, h); let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  const borde = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, v = d[i] > 0.5; if (v !== d[i + 1] > 0.5 || v !== d[i + w] > 0.5) { borde[i] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+  if (x1 < x0) return [];
+  const reparte = (a, b, max) => { const m = t * 0.12, u = Math.max(0, a - m), v = Math.min(max, b + m), n = Math.max(1, Math.ceil((v - u - t * 0.22) / (t * 0.78))); return Array.from({ length: n }, (_, k) => Math.round(Math.min(max - t, Math.max(0, n === 1 ? (u + v - t) / 2 : u + ((v - u - t) * k) / (n - 1))))); };
+  const l = [];
+  for (const y of reparte(y0, y1, h)) for (const x of reparte(x0, x1, w)) { let n = 0; for (let j = y; j < y + t; j++) for (let i = x; i < x + t; i++) n += borde[j * w + i]; if (n > t * 0.15) l.push({ n, y, c: [x / w, y / h, t / w, t / h] }); }
+  return l.sort((a, b) => b.n - a.n).slice(0, tope).map((q) => q.c);      // si son muchos, los que más contorno tienen
+}
+/**
+ * Contorno fino, de W × H, a partir de la figura entera y de los cuadros mirados de cerca ([{ c, m }]).
+ * Solo cambia una franja alrededor del borde; un cuadro que no reconoce a la figura se descarta. `y` es la luz de la foto.
+ */
+export function afinarContorno(lejos, cuadros, y, W, H) {
+  const s = escalar(lejos, W, H), L = Math.max(W, H), z = caja(s.map((v) => (v > 0.5 ? 1 : 0)), W, H, Math.max(2, Math.round(L * 0.011))), suma = new Float32Array(W * H), peso = new Float32Array(W * H);
+  for (const { c: [cx, cy, cw, ch], m } of cuadros) {
+    const x0 = Math.round(cx * W), y0 = Math.round(cy * H), w = Math.min(W - x0, Math.round(cw * W)), h = Math.min(H - y0, Math.round(ch * H)), q = escalar(m, w, h); let n = 0, a = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (z[(y0 + j) * W + x0 + i] > 0.99) { n++; a += q[j * w + i]; }
+    if (n > w * h * 0.004 && a / n < 0.8) continue;
+    const f = Math.round(w * 0.12), cerca = (v, max, ini, tot) => Math.min(1, ini <= 1 ? 1 : (v + 1) / f, ini + max >= tot - 1 ? 1 : (max - v) / f);      // en el borde de la foto no hay vecino con quien fundirse
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (y0 + j) * W + x0 + i, p = cerca(i, w, x0, W) * cerca(j, h, y0, H); suma[k] += q[j * w + i] * p; peso[k] += p; }
+  }
+  const r = new Float32Array(W * H);
+  for (let k = 0; k < r.length; k++) { const en = Math.min(1, 8 * Math.min(z[k], 1 - z[k])) * Math.min(1, peso[k]); r[k] = en > 0 ? s[k] + ((peso[k] ? suma[k] / peso[k] : s[k]) - s[k]) * en : s[k]; }
+  if (!y) return r;
+  // Ciñe el borde a la luz de la foto: los pelos sueltos entran y el fondo que se colaba sale.
+  // Donde la figura y el fondo tienen la misma luz, la foto no dice dónde está el borde: ahí manda la IA.
+  const g = guiar(r, y, W, H, 3, 0.0005), R = Math.max(3, Math.round(L * 0.005)), n1 = caja(r, W, H, R), y1 = caja(r.map((v, i) => v * y[i]), W, H, R), yt = caja(y, W, H, R);
+  const claro = (k) => { const d = Math.abs(y1[k] / Math.max(n1[k], 0.02) - (yt[k] - y1[k]) / Math.max(1 - n1[k], 0.02)), t = Math.min(1, Math.max(0, (d - 0.07) / 0.13)); return t * t * (3 - 2 * t); };
+  for (let k = 0; k < r.length; k++) if (z[k] > 0 && z[k] < 1) { const v = Math.min(1, Math.max(0, (g[k] - 0.10) / 0.82)); r[k] += (v - r[k]) * Math.min(1, 8 * Math.min(z[k], 1 - z[k])) * claro(k); }
+  return r;
+}
 /**
  * Cielo: lo lejano, liso y unido al borde de arriba. `y` es la luz (0 a 1); `d`, la cercanía si se conoce.
  * En el cielo la cercanía vale justo cero; una fachada, por lejos que esté, queda algo por encima.
@@ -100,8 +134,9 @@ export function cieloDe({ w, h, rgba, y, d, arriba = 0 }) {
   return g.map((v) => Math.min(1, Math.max(0, (v - 0.22) / 0.56)));
 }
 /** Mapas al tamaño de la foto reducida y pegados a sus bordes. */
-export function ajustar({ w, h, rgba, distancia, sujeto, objeto, cielo, arriba }) {
+export function ajustar({ w, h, rgba, distancia, sujeto, objeto, cielo, arriba, cuadros }) {
   const y = new Float32Array(w * h); for (let i = 0; i < y.length; i++) y[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+  if (cuadros) return { m: afinarContorno(sujeto, cuadros, y, w, h) };
   if (objeto) return { m: guiar(escalar(objeto, w, h), y, w, h, 3, 0.0008).map((v) => Math.min(1, Math.max(0, (v - 0.12) / 0.76))) };
   if (cielo) return { m: cieloDe({ w, h, rgba, y, d: distancia ? escalar(distancia, w, h) : null, arriba }) };
   const m = sujeto ? escalar(sujeto, w, h) : null; let d = distancia ? escalar(distancia, w, h) : null;
