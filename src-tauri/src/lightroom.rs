@@ -268,6 +268,9 @@ mod pruebas {
         conectar(&lr, &exe).unwrap();
         assert!(conectado(&lr, &exe));
         assert!(!fs::read_to_string(plantilla(&lr)).unwrap().contains('@'));
+        // Lightroom ignora en silencio cualquier otro tipo o nombre de campo.
+        let t = fs::read_to_string(plantilla(&lr)).unwrap();
+        assert!(t.contains("type = \"ExternalEditor\",") && t.contains(&format!("externalEditorFullPath = {},", lua(&exe.with_file_name(format!("{PARA}.exe"))))));
         desconectar(&lr, &d.join("otra/Aurora Aleli.exe")).unwrap();
         assert!(conectado(&lr, &exe));
         desconectar(&lr, &exe).unwrap();

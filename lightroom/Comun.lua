@@ -17,10 +17,9 @@ local function heredar(nueva, original)
 		local v = original:getFormattedMetadata(k)
 		if v and v ~= '' then nueva:setRawMetadata(k, v) end
 	end
-	for _, k in ipairs { 'rating', 'colorNameForLabel' } do
-		local v = original:getRawMetadata(k)
-		if v and v ~= '' and v ~= 0 then nueva:setRawMetadata(k, v) end
-	end
+	local estrellas, etiqueta = original:getRawMetadata('rating'), original:getFormattedMetadata('label')
+	if estrellas and estrellas ~= 0 then nueva:setRawMetadata('rating', estrellas) end
+	if etiqueta and etiqueta ~= '' then nueva:setRawMetadata('label', etiqueta) end
 	for _, k in ipairs(original:getRawMetadata('keywords') or {}) do nueva:addKeyword(k) end
 end
 

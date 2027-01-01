@@ -46,7 +46,7 @@ export async function abrirPreferencias(apartado = 'atajos', { avisar }) {
     const paso = (t, d) => el('section', {}, el('h3', { textContent: t }), el('p', { textContent: d }));
     lr.replaceChildren(el('p', { textContent: !s.hay ? 'No encuentro Lightroom Classic en este PC. Instálalo y ábrelo una vez antes de conectarlo.' : s.conectado ? 'Lightroom Classic está conectado. Si lo tenías abierto al conectarlo, ciérralo y vuelve a abrirlo.' : 'Conéctalo para enviar fotos desde Lightroom Classic y que vuelvan a tu catálogo.' }), el('div', { className: 'fila' }, q),
       paso('Con lo que ya has hecho en Lightroom', 'Clic derecho en la foto › Editar en › Aurora Aleli. Lightroom crea una copia con tus ajustes y Aurora Aleli guarda en ella.'),
-      paso('Desde el RAW original', 'En Lightroom, Biblioteca › Extras de módulo externo › Revelar los originales en Aurora Aleli. No usa los ajustes de Lightroom. La foto revelada se añade al catálogo junto a la original, que no se toca.'),
+      paso('Desde el RAW original', 'En Lightroom, Biblioteca › Extras de plugin › Revelar los originales en Aurora Aleli. No usa los ajustes de Lightroom. La foto revelada se añade al catálogo junto a la original, que no se toca.'),
       el('p', { className: 'nota', textContent: 'Funciona con Lightroom Classic. El Lightroom de la nube no permite conectar otros programas de esta forma.' }));
   }
 

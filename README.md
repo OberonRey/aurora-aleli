@@ -24,7 +24,7 @@ Cada foto se reconoce también por su contenido: si le cambias el nombre o la mu
 El instalador ofrece conectarlo, y también se puede en Preferencias › Lightroom. Hay dos formas de enviar fotos:
 
 - **Editar en › Aurora Aleli**: Lightroom crea una copia TIFF de 16 bits con tus ajustes y Aurora Aleli guarda en ella. Conserva palabras clave, título y estrellas.
-- **Biblioteca › Extras de módulo externo › Revelar los originales en Aurora Aleli**: abre el RAW sin los ajustes de Lightroom. El resultado se añade al catálogo junto al original, que no se toca.
+- **Biblioteca › Extras de plugin › Revelar los originales en Aurora Aleli**: abre el RAW sin los ajustes de Lightroom. El resultado se añade al catálogo junto al original, que no se toca.
 
 `Ctrl+S` guarda la foto y pasa a la siguiente. El Lightroom de la nube no admite esta conexión.
 
