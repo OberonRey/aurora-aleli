@@ -15,7 +15,8 @@ vec3 suave(vec2 px, float paso) {
   vec2 s = enArchivo(px); float v = 1.0;
   if (u_lente) { vec2 c = (s - 0.5) * u_tamF; float r = dot(c, c) * u_radios.y * u_radios.y; v = 1.0 / max(1.0 + r * (u_vin.x + r * (u_vin.y + r * u_vin.z)), 0.1); }
   float lod = max(0.0, log2(paso) - 1.0); vec2 a = paso * vec2(0.125, 0.375) / u_tamF, b = paso * vec2(0.375, -0.125) / u_tamF;
-  vec3 x = aEscena(0.25 * (textureLod(u_foto, s + a, lod).rgb + textureLod(u_foto, s - a, lod).rgb + textureLod(u_foto, s + b, lod).rgb + textureLod(u_foto, s - b, lod).rgb)) * v;
+  vec4 m = 0.25 * (textureLod(u_foto, s + a, lod) + textureLod(u_foto, s - a, lod) + textureLod(u_foto, s + b, lod) + textureLod(u_foto, s - b, lod));
+  vec3 x = aEscena(m.rgb) * v; g_det = m.a;
   return u_conReluz ? x * texture(u_reluz, s).rgb : x;
 }
 vec2 girar(vec2 v, float t) { float c = cos(t), s = sin(t); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }
@@ -38,14 +39,15 @@ vec3 conLente(vec2 px, float paso) {
 #else
   vec4 l = texture(u_capaLente, px / u_tam);
   float radio = l.a * u_lenteFx.y;
-  if (l.a > 3.0) return l.rgb;
+  if (l.a > 3.0) { g_det = 0.0; return l.rgb; }
   vec3 x = nitida(px, paso);
   if (radio < 0.4 * max(1.0, paso)) return x;
-  float p = max(paso, radio * 0.55);
+  float p = max(paso, radio * 0.55), det = g_det;
   for (int i = 0; i < 12; i++) {
     float t = float(i) * 2.39996, r = radio * sqrt((float(i) + 0.5) / 12.0);
-    x += suave(px + r * vec2(cos(t), sin(t)), p);
+    x += suave(px + r * vec2(cos(t), sin(t)), p); det += g_det;
   }
+  g_det = det / 13.0 * (1.0 - smoothstep(1.2, 3.0, l.a));
   return mix(x / 13.0, l.rgb, smoothstep(1.2, 3.0, l.a));
 #endif
 }
@@ -55,7 +57,8 @@ vec3 desviada(vec2 px, float paso) {
   return suave(px, paso);
 #else
   vec4 l = texture(u_capaLente, px / u_tam);
-  return mix(suave(px, max(paso, l.a * u_lenteFx.y)), l.rgb, smoothstep(0.3, 2.0, l.a));
+  vec3 x = suave(px, max(paso, l.a * u_lenteFx.y)); float k = smoothstep(0.3, 2.0, l.a); g_det *= 1.0 - k;
+  return mix(x, l.rgb, k);
 #endif
 }
 

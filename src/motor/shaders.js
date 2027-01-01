@@ -65,28 +65,27 @@ vec3 curva(vec3 x) {
   return x * (1.0 + x / W2) / (1.0 + x);
 }
 
+float g_det = 0.0;         // detalle fino del punto leído: viaja en el alfa de la foto, ver DETALLE
 // Lectura de la foto. Al reducir promedia cuatro muestras, para que no parpadee ni se vea blanda.
 vec3 muestra(vec2 s, float paso) {
   vec2 uv = s / u_tamF;
   if (paso <= 1.0) {
-    if (!u_remuestra) return textureLod(u_foto, uv, 0.0).rgb;
+    if (!u_remuestra) { vec4 t = textureLod(u_foto, uv, 0.0); g_det = t.a; return t.rgb; }
     // Catmull-Rom en cinco lecturas: gira sin emborronar
     vec2 c = floor(s - 0.5) + 0.5, f = s - c;
     vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
     vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
     vec2 p0 = (c - 1.0) / u_tamF, p3 = (c + 2.0) / u_tamF, p12 = (c + w2 / w12) / u_tamF;
-    vec4 q = vec4(textureLod(u_foto, p12, 0.0).rgb, 1.0) * w12.x * w12.y;
-    q += vec4(textureLod(u_foto, vec2(p12.x, p0.y), 0.0).rgb, 1.0) * w12.x * w0.y;
-    q += vec4(textureLod(u_foto, vec2(p0.x, p12.y), 0.0).rgb, 1.0) * w0.x * w12.y;
-    q += vec4(textureLod(u_foto, vec2(p3.x, p12.y), 0.0).rgb, 1.0) * w3.x * w12.y;
-    q += vec4(textureLod(u_foto, vec2(p12.x, p3.y), 0.0).rgb, 1.0) * w12.x * w3.y;
-    return max(q.rgb / q.a, 0.0);
+    vec4 q = textureLod(u_foto, p12, 0.0) * w12.x * w12.y + textureLod(u_foto, vec2(p12.x, p0.y), 0.0) * w12.x * w0.y + textureLod(u_foto, vec2(p0.x, p12.y), 0.0) * w0.x * w12.y
+           + textureLod(u_foto, vec2(p3.x, p12.y), 0.0) * w3.x * w12.y + textureLod(u_foto, vec2(p12.x, p3.y), 0.0) * w12.x * w3.y;
+    q /= w12.x * (w12.y + w0.y + w3.y) + (w0.x + w3.x) * w12.y; g_det = q.a;
+    return max(q.rgb, 0.0);
   }
   float lod = max(0.0, log2(paso) - 1.0);
   vec2 a = paso * vec2(0.125, 0.375) / u_tamF;
   vec2 b = paso * vec2(0.375, -0.125) / u_tamF;
-  return 0.25 * (textureLod(u_foto, uv + a, lod).rgb + textureLod(u_foto, uv - a, lod).rgb
-               + textureLod(u_foto, uv + b, lod).rgb + textureLod(u_foto, uv - b, lod).rgb);
+  vec4 m = 0.25 * (textureLod(u_foto, uv + a, lod) + textureLod(u_foto, uv - a, lod) + textureLod(u_foto, uv + b, lod) + textureLod(u_foto, uv - b, lod));
+  g_det = m.a; return m.rgb;
 }
 vec2 fuente(vec2 px) { vec3 q = u_mapa * vec3(px, 1.0); return q.xy / q.z; }
 float g_luz = 1.0;         // compensa el viñeteo de la lente; lo deja preparado leer()
@@ -103,10 +102,10 @@ vec3 leer(vec2 px, float paso) {
   g_luz = 1.0 / max(1.0 + v * (u_vin.x + v * (u_vin.y + v * u_vin.z)), 0.1);
   if (u_tcaR == vec3(1.0, 0.0, 0.0) && u_tcaB == vec3(1.0, 0.0, 0.0)) return muestra(medio + c, paso);
   r = length(c) * u_radios.x;
-  vec3 y = muestra(medio + c, paso);
+  vec3 y = muestra(medio + c, paso); float det = g_det;
   y.r = muestra(medio + c * (u_tcaR.x + r * (u_tcaR.y + r * u_tcaR.z)), paso).r;
   y.b = muestra(medio + c * (u_tcaB.x + r * (u_tcaB.y + r * u_tcaB.z)), paso).b;
-  return y;
+  g_det = det; return y;
 }
 vec3 aEscena(vec3 foto) {
   if (u_lineal) return foto * u_base;
@@ -320,7 +319,7 @@ vec3 movimiento(vec2 px, vec3 x) {
     float w = 1.02 - texture(u_mascara, enArchivo(q)).r;     // el sujeto no deja estela
     vec3 y = bruta(q, sep); suma += w * (zonas ? y : ajustada(y)); peso += w;
   }
-  suma /= peso; if (zonas) suma = ajustada(locales(suma, enArchivo(px)));
+  suma /= peso; g_det = 0.0; if (zonas) suma = ajustada(locales(suma, enArchivo(px)));
   return mix(suma, x, texture(u_mascara, enArchivo(px)).r);
 }
 // Luz que entra por el chasis. Se suma antes de la película, así que satura como en una foto velada.
@@ -500,7 +499,7 @@ void main() {
   sale = vec4(y * u_peso, 1.0);
 }`;
 
-// ---- Arreglos sobre el archivo: ruido, manchas, retrato y nitidez ----
+// ---- Arreglos sobre el archivo: ruido, manchas y retrato ----
 export const PREVIO = `#version 300 es
 precision highp float;
 precision highp int;
@@ -508,7 +507,7 @@ uniform sampler2D u_foto, u_mascara, u_fina, u_ancha, u_limpia;
 uniform vec2 u_ia;           // cantidad, y 1 si la versión limpia es de media resolución
 uniform vec2 u_tamF;
 uniform float u_escala;     // exposición de partida, para trabajar en tonos visibles
-uniform vec3 u_detalle;     // ruido de luz, ruido de color, nitidez
+uniform vec2 u_detalle;     // ruido de luz y ruido de color
 uniform vec4 u_retrato;     // piel, ojos, cejas, labios
 uniform vec3 u_labios;
 uniform int u_nManchas;
@@ -575,12 +574,60 @@ void main() {
     float labio = m.a * u_retrato.w;
     if (labio > 0.0) { vec3 tinta = u_labios / max(u_labios.r, max(u_labios.g, u_labios.b)); float fondo = 0.62 + 0.38 * Y(u_labios); c = mix(c, c * pow(tinta, vec3(0.72)) * fondo + 0.25 * max(c - f, 0.0), labio * 0.8); }   // pigmento: oscurece y tiñe, conserva el brillo
   }
-  if (u_detalle.z > 0.0) {
-    float y = Y(c), v = (Y(pun(p + vec2(1, 0))) + Y(pun(p - vec2(1, 0))) + Y(pun(p + vec2(0, 1))) + Y(pun(p - vec2(0, 1)))) * 0.25;
-    float d = Y(pun(p)) - v;
-    c += u_detalle.z * 1.6 * sign(d) * max(abs(d) - 0.004, 0.0);
+  sale = vec4(luz(c), 0.0);
+}`;
+
+// ---- Nitidez: el detalle fino se mide una vez, ya sin ruido, y queda en el alfa de la foto. Cuánto se aplica se decide al revelar ----
+const DETALLE = `#version 300 es
+precision highp float;
+uniform sampler2D u_foto;
+uniform vec2 u_tamF;
+uniform float u_escala, u_radio, u_desde;   // u_desde: primera fila de esta franja
+out vec4 sale;
+`;
+/** Por filas: luz visible, su desenfoque horizontal y cuánto borde hay alrededor. */
+export const DETALLE_H = `${DETALLE}
+float Y(vec2 p, float lod) { return pow(max(dot(textureLod(u_foto, p / u_tamF, lod).rgb, vec3(0.2627, 0.6780, 0.0593)) * u_escala, 0.0), 1.0 / 2.2); }
+void main() {
+  vec2 p = gl_FragCoord.xy + vec2(0.0, u_desde); float y = Y(p, 0.0), s = y, w = 1.0, e = 0.0;
+  for (float i = 1.0; i <= ceil(u_radio * 2.5); i++) { float k = exp(-0.5 * i * i / (u_radio * u_radio)); s += k * (Y(p + vec2(i, 0), 0.0) + Y(p - vec2(i, 0), 0.0)); w += 2.0 * k; }
+  for (int i = 0; i < 4; i++) { float t = float(i) * 0.7853982; vec2 d = 3.2 * vec2(cos(t), sin(t)); e = max(e, abs(Y(p + d, 1.6) - Y(p - d, 1.6))); }
+  sale = vec4(y, s / w, e, 1.0);
+}`;
+/** Por columnas: lo que sobresale de su entorno, en proporción a su luz. Solo escribe el alfa. */
+export const DETALLE_V = `${DETALLE}
+uniform float u_lisas;       // cuánto se protege lo que no tiene borde, de 0 a 1
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy - vec2(0.0, u_desde)); int alto = textureSize(u_foto, 0).y - 1; vec3 c = texelFetch(u_foto, p, 0).rgb; float s = c.g, w = 1.0, e = c.b;
+  for (int i = 1; i <= int(ceil(u_radio * 2.5)); i++) { float k = exp(-0.5 * float(i * i) / (u_radio * u_radio)); s += k * (texelFetch(u_foto, ivec2(p.x, min(p.y + i, alto)), 0).g + texelFetch(u_foto, ivec2(p.x, max(p.y - i, 0)), 0).g); w += 2.0 * k; }
+  float d = c.r - s / w; d = sign(d) * max(abs(d) - 0.003, 0.0); d /= 1.0 + 3.0 * abs(d);      // ni ruido ni halos
+  float desde = 0.11 * u_lisas * u_lisas, m = mix(1.0, smoothstep(desde * 0.5, desde + 0.015 + 0.10 * u_lisas, e), smoothstep(0.0, 0.2, u_lisas));
+  sale = vec4(0.0, 0.0, 0.0, clamp(d / max(c.r, 0.06), -0.6, 0.6) * m);
+}`;
+
+// ---- Nitidez de salida: sobre la foto acabada, a su tamaño final ----
+export const SALIDA = `#version 300 es
+precision highp float;
+precision highp int;
+${UTIL}
+uniform sampler2D u_foto;
+uniform ivec4 u_limites;     // primer y último punto de este bloque que son foto
+uniform ivec2 u_margen, u_sitio;
+uniform vec2 u_nit;          // radio y cantidad
+uniform bool u_trama;
+out vec4 sale;
+vec3 en(ivec2 p) { return texelFetch(u_foto, clamp(p, u_limites.xy, u_limites.zw), 0).rgb; }
+const vec3 L = vec3(0.2126, 0.7152, 0.0722);
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy) + u_margen; vec3 c = en(p); float y = dot(c, L), s = 0.0, w = 0.0, lo = 1.0, hi = 0.0;
+  for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+    float v = dot(en(p + ivec2(i, j)), L), k = exp(-0.5 * float(i * i + j * j) / (u_nit.x * u_nit.x)); s += k * v; w += k;
+    if (i * i + j * j <= 2) { lo = min(lo, v); hi = max(hi, v); }
   }
-  sale = vec4(luz(c), 1.0);
+  float d = y - s / w; d = sign(d) * max(abs(d) - 0.002, 0.0) * smoothstep(0.012, 0.07, hi - lo);      // el ruido de un fondo liso se queda como está
+  c += clamp(y + u_nit.y * d, lo - 0.02 - 0.06 * u_nit.y * (hi - lo), hi + 0.02 + 0.06 * u_nit.y * (hi - lo)) - y;   // el borde se marca sin dejar cerco
+  if (u_trama) { uvec3 r = pcg(uvec3(uvec2(ivec2(gl_FragCoord.xy) + u_sitio), 5u)), q = pcg(r); c += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0; }
+  sale = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`;
 
 // ---- Efectos de cámara: parten de la foto ya revelada, a la resolución de cada aparato ----

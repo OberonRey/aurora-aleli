@@ -6,7 +6,7 @@ import { balance } from './curva.js';
 
 export const LADO_LOCAL = 1600, MAX_ZONAS = 8;
 /** Lo que se puede cambiar en una zona, con su valor de partida. */
-export const AJUSTES_ZONA = Object.freeze({ exp: 0, con: 0, luc: 0, som: 0, tem: 0, tin: 0, sat: 0, cla: 0, tex: 0, neb: 0 });
+export const AJUSTES_ZONA = Object.freeze({ exp: 0, con: 0, luc: 0, som: 0, tem: 0, tin: 0, sat: 0, cla: 0, tex: 0, neb: 0, nit: 0 });
 /** De dónde sale la forma: 0 pintada o detectada, 1 degradado, 2 círculo, 3 por luz o por color. */
 export const TIPOS_ZONA = {
   pincel: { nombre: 'Pincel', forma: 0 }, degradado: { nombre: 'Degradado', forma: 1 }, circulo: { nombre: 'Círculo', forma: 2 },
@@ -19,12 +19,14 @@ const activa = (z) => !z.oculta && Object.keys(AJUSTES_ZONA).some((k) => valor(z
 /** Si hay algo que calcular, y si hace falta medir el relieve y la neblina de la foto. */
 export const hayLocales = (a) => !!(a.claridad || a.textura || a.neblina || (a.zonas ?? []).length);
 export const mideRelieve = (a) => !!(a.claridad || a.textura || a.neblina || zonasDe(a).some((z) => !z.oculta && (z.rango || valor(z, 'cla') || valor(z, 'tex') || valor(z, 'neb'))));
+/** Si alguna parte de la foto lleva nitidez: entonces hay que medir su detalle. */
+export const hayNitidez = (a) => a.nitidez > 0 || zonasDe(a).some((z) => activa(z) && valor(z, 'nit') > 0);
 export const claveLocales = (a) => (hayLocales(a) ? [a.claridad, a.textura, a.neblina, a.zonas] : 0);
 
 /** Valores para el shader, en el orden de sus tablas. */
 export function valoresZonas(a, balancear = balance) {
   const z = zonasDe(a), v = ([q, k]) => valor(q, k) / 100, n = (q, d) => (Number.isFinite(q) ? q : d);
-  const s = { n: z.length, forma: [], sitio: [], rango: [], color: [], luz: [], det: [], balance: [] };
+  const s = { n: z.length, forma: [], sitio: [], rango: [], color: [], luz: [], det: [], nit: [], balance: [] };
   for (const q of z) {
     const t = TIPOS_ZONA[q.tipo] ?? TIPOS_ZONA.pincel, r = q.rango, g = q.g ?? [0, 0, 1, 1];
     s.forma.push(t.forma, q.reves ? 1 : 0, Math.max(0.01, n(q.borde, 60) / 100), activa(q) ? n(q.fuerza, 100) / 100 : 0);
@@ -34,6 +36,7 @@ export function valoresZonas(a, balancear = balance) {
     s.color.push(n(q.ref?.[0], 0), n(q.ref?.[1], 0), 0.008 + 0.15 * (n(q.tol, 35) / 100) ** 1.5, (n(g[4], 0) * Math.PI) / 180);
     s.luz.push(valor(q, 'exp'), v([q, 'con']), v([q, 'luc']), v([q, 'som']));
     s.det.push(v([q, 'sat']), v([q, 'cla']), v([q, 'tex']), v([q, 'neb']));
+    s.nit.push(v([q, 'nit']));
     s.balance.push(...balancear(valor(q, 'tem'), valor(q, 'tin')));
   }
   return s;
@@ -47,6 +50,7 @@ uniform vec3 u_aire;                      // color del velo de la neblina
 uniform int u_nZonas;
 uniform vec4 u_zForma[${MAX_ZONAS}], u_zSitio[${MAX_ZONAS}], u_zRango[${MAX_ZONAS}], u_zColor[${MAX_ZONAS}], u_zLuz[${MAX_ZONAS}], u_zDet[${MAX_ZONAS}];
 uniform mat3 u_zBalance[${MAX_ZONAS}];
+uniform float u_nit, u_zNit[${MAX_ZONAS}];   // nitidez de toda la foto y de cada zona
 const vec3 LUMA = vec3(0.2627, 0.6780, 0.0593);
 // Claridad de 0 a 1: el gris medio cae en 0,5 y los extremos se comprimen.
 float luzDe(float l) { return 1.0 / (1.0 + exp2(-0.7 * log2(max(l, 1e-5) / GRIS))); }
@@ -70,17 +74,19 @@ float enZona(int i, vec2 s, float pintado, float v, float w, vec2 tinte) {
   else { float p = pintado * 255.0 - 128.0; m = p > 0.5 ? mix(m, 1.0, min(p / 127.0, 1.0)) : p < -0.5 ? m * (pintado * 255.0 / 128.0) : m; }
   return (f.y > 0.5 ? 1.0 - m : m) * k;
 }
+// El detalle se midió en tonos visibles; la curva de cámara ya añade la mitad del contraste.
+float marcar(float k) { return k <= 0.0 ? 1.0 : pow(clamp(1.0 + 2.2 * min(k, 1.5) * g_det, 0.3, 2.2), u_camara && !u_lineal ? 1.3 : 2.2); }
 /** Luz de la escena con los ajustes de cada zona. \`s\` es el sitio del archivo, de 0 a 1. */
 vec3 locales(vec3 x, vec2 s) {
-  if (u_local.w == 0.0) return x;
-  vec4 b = textureLod(u_locales, vec3(s, 0.0), 0.0), q = vec4(0.0); vec3 d = u_local.xyz; float sat = 0.0;
+  if (u_local.w == 0.0) return x * marcar(u_nit);
+  vec4 b = textureLod(u_locales, vec3(s, 0.0), 0.0), q = vec4(0.0); vec3 d = u_local.xyz; float sat = 0.0, nit = u_nit;
   if (u_nZonas > 0) {
     vec4 p0 = textureLod(u_locales, vec3(s, 1.0), 0.0), p1 = textureLod(u_locales, vec3(s, 2.0), 0.0);
     float l = dot(x, LUMA), v = luzDe(l); vec2 t = tinteDe(x, l);
     for (int i = 0; i < u_nZonas; i++) {
       if (u_zForma[i].w == 0.0) continue;
       float m = u_zForma[i].w * enZona(i, s, i < 4 ? p0[i] : p1[i - 4], v, b.w - b.x, t);
-      q += m * u_zLuz[i]; sat += m * u_zDet[i].x; d += m * u_zDet[i].yzw;
+      q += m * u_zLuz[i]; sat += m * u_zDet[i].x; d += m * u_zDet[i].yzw; nit += m * u_zNit[i];
       x = mix(x, max(u_zBalance[i] * x, 0.0), m);
     }
   }
@@ -90,7 +96,7 @@ vec3 locales(vec3 x, vec2 s) {
   float g = q.x + q.z * 1.6 * smoothstep(-0.5, 3.0, e) + q.w * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e);
   float c = clamp(d.x, -1.0, 1.0), h = clamp(d.y, -1.0, 1.0);
   g += (c > 0.0 ? 6.5 : 7.0) * c * clamp(b.x, -0.20, 0.20) + (h > 0.0 ? 11.0 : 7.0) * h * clamp(b.y, -0.10, 0.10);
-  x *= exp2(g);
+  x *= exp2(g) * marcar(nit);
   if (q.y != 0.0) { float gris = GRIS / u_exposicion; x = gris * pow(x / gris, vec3(exp2(0.8 * q.y))); }
   return sat == 0.0 ? x : max(mix(vec3(dot(x, LUMA)), x, max(0.0, 1.0 + sat)), 0.0);
 }

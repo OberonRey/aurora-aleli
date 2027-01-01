@@ -1,5 +1,5 @@
-import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA } from './shaders.js';
-import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, mideRelieve, valoresZonas } from './locales.js';
+import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA, DETALLE_H, DETALLE_V, SALIDA } from './shaders.js';
+import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, hayNitidez, mideRelieve, valoresZonas } from './locales.js';
 import { cruda } from './optica.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
 import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
@@ -15,7 +15,7 @@ export const AJUSTES = Object.freeze({
   pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, pielRef: null, primarios: null,
   grano: 100, tamGrano: 100, halo: 100, radioHalo: 100,
   luces: 0, sombras: 0, vineta: 0,
-  ruidoLuz: 0, ruidoColor: 0, nitidez: 0,
+  ruidoLuz: 0, ruidoColor: 0, nitidez: 0, radioNitidez: 1, lisasNitidez: 25,
   claridad: 0, textura: 0, neblina: 0, zonas: null,
   giro: 0, voltear: false, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, recorte: null, proporcion: '',
   lente: false, distorsion: 0, aberracion: 0, vinLente: 0,
@@ -159,7 +159,7 @@ export class Motor {
   }
   #programasZona() { return (this.pZona ??= { rejilla: this.#programa(REJILLA), minimo: this.#programa(MINIMO), borrosa: this.#programa(BORROSA), recta: this.#programa(RECTA), relieve: this.#programa(RELIEVE), pasar: this.#programa(PASAR) }); }
   #haciaCapa(tex, capa, w, h) { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, capa); gl.viewport(0, 0, w, h); gl.disable(gl.SCISSOR_TEST); }
-  /** Deja lista la textura de zonas. El relieve solo se mide al abrir la foto o al cambiar su ruido o nitidez. */
+  /** Deja lista la textura de zonas. El relieve solo se mide al abrir la foto o al limpiar su ruido. */
   #locales(a) {
     if (!hayLocales(a)) return;
     const { gl, foto, zonas: z } = this, k = LADO_LOCAL / Math.max(foto.w, foto.h), w = Math.max(1, Math.round(foto.w * k)), h = Math.max(1, Math.round(foto.h * k)), P = this.#programasZona();
@@ -185,12 +185,14 @@ export class Motor {
   }
   #conLocales(u, a, original) {
     const { gl, zonas: z } = this, hay = !original && hayLocales(a) && !!z.tex;
+    const nit = !original && hayNitidez(a); gl.uniform1f(u.u_nit, nit ? a.nitidez / 100 : 0);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, hay ? z.tex : this.vaciaZonas); gl.uniform1i(u.u_locales, 7);
     gl.uniform4f(u.u_local, a.claridad / 100, a.textura / 100, a.neblina / 100, hay ? 1 : 0);
     if (!hay) return void gl.uniform1i(u.u_nZonas, 0);
     gl.uniform3fv(u.u_aire, z.aire ?? [1, 1, 1]);
     const v = valoresZonas(a); gl.uniform1i(u.u_nZonas, v.n); if (!v.n) return;
     for (const [n, k] of [['u_zForma', 'forma'], ['u_zSitio', 'sitio'], ['u_zRango', 'rango'], ['u_zColor', 'color'], ['u_zLuz', 'luz'], ['u_zDet', 'det']]) gl.uniform4fv(u[`${n}[0]`], v[k]);
+    gl.uniform1fv(u['u_zNit[0]'], nit ? v.nit : v.nit.map(() => 0));
     gl.uniformMatrix3fv(u['u_zBalance[0]'], true, v.balance);
   }
   /** Luz (0 a 1) y tinte de un punto del archivo, en las mismas unidades que usan las zonas. */
@@ -422,14 +424,16 @@ export class Motor {
     this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
   }
 
-  /** Ruido, manchas, retrato y nitidez: se aplican al archivo entero y se guardan hasta que cambien. */
+  /** Ruido, manchas, retrato y detalle fino: se aplican al archivo entero y se guardan hasta que cambien. */
   #previo(a) {
     const foto0 = this.foto;
     const conMascara = this.mascaras.retrato && (a.piel || a.ojos || a.cejas || a.labios);
     const ia = a.ruidoIA > 0 && foto0.limpia ? a.ruidoIA : 0;
-    const hace = ia || a.ruidoLuz || a.ruidoColor || a.nitidez || a.manchas?.length || conMascara;
-    const clave = hace ? JSON.stringify([ia, foto0.limpia?.turno, a.ruidoLuz, a.ruidoColor, a.nitidez, a.manchas, conMascara && [a.piel, a.ojos, a.cejas, a.labios, a.colorLabios, a.caras]]) : 'no';
-    if (clave === this.clavePrevia) return;
+    const nit = hayNitidez(a) && [a.radioNitidez, a.lisasNitidez], hace = ia || a.ruidoLuz || a.ruidoColor || nit || a.manchas?.length || conMascara;
+    const clave = hace ? JSON.stringify([ia, foto0.limpia?.turno, a.ruidoLuz, a.ruidoColor, a.manchas, conMascara && [a.piel, a.ojos, a.cejas, a.labios, a.colorLabios, a.caras]]) : 'no';
+    // Cambiar solo el radio o lo que se protege no rehace lo demás.
+    if (clave === this.clavePrevia && (!nit || (this.foto.previa && nit.join() === this.claveNitidez))) return;
+    if (clave === this.clavePrevia && this.foto.previa) return this.#detalle(nit);
     this.clavePrevia = clave; this.claveHalo = this.claveOptica = '';
     const { gl, foto } = this;
     if (!hace) { if (foto.previa) { gl.deleteTexture(foto.previa); foto.previa = null; } return; }
@@ -464,7 +468,7 @@ export class Motor {
     gl.uniform2f(u.u_ia, ia / 100, foto.limpia?.cruda ? 2 : foto.limpia?.medio ? 1 : 0);
     gl.uniform2f(u.u_tamF, foto.w, foto.h);
     gl.uniform1f(u.u_escala, escala);
-    gl.uniform3f(u.u_detalle, a.ruidoLuz / 100, a.ruidoColor / 100, a.nitidez / 100);
+    gl.uniform2f(u.u_detalle, a.ruidoLuz / 100, a.ruidoColor / 100);
     gl.uniform4f(u.u_retrato, ...(conMascara ? [a.piel, a.ojos, a.cejas, a.labios].map((v) => v / 100) : [0, 0, 0, 0]));
     const c = [1, 3, 5].map((i) => (parseInt(a.colorLabios.slice(i, i + 2), 16) / 255) ** 2.2);
     const S = A_TRABAJO.srgb, propio = foto.lineal ? [0, 3, 6].map((i) => S[i] * c[0] + S[i + 1] * c[1] + S[i + 2] * c[2]) : c;
@@ -479,6 +483,22 @@ export class Motor {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, foto.previa);
     gl.generateMipmap(gl.TEXTURE_2D);
+    this.claveNitidez = ''; if (nit) this.#detalle(nit);
+  }
+  /** Mide el detalle fino en el alfa de la foto, por franjas: así no hace falta otra copia entera en la memoria. */
+  #detalle([radio, lisas]) {
+    const { gl, foto } = this, { w, h } = foto, M = Math.ceil(radio * 2.5), S = 512, P = (this.pDetalle ??= [this.#programa(DETALLE_H), this.#programa(DETALLE_V)]), escala = foto.lineal ? foto.base * 1.4 : 1;
+    this.claveNitidez = [radio, lisas].join();
+    for (let y = 0; y < h; y += S) {
+      const d = this.#destino('franja', w, S + 2 * M, gl.RGBA16F), desde = y - M, alto = Math.min(S, h - y);
+      for (const [i, { prog, u }] of P.entries()) {
+        gl.useProgram(prog); this.#textura(0, i ? d.tex : foto.previa, u.u_foto); gl.uniform1f(u.u_radio, radio); gl.uniform1f(u.u_desde, desde);
+        if (!i) { gl.uniform2f(u.u_tamF, w, h); gl.uniform1f(u.u_escala, escala); this.#hacia(d); } else { gl.uniform1f(u.u_lisas, lisas / 100); this.#hacia({ tex: foto.previa, w, h }); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, w, alto); gl.colorMask(false, false, false, true); }
+        gl.drawArrays(gl.TRIANGLES, 0, 3); gl.colorMask(true, true, true, true); gl.disable(gl.SCISSOR_TEST);
+      }
+    }
+    gl.deleteTexture(this.destinos.franja.tex); delete this.destinos.franja;
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, foto.previa); gl.generateMipmap(gl.TEXTURE_2D);
   }
 
   /** Halo de luz. Se rehace solo si cambia algo que influye en él. */
@@ -866,22 +886,28 @@ export class Motor {
   /**
    * Foto acabada por bloques. `bits` 8 o 16. `escala` 1 es el tamaño completo.
    * `capa(x, y, w, h, escala)` dibuja el marco y los textos de cada bloque.
+   * `nitidez` ([radio, cantidad]) marca el detalle de la foto ya acabada, a su tamaño final.
    */
-  async *exportar(a, bits, { escala = 1, capa } = {}) {
+  async *exportar(a, bits, { escala = 1, capa, nitidez } = {}) {
     a = activos(a);
     const { gl } = this, m = this.salida(a), W = Math.max(1, Math.round(m.W * escala)), H = Math.max(1, Math.round(m.H * escala));
-    const lado = bits === 16 ? 1024 : 2048;
+    const lado = bits === 16 ? 1024 : 2048, M = nitidez ? 3 : 0;      // con nitidez, cada bloque lee un poco de sus vecinos
     for (let y = 0; y < H; y += lado) {
       for (let x = 0; x < W; x += lado) {
         const w = Math.min(lado, W - x), h = Math.min(lado, H - y);
         const d = this.#destino('bloque', w, h, bits === 16 ? gl.RGBA32F : gl.RGBA8);
-        this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
+        if (nitidez) {
+          const b = this.#destino('bloque-ancho', w + 2 * M, h + 2 * M, bits === 16 ? gl.RGBA32F : gl.RGBA16F), { prog, u } = (this.pSalida ??= this.#programa(SALIDA));
+          this.#revelar(a, b, { paso: 1 / escala, desp: [x - M, y - M], trama: 0, capa: capa?.(x - M, y - M, b.w, b.h, escala) });
+          gl.useProgram(prog); this.#textura(0, b.tex, u.u_foto); gl.uniform4i(u.u_limites, Math.max(0, M - x), Math.max(0, M - y), Math.min(b.w, W - x + M) - 1, Math.min(b.h, H - y + M) - 1);
+          gl.uniform2i(u.u_margen, M, M); gl.uniform2i(u.u_sitio, x, y); gl.uniform2f(u.u_nit, ...nitidez); gl.uniform1i(u.u_trama, bits === 16 ? 0 : 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        } else this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
         const datos = bits === 16 ? new Float32Array(w * h * 4) : new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, bits === 16 ? gl.FLOAT : gl.UNSIGNED_BYTE, datos);
         yield { x, y, w, h, datos, W, H };
         await new Promise((r) => setTimeout(r));   // deja respirar a la interfaz
       }
     }
-    for (const n of ['bloque', 'capa']) if (this.destinos[n]) { gl.deleteTexture(this.destinos[n].tex); delete this.destinos[n]; }
+    for (const n of ['bloque', 'bloque-ancho', 'capa']) if (this.destinos[n]) { gl.deleteTexture(this.destinos[n].tex); delete this.destinos[n]; }
   }
 }

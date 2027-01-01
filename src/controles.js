@@ -1,5 +1,6 @@
 // Controles del panel. Cada uno edita un campo de los ajustes de la foto.
 import { AJUSTES, EFECTOS, conDistancia } from './motor/motor.js';
+import { hayNitidez } from './motor/locales.js';
 import { MARCOS } from './motor/marco.js';
 
 const signo = (v, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d).replace('.', ',')}`;
@@ -62,7 +63,10 @@ export const PESTANAS = {
     { titulo: 'Curvas', controles: [hueco('curvas')] },
     { titulo: 'Niveles', cerrada: true, controles: [hueco('niveles')] },
     { titulo: 'Detalle y ruido', cerrada: true, controles: [
-      pct('nitidez', 'Nitidez', 100), pct('ruidoLuz', 'Grano digital', 100, { ayuda: 'Suaviza el ruido de luz del sensor' }), pct('ruidoColor', 'Ruido de color', 100, { ayuda: 'Quita las manchas de color de las sombras' }), hueco('ruido'),
+      pct('nitidez', 'Nitidez', 100, { ayuda: 'Marca el detalle fino. Se aprecia con la foto al 100 %' }),
+      { id: 'radioNitidez', nombre: 'Radio', min: 0.5, max: 3, paso: 0.1, texto: (v) => v.toFixed(1).replace('.', ','), si: hayNitidez, ayuda: 'Grosor del detalle, en píxeles: bajo para pelo y tejidos, alto para fotos algo blandas' },
+      pct('lisasNitidez', 'Proteger zonas lisas', 100, { si: hayNitidez, ayuda: 'Deja fuera la piel y el cielo. Hacia la derecha solo se marcan los bordes claros' }),
+      pct('ruidoLuz', 'Grano digital', 100, { ayuda: 'Suaviza el ruido de luz del sensor' }), pct('ruidoColor', 'Ruido de color', 100, { ayuda: 'Quita las manchas de color de las sombras' }), hueco('ruido'),
     ] },
   ],
   color: [

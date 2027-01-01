@@ -18,7 +18,7 @@ const AYUDA = {
 const CON_AJUSTE = [
   ['exp', 'Exposición', { min: -4, max: 4, paso: 0.05, texto: (v) => signo(v, 2) }], ['con', 'Contraste'], ['luc', 'Luces'], ['som', 'Sombras'],
   ['tem', 'Temperatura', { pista: 'linear-gradient(to right, #5b83b5, #777, #c1914f)' }], ['tin', 'Tinte', { pista: 'linear-gradient(to right, #5f9a63, #777, #a866a0)' }], ['sat', 'Saturación'],
-  ['tex', 'Textura'], ['cla', 'Claridad'], ['neb', 'Quitar neblina'],
+  ['nit', 'Nitidez', { ayuda: 'Se suma a la nitidez de toda la foto. Negativo la quita en esta zona' }], ['tex', 'Textura'], ['cla', 'Claridad'], ['neb', 'Quitar neblina'],
 ];
 export const trazosDe = (id) => `z:${id}`;
 /** Quita la zona `id` y lo que se pintó en ella. */

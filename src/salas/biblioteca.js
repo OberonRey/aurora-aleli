@@ -5,7 +5,7 @@ import * as almacen from '../almacen.js';
 import { el, opciones } from '../controles.js';
 import { AJUSTES, cargarPeliculas } from '../motor/motor.js';
 import { PELICULAS, porId } from '../motor/peliculas.js';
-import { FORMATOS } from '../motor/exportar.js';
+import { FORMATOS, nitidezFinal } from '../motor/exportar.js';
 import { crearOpcionesSalida, eventos, opcionesSalida, ponerAjustes, fotoAbierta } from '../revelar.js';
 import { mini } from '../minis.js';
 import { cerrarTaller, conFoto } from '../taller.js';
@@ -149,7 +149,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
       const c = await nativo.elegirCarpetaDestino(); if (!c) return; ocupada = true; const icc = await nativo.perfilSrgb();
       for (const id of ids) {
         avisar(`Exportando ${n + 1} de ${ids.length}…`, true); const x = datos.fotos.find((q) => q.id === id);
-        try { await conFoto(id, async (m, a, { capa, meta, nombre }) => nativo.guardarEnCarpeta(`${nombre.replace(/\.[^.]+$/, '')}${recetas[id] ? ` - ${porId(a.pelicula).nombre}` : ''}.${o.formato}`, await F.hacer(m, a, { lado: o.lado, calidad: o.calidad, capa, icc, meta: o.datos ? meta : null })), { final: true }); } catch (e) { console.error(e); mal.push(x.nombre); }
+        try { await conFoto(id, async (m, a, { capa, meta, nombre }) => nativo.guardarEnCarpeta(`${nombre.replace(/\.[^.]+$/, '')}${recetas[id] ? ` - ${porId(a.pelicula).nombre}` : ''}.${o.formato}`, await F.hacer(m, a, { lado: o.lado, calidad: o.calidad, nitidez: nitidezFinal(o), capa, icc, meta: o.datos ? meta : null })), { final: true }); } catch (e) { console.error(e); mal.push(x.nombre); }
         n++;
       }
       avisar(mal.length ? `Exportadas ${n - mal.length}. No se pudieron: ${mal.slice(0, 4).join(', ')}${mal.length > 4 ? '…' : ''}` : `${n} ${n === 1 ? 'foto exportada' : 'fotos exportadas'} en ${c}.`);

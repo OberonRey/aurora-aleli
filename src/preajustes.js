@@ -55,8 +55,8 @@ export function leerXmp(texto) {
   const bn = /true/i.test(v.ConvertToGrayscale ?? '') || v.Treatment === 'Black & White';
   const a = {
     pelicula: 'neutra', contraste: lim(n('Contrast2012') * 0.7), luces: lim(n('Highlights2012')), sombras: lim(n('Shadows2012')), blancos: lim(n('Whites2012')), negros: lim(n('Blacks2012')), saturacion: bn ? -100 : lim(n('Saturation')), vibranza: bn ? 0 : lim(n('Vibrance')),
-    vineta: lim(n('PostCropVignetteAmount')), nitidez: lim(n('Sharpness') * 0.5, 0, 100), claridad: lim(n('Clarity2012')), textura: lim(n('Texture')), neblina: lim(n('Dehaze')), exposicion: +Math.min(3, Math.max(-3, n('Exposure2012'))).toFixed(2),
+    vineta: lim(n('PostCropVignetteAmount')), nitidez: lim(n('Sharpness') * 0.5, 0, 100), ...(n('Sharpness') ? { radioNitidez: +Math.min(3, Math.max(0.5, n('SharpenRadius', 1))).toFixed(1), lisasNitidez: lim(n('SharpenEdgeMasking'), 0, 100) } : {}), claridad: lim(n('Clarity2012')), textura: lim(n('Texture')), neblina: lim(n('Dehaze')), exposicion: +Math.min(3, Math.max(-3, n('Exposure2012'))).toFixed(2),
     ...(Object.keys(c).length ? { curvas: c } : {}), ...(Object.values(r).some((q) => q[0] || q[1]) ? { ruedas: r } : {}),
   };
-  const nombre = [...(D.getElementsByTagNameNS('*', 'Name')[0]?.getElementsByTagNameNS('*', 'li') ?? [])][0]?.textContent?.trim(); return { nombre, a: Object.fromEntries(Object.entries(a).filter(([k, q]) => k === 'pelicula' || q)) };
+  const nombre = [...(D.getElementsByTagNameNS('*', 'Name')[0]?.getElementsByTagNameNS('*', 'li') ?? [])][0]?.textContent?.trim(); return { nombre, a: Object.fromEntries(Object.entries(a).filter(([k, q]) => k === 'pelicula' || k === 'lisasNitidez' || q)) };
 }

@@ -5,7 +5,7 @@ import { codificar, decodificar, aEscena, deCamara, revelar, revelarDatos } from
 import { aFuente, ajustarRecorte, cabe, encuadre, lente, orientada, recorteDe } from './motor/geometria.js';
 import { MARCOS } from './motor/marco.js';
 import { dibujarMarco } from './marcos.js';
-import { FORMATOS, aLienzo } from './motor/exportar.js';
+import { DESTINOS, FORMATOS, aLienzo, nitidezFinal } from './motor/exportar.js';
 import { crearControles, deslizador, el, icono, opciones } from './controles.js';
 import { MEDIDORES, editorCurvas, editorMezcla, editorPrimarios, editorRuedas, medidor } from './laboratorio.js';
 import { Mascaras } from './mascaras.js';
@@ -600,16 +600,18 @@ $('selector').onchange = (e) => { const f = e.target.files[0]; if (f) abrir(f); 
 $('prueba').onclick = async () => abrir(new File([await imagenDePrueba()], 'Imagen de prueba.png'));
 
 // ---- Exportar ----
-const salida = $('salida'), bExportar = $('exportar'); let prefs = { formato: 'jpg', lado: 0, calidad: 95, datos: true };
+const salida = $('salida'), bExportar = $('exportar'); let prefs = { formato: 'jpg', lado: 0, calidad: 95, datos: true, destino: '', fuerza: 2 };
 export const opcionesSalida = () => prefs;
 /** Opciones de exportación; las comparten esta sala y la biblioteca. */
 export function crearOpcionesSalida(caja, titulo, hacer) {
   const guarda = () => { almacen.cargar('preferencias', {}).then((p) => { p.salida = prefs; almacen.guardar('preferencias'); }); poner(); };
   const f = opciones('Formato', Object.entries(FORMATOS).map(([k, v]) => [k, v.nombre]), (v) => { prefs.formato = v; guarda(); }), nota = el('p', { className: 'nota' });
   const t = opciones('Lado largo', [[0, 'Completo'], [4096, '4096'], [2048, '2048'], [1080, '1080']], (v) => { prefs.lado = v; guarda(); });
+  const n = opciones('Nitidez final', [['', 'No'], ...Object.entries(DESTINOS).map(([k, v]) => [k, v.nombre])], (v) => { prefs.destino = v; guarda(); }), c = opciones('Cantidad', [[1, 'Suave'], [2, 'Media'], [3, 'Alta']], (v) => { prefs.fuerza = v; guarda(); });
+  n.caja.title = 'Un último toque para el tamaño elegido. Se suma a la nitidez del revelado';
   const q = deslizador({ id: `calidad-${titulo.length}`, nombre: 'Calidad', min: 50, max: 100, inicial: 95 }, (v) => { prefs.calidad = v; }, guarda), d = el('input', { type: 'checkbox', onchange: () => { prefs.datos = d.checked; guarda(); } }), b = boton(titulo, hacer, 'boton principal ancho');
-  const poner = () => { f.poner(prefs.formato); t.poner(prefs.lado); q.poner(prefs.calidad); q.caja.hidden = prefs.formato !== 'jpg'; d.checked = prefs.datos; nota.textContent = FORMATOS[prefs.formato].detalle; };
-  caja.append(f.caja, nota, t.caja, q.caja, el('label', { className: 'casilla' }, d, 'Incluir datos de cámara, sin ubicación'), b); poner(); return { poner, boton: b };
+  const poner = () => { f.poner(prefs.formato); t.poner(prefs.lado); n.poner(prefs.destino); c.poner(prefs.fuerza); c.caja.hidden = !prefs.destino; q.poner(prefs.calidad); q.caja.hidden = prefs.formato !== 'jpg'; d.checked = prefs.datos; nota.textContent = FORMATOS[prefs.formato].detalle; };
+  caja.append(f.caja, nota, t.caja, n.caja, c.caja, q.caja, el('label', { className: 'casilla' }, d, 'Incluir datos de cámara, sin ubicación'), b); poner(); return { poner, boton: b };
 }
 const menu = crearOpcionesSalida(salida, 'Guardar foto', () => { abrirMenu(false); exportar(); });
 function abrirMenu(si) { salida.hidden = !si; bExportar.setAttribute('aria-expanded', si); if (si) { menu.poner(); menu.boton.focus(); } }
@@ -622,7 +624,7 @@ export async function exportar(ext = prefs.formato) {
   try {
     const blob = await nativo.guardarComo(`${nombre.replace(/\.[^.]+$/, '')} - ${pelo}.${ext}`, async () => {
       bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
-      return f.hacer(motor, ajustes, { lado: prefs.lado, calidad: prefs.calidad, meta: prefs.datos ? meta : null, icc: await nativo.perfilSrgb(), capa: capaDe(ajustes, motor.salida(ajustes), info()), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
+      return f.hacer(motor, ajustes, { lado: prefs.lado, calidad: prefs.calidad, nitidez: nitidezFinal(prefs), meta: prefs.datos ? meta : null, icc: await nativo.perfilSrgb(), capa: capaDe(ajustes, motor.salida(ajustes), info()), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
     if (blob) avisar(`Exportada en ${f.nombre} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB).`);
   } catch (e) { console.error(e); avisar(`No se pudo exportar. ${e?.message ?? e}`); } finally { exportando = false; bExportar.disabled = $('abrir').disabled = false; bExportar.textContent = 'Exportar'; pedir(); }
