@@ -11,6 +11,7 @@ mod foto;
 mod ia;
 mod lightroom;
 mod meta;
+mod partidas;
 mod oido;
 mod raw;
 mod tif;
@@ -31,6 +32,8 @@ struct Rutas {
     carpeta: Mutex<Option<PathBuf>>,
     /// Foto de Lightroom que se está devolviendo: su copia sí se puede sustituir.
     vuelta: Mutex<Option<String>>,
+    /// Bytes que pueden ocupar las fotos de partida de Lightroom.
+    tope: std::sync::atomic::AtomicU64,
 }
 /// RAW abierto, para revelarlo a tamaño completo sin volver a leerlo.
 #[derive(Default)]
@@ -289,6 +292,9 @@ fn guardar(request: Request<'_>, rutas: State<'_, Rutas>, b: State<'_, Bibliotec
     tmp.push(".parcial");
     let tmp = PathBuf::from(tmp);
     let primera = cabecera(&request, "primera") == "1";
+    if let (Some(id), "1") = (&vuelta, cabecera(&request, "ultima").as_str()) {
+        lr.poner_a_salvo(id, rutas.tope.load(std::sync::atomic::Ordering::Relaxed), &b);
+    }
     let r = std::fs::OpenOptions::new().create(primera).write(true).truncate(primera).append(!primera).open(&tmp)
         .and_then(|mut f| f.write_all(cuerpo(&request).unwrap_or_default()))
         .and_then(|_| if cabecera(&request, "ultima") == "1" { sustituir(&tmp, &ruta, vuelta.is_some()) } else { Ok(()) });
@@ -313,10 +319,25 @@ fn recibidas(lr: State<'_, Lightroom>) -> Vec<Value> {
     lr.recoger()
 }
 #[tauri::command(async)]
-fn lightroom_destino(id: String, confirmado: bool, lr: State<'_, Lightroom>, rutas: State<'_, Rutas>) -> Result<(), String> {
-    *rutas.destino.lock().unwrap() = Some(lr.destino(&id, confirmado)?);
+fn lightroom_destino(id: String, confirmado: bool, tope: f64, lr: State<'_, Lightroom>, rutas: State<'_, Rutas>) -> Result<String, String> {
+    let (ruta, marca) = lr.destino(&id, confirmado)?;
+    rutas.tope.store((tope.max(0.0) * 1e9) as u64, std::sync::atomic::Ordering::Relaxed);
+    *rutas.destino.lock().unwrap() = Some(ruta);
     *rutas.vuelta.lock().unwrap() = Some(id);
-    Ok(())
+    Ok(marca)
+}
+#[tauri::command]
+fn lightroom_a_salvo(id: String, lr: State<'_, Lightroom>) -> bool {
+    lr.a_salvo(&id)
+}
+/// Gigas que ocupan las fotos de partida. Con `vaciar`, las borra antes.
+#[tauri::command(async)]
+fn lightroom_partidas(vaciar: bool, b: State<'_, Biblioteca>) -> f64 {
+    let p = partidas::Partidas { raiz: b.raiz.clone() };
+    if vaciar {
+        p.vaciar();
+    }
+    p.ocupado() as f64 / 1e9
 }
 #[tauri::command(async)]
 fn lightroom_omitir(id: String, lr: State<'_, Lightroom>) {
@@ -523,7 +544,7 @@ fn main() {
             };
         })
         .invoke_handler(tauri::generate_handler![
-            recibidas, lightroom_destino, lightroom_omitir, lightroom_xmp, lightroom_ver, lightroom_estado, lightroom_conectar,
+            recibidas, lightroom_a_salvo, lightroom_partidas, lightroom_destino, lightroom_omitir, lightroom_xmp, lightroom_ver, lightroom_estado, lightroom_conectar,
             elegir_foto, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
             listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, guardar_grabacion, leer_datos, guardar_datos,
             copias_lista, copia_guardar, copia_recuperar,

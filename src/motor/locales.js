@@ -17,11 +17,11 @@ const zonasDe = (a) => (a.zonas ?? []).slice(0, MAX_ZONAS);
 const valor = (z, k) => z.v?.[k] ?? 0;
 const activa = (z) => !z.oculta && Object.keys(AJUSTES_ZONA).some((k) => valor(z, k));
 /** Si hay algo que calcular, y si hace falta medir el relieve y la neblina de la foto. */
-export const hayLocales = (a) => !!(a.claridad || a.textura || a.neblina || (a.zonas ?? []).length);
-export const mideRelieve = (a) => !!(a.claridad || a.textura || a.neblina || zonasDe(a).some((z) => !z.oculta && (z.rango || valor(z, 'cla') || valor(z, 'tex') || valor(z, 'neb'))));
+export const hayLocales = (a) => !!(a.luces || a.sombras || a.claridad || a.textura || a.neblina || (a.zonas ?? []).length);
+export const mideRelieve = (a) => !!(a.luces || a.sombras || a.claridad || a.textura || a.neblina || zonasDe(a).some((z) => !z.oculta && (z.rango || valor(z, 'luc') || valor(z, 'som') || valor(z, 'cla') || valor(z, 'tex') || valor(z, 'neb'))));
 /** Si alguna parte de la foto lleva nitidez: entonces hay que medir su detalle. */
 export const hayNitidez = (a) => a.nitidez > 0 || zonasDe(a).some((z) => activa(z) && valor(z, 'nit') > 0);
-export const claveLocales = (a) => (hayLocales(a) ? [a.claridad, a.textura, a.neblina, a.zonas] : 0);
+export const claveLocales = (a) => (hayLocales(a) ? [a.luces, a.sombras, a.claridad, a.textura, a.neblina, a.zonas] : 0);
 
 /** Valores para el shader, en el orden de sus tablas. */
 export function valoresZonas(a, balancear = balance) {
@@ -46,6 +46,7 @@ export function valoresZonas(a, balancear = balance) {
 export const LOCALES = `
 uniform highp sampler2DArray u_locales;   // 0: claridad, textura, neblina y luz; 1 y 2: lo pintado en cada zona
 uniform vec4 u_local;                     // claridad, textura, neblina; w: si hay algo que hacer
+uniform vec2 u_tramos;                    // luces y sombras de toda la foto
 uniform vec3 u_aire;                      // color del velo de la neblina
 uniform int u_nZonas;
 uniform vec4 u_zForma[${MAX_ZONAS}], u_zSitio[${MAX_ZONAS}], u_zRango[${MAX_ZONAS}], u_zColor[${MAX_ZONAS}], u_zLuz[${MAX_ZONAS}], u_zDet[${MAX_ZONAS}];
@@ -90,10 +91,16 @@ vec3 locales(vec3 x, vec2 s) {
       x = mix(x, max(u_zBalance[i] * x, 0.0), m);
     }
   }
-  if (d.z > 0.0) { float k = min(d.z, 1.0) * 0.94 * b.z; x = max((x - u_aire * k) / (1.0 - k), 0.03 * x); }
+  if (d.z > 0.0) { float k = min(d.z, 1.0) * 0.82 * b.z; 
+    // El velo se quita casi todo sobre la luz; restarlo a cada color por separado los dispara en paredes y pieles.
+    vec3 y = max((x - u_aire * k) / (1.0 - k), 0.0); float l0 = max(dot(x, LUMA), 1e-5), l1 = max(dot(y, LUMA), 0.14 * l0);
+    x = max(mix(x * (l1 / l0), y * (l1 / max(dot(y, LUMA), 1e-5)), 0.30), 0.0); }
   else if (d.z < 0.0) x = mix(x, u_aire, min(-d.z, 1.0) * (0.20 + 0.50 * b.z));
+  q.zw += u_tramos;
+  // Luces y sombras se deciden por la luz de cada zona de la foto, no punto a punto: así bajan sin perder el relieve.
   float e = log2(max(dot(x, LUMA) * u_exposicion, 1e-5) / GRIS) + q.x;
-  float g = q.x + q.z * 1.6 * smoothstep(-0.5, 3.0, e) + q.w * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e);
+  if (q.z != 0.0 || q.w != 0.0) { float w = clamp(b.w - b.x, 0.002, 0.998); e = mix(e, log2(w / (1.0 - w)) / 0.7 + log2(u_exposicion) + q.x, 0.80); }
+  float g = q.x + q.z * 1.7 * smoothstep(0.1, 2.9, e) + q.w * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e);
   float c = clamp(d.x, -1.0, 1.0), h = clamp(d.y, -1.0, 1.0);
   g += (c > 0.0 ? 6.5 : 7.0) * c * clamp(b.x, -0.20, 0.20) + (h > 0.0 ? 11.0 : 7.0) * h * clamp(b.y, -0.10, 0.10);
   x *= exp2(g) * marcar(nit);

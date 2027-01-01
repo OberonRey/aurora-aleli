@@ -711,12 +711,13 @@ async function aPunto() {
 /** Devuelve la foto a Lightroom. `avance(v)` va de 0 a 1. Falla con «confirmar» si sustituiría un archivo que no es una copia nueva. */
 export async function devolver({ id, formato, sobre }, { confirmado = false, avance }) {
   if (exportando || !motor.foto || archivo?.id !== id) return false;
-  await nativo.lightroom.destino(id, confirmado); exportando = true; bExportar.disabled = $('abrir').disabled = true;
+  const tope = (await almacen.cargar('preferencias', {})).partidas ?? 10, marcaPartida = await nativo.lightroom.destino(id, confirmado, tope); exportando = true; bExportar.disabled = $('abrir').disabled = true;
   try {
     await aPunto(); const perfil = formato === 'jpg' ? 'srgb' : 'adobe', x = sobre ? xmpDerecho(await nativo.lightroom.xmp(id)) : null, firma = !sobre && prefs.firma ? { autor: firmaDe.nombre, derechos: firmaDe.derechos } : {};
-    const blob = await FORMATOS[formato].hacer(motor, ajustes, { lado: 0, calidad: 100, perfil, icc: await nativo.perfilDe(perfil), capa: capaDe(ajustes, motor.salida(ajustes), info()), meta: { ...meta, ...firma, ...(x?.length ? { xmp: x } : {}) }, avance });
+    const blob = await FORMATOS[formato].hacer(motor, ajustes, { lado: 0, calidad: 100, perfil, icc: await nativo.perfilDe(perfil), capa: capaDe(ajustes, motor.salida(ajustes), info()), meta: { ...meta, ...firma, marcaPartida, ...(x?.length ? { xmp: x } : {}) }, avance });
     await nativo.guardar(blob);
-    if (sobre) { devueltas.add(id); historias.delete(id); await almacen.ponerReceta(id, null); await nativo.guardarVista(id, null).catch(() => {}); }
+    // Con la foto de partida a salvo, los ajustes siguen siendo suyos y se podrá retomar otro día.
+    if (sobre && !(await nativo.lightroom.aSalvo(id))) { devueltas.add(id); historias.delete(id); await almacen.ponerReceta(id, null); await nativo.guardarVista(id, null).catch(() => {}); }
     return true;
   } finally { exportando = false; bExportar.disabled = $('abrir').disabled = false; bExportar.textContent = 'Exportar'; pedir(); }
 }

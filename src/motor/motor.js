@@ -166,6 +166,7 @@ export class Motor {
     const { gl, zonas: z } = this, hay = !original && hayLocales(a) && !!z.tex;
     const nit = !original && hayNitidez(a); gl.uniform1f(u.u_nit, nit ? a.nitidez / 100 : 0);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D_ARRAY, hay ? z.tex : this.vaciaZonas); gl.uniform1i(u.u_locales, 7);
+    gl.uniform2f(u.u_tramos, hay ? a.luces / 100 : 0, hay ? a.sombras / 100 : 0);
     gl.uniform4f(u.u_local, a.claridad / 100, a.textura / 100, a.neblina / 100, hay ? 1 : 0);
     if (!hay) return void gl.uniform1i(u.u_nZonas, 0);
     gl.uniform3fv(u.u_aire, z.aire ?? [1, 1, 1]);
@@ -362,7 +363,7 @@ export class Motor {
       gl.uniform3fv(u.u_tcaR, L.tcaR); gl.uniform3fv(u.u_tcaB, L.tcaB); gl.uniform3fv(u.u_vin, L.vin);
       gl.uniform3f(u.u_radios, L.radio, L.radioVin, L.escala);
     }
-    gl.uniform4f(u.u_tonal, a.luces / 100, a.sombras / 100, a.vineta / 100, (a.preexp / 100) ** 1.5 * 0.22);
+    gl.uniform4f(u.u_tonal, 0, 0, a.vineta / 100, (a.preexp / 100) ** 1.5 * 0.22);
     gl.uniform2f(u.u_puntas, a.blancos / 100, a.negros / 100);
     gl.uniform3fv(u.u_tonoPre, LUZ_PREVIA[a.tonoPre] ?? LUZ_PREVIA.neutro);
     gl.uniformMatrix3fv(u.u_fotoACurva, true, foto.fotoACurva);

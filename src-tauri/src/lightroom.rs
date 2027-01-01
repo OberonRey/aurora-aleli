@@ -7,7 +7,7 @@ use std::{collections::HashMap, fs, io::Write, path::{Path, PathBuf}, sync::Mute
 
 use serde_json::{json, Value};
 
-use crate::{biblioteca::Biblioteca, nombre};
+use crate::{biblioteca::Biblioteca, nombre, partidas::{marca_nueva, Partidas}};
 
 pub const PARA: &str = "Aurora Aleli para Lightroom";
 pub const ENCARGO: &str = "aurora-encargo";
@@ -19,7 +19,14 @@ pub struct Pedido {
     pub salida: Option<PathBuf>,
     recado: Option<PathBuf>,
 }
-struct Encargo { pedido: Pedido, lista: bool, reciente: bool }
+struct Encargo {
+    pedido: Pedido,
+    lista: bool,
+    reciente: bool,
+    /// Marca que une el resultado con su foto de partida, y si esa foto ya está a salvo.
+    marca: String,
+    a_salvo: bool,
+}
 #[derive(Default)]
 pub struct Lightroom {
     /// Lo que ha llegado y la ventana aún no ha recogido.
@@ -64,27 +71,56 @@ impl Lightroom {
             let Some(id) = b.anotar(&p.entrada) else { continue };
             let sobre = p.salida.as_ref() == Some(&p.entrada);
             let reciente = !sobre || hace_poco(&p.entrada);
+            // Un resultado nuestro que vuelve: se sigue desde la foto de la que salió, con sus ajustes.
+            let de = Some(Partidas { raiz: b.raiz.clone() }).filter(|_| sobre).and_then(|q| q.de(&p.entrada)).and_then(|(m, r)| Some((m, b.anotar(&r)?, nombre(&r))));
+            if let Some((marca, de_id, de_nombre)) = de {
+                self.cola.lock().unwrap().push(json!({
+                    "acabada": false, "nombre": de_nombre, "id": de_id, "lightroom": true, "sobre": true, "reciente": true,
+                    "formato": if crate::meta::extension(&p.entrada).starts_with("jp") { "jpg" } else { "tif" },
+                    "guardada": { "id": id, "nombre": nombre(&p.entrada) },
+                }));
+                let mut l = self.encargos.lock().unwrap();
+                l.insert(de_id, Encargo { pedido: Pedido { entrada: p.entrada.clone(), salida: p.salida.clone(), recado: None }, lista: false, reciente: true, marca, a_salvo: true });
+                l.insert(id.clone(), Encargo { marca: marca_nueva(&id), pedido: p, lista: false, reciente, a_salvo: false });
+                continue;
+            }
             self.cola.lock().unwrap().push(json!({
                 "acabada": crate::meta::es_nuestra(&p.entrada),
                 "nombre": nombre(&p.entrada), "id": id, "lightroom": p.salida.is_some(), "sobre": sobre, "reciente": reciente,
                 "formato": if p.salida.as_deref().is_some_and(|s| crate::meta::extension(s).starts_with("jp")) { "jpg" } else { "tif" },
             }));
             if p.salida.is_some() {
-                self.encargos.lock().unwrap().insert(id, Encargo { pedido: p, lista: false, reciente });
+                self.encargos.lock().unwrap().insert(id.clone(), Encargo { marca: marca_nueva(&id), pedido: p, lista: false, reciente, a_salvo: false });
             }
         }
     }
     pub fn recoger(&self) -> Vec<Value> {
         std::mem::take(&mut *self.cola.lock().unwrap())
     }
-    /// Dónde guardar el resultado. Una foto que ya existía antes de llamar al programa solo se sustituye si se confirma.
-    pub fn destino(&self, id: &str, confirmado: bool) -> Result<PathBuf, String> {
+    /// Dónde guardar el resultado y la marca que lo une a su foto de partida. Una foto que ya existía antes de llamar al programa solo se sustituye si se confirma.
+    pub fn destino(&self, id: &str, confirmado: bool) -> Result<(PathBuf, String), String> {
         let e = self.encargos.lock().unwrap();
         let e = e.get(id).ok_or("Esta foto no viene de Lightroom.")?;
         if !e.reciente && !confirmado {
             return Err("confirmar".into());
         }
-        Ok(e.pedido.salida.clone().unwrap())
+        Ok((e.pedido.salida.clone().unwrap(), e.marca.clone()))
+    }
+    /// Justo antes de escribir el resultado, pone a salvo la foto tal como llegó. `tope`: bytes para todas; 0 es no guardarlas.
+    pub fn poner_a_salvo(&self, id: &str, tope: u64, b: &Biblioteca) {
+        let Some((p, marca)) = self.encargos.lock().unwrap().get(id).filter(|e| !e.a_salvo).map(|e| (e.pedido.entrada.clone(), e.marca.clone())) else { return };
+        let encima = self.encargos.lock().unwrap().get(id).is_some_and(|e| e.pedido.salida.as_ref() == Some(&p));
+        let q = Partidas { raiz: b.raiz.clone() };
+        let r = if !encima { q.apuntar(&marca, &p) } else if tope > 0 { q.apartar(&marca, &p, tope) } else { None };
+        if r.is_some_and(|r| b.anotar(&r).as_deref() == Some(id)) {
+            if let Some(e) = self.encargos.lock().unwrap().get_mut(id) {
+                e.a_salvo = true;
+            }
+        }
+    }
+    /// ¿Se podrá retocar más adelante desde la foto de partida?
+    pub fn a_salvo(&self, id: &str) -> bool {
+        self.encargos.lock().unwrap().get(id).is_some_and(|e| e.a_salvo)
     }
     pub fn terminar(&self, id: &str, guardada: bool) {
         let mut l = self.encargos.lock().unwrap();
@@ -238,7 +274,9 @@ mod pruebas {
         let v = lr.recoger();
         assert!(v[0]["lightroom"] == true && v[0]["sobre"] == false && lr.recoger().is_empty());
         let id = v[0]["id"].as_str().unwrap();
-        assert_eq!(lr.destino(id, false).unwrap(), s);
+        assert_eq!(lr.destino(id, false).unwrap().0, s);
+        lr.poner_a_salvo(id, 0, &bib);
+        assert!(lr.a_salvo(id));
         lr.terminar(id, true);
         assert_eq!(fs::read_to_string(d.join("x.hechas")).unwrap(), format!("hecha\t{}\t{}\nfin\n", a.display(), s.display()));
         fs::remove_dir_all(&d).unwrap();

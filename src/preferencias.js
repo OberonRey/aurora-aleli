@@ -1,7 +1,7 @@
 // Ventana de preferencias: atajos de teclado, copias de seguridad y los datos de quien firma las fotos.
 import * as nativo from './nativo.js';
 import * as almacen from './almacen.js';
-import { el } from './controles.js';
+import { el, opciones } from './controles.js';
 
 export const ATAJOS = [
   ['En toda la app', [['Alt + 1 … 7', 'Cambiar de sala'], ['F1', 'Ver estos atajos'], ['?', 'Preguntar a la ayuda'], ['Ctrl + Z · Ctrl + Y', 'Deshacer y rehacer'], ['Esc', 'Cerrar o soltar la herramienta']]],
@@ -44,9 +44,14 @@ export async function abrirPreferencias(apartado = 'atajos', { avisar }) {
     if (!nativo.esPrograma) return lr.replaceChildren(el('p', { textContent: 'La conexión con Lightroom funciona en el programa de Windows.' }));
     const s = await nativo.lightroom.estado(), q = b(s.conectado ? 'Desconectar' : 'Conectar con Lightroom', async () => { q.disabled = true; try { await nativo.lightroom.conectar(!s.conectado); avisar(s.conectado ? 'Lightroom desconectado.' : 'Conectado. Cierra Lightroom y vuelve a abrirlo.'); await pintaLightroom(); } catch (e) { q.disabled = false; avisar(String(e?.message ?? e)); } }, { className: s.conectado ? 'boton borde' : 'boton principal', disabled: !s.hay });
     const paso = (t, d) => el('section', {}, el('h3', { textContent: t }), el('p', { textContent: d }));
+    // Retomar una foto devuelta: se guarda cómo llegó, hasta el espacio que se elija.
+    const p = await almacen.cargar('preferencias', {}), cuanto = el('p', { className: 'nota' }), cuenta = async (v) => { const n = await nativo.lightroom.partidas(v); cuanto.textContent = n < 0.01 ? 'Ahora no ocupan nada.' : `Ahora ocupan ${n.toFixed(n < 1 ? 2 : 1).replace('.', ',')} GB.`; quitar.disabled = n < 0.01; }, quitar = b('Borrar las guardadas', () => { if (quitar.dataset.si) { delete quitar.dataset.si; quitar.textContent = 'Borrar las guardadas'; return cuenta(true); } quitar.dataset.si = 1; quitar.textContent = '¿Borrarlas? No se podrán retomar'; });
+    const o = opciones('Espacio máximo', [[0, 'No guardar'], [5, '5 GB'], [10, '10 GB'], [30, '30 GB'], [100, '100 GB']], (v) => { p.partidas = v; almacen.guardar('preferencias'); o.poner(v); }); o.poner(p.partidas ?? 10); await cuenta(false);
+    const ret = paso('Retomar una foto ya devuelta', 'Vuelve a mandarla con Editar en › Aurora Aleli y elige «Editar original». Se abre la foto de partida con sus ajustes y sus capas, sin revelar encima de lo revelado. Para eso se guarda una copia de cómo llegó; al llegar al máximo se borran las más antiguas.'); ret.append(o.caja, cuanto, el('div', { className: 'fila' }, quitar));
     lr.replaceChildren(el('p', { textContent: !s.hay ? 'No encuentro Lightroom Classic en este PC. Instálalo y ábrelo una vez antes de conectarlo.' : s.conectado ? 'Lightroom Classic está conectado. Si lo tenías abierto al conectarlo, ciérralo y vuelve a abrirlo.' : 'Conéctalo para enviar fotos desde Lightroom Classic y que vuelvan a tu catálogo.' }), el('div', { className: 'fila' }, q),
       paso('Con lo que ya has hecho en Lightroom', 'Clic derecho en la foto › Editar en › Aurora Aleli. Lightroom crea una copia con tus ajustes y Aurora Aleli guarda en ella.'),
       paso('Desde el RAW original', 'En Lightroom, Biblioteca › Extras de plugin › Revelar los originales en Aurora Aleli. No usa los ajustes de Lightroom. La foto revelada se añade al catálogo junto a la original, que no se toca.'),
+      ret,
       el('p', { className: 'nota', textContent: 'Funciona con Lightroom Classic. El Lightroom de la nube no permite conectar otros programas de esta forma.' }));
   }
 

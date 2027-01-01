@@ -13,7 +13,8 @@ export function crearVuelta({ ir }) {
   const b = (t, f, x = {}) => el('button', { type: 'button', className: 'boton borde', textContent: t, onclick: f, ...x });
   const titulo = el('b'), nota = el('span', { className: 'nota' }), igual = b('Como la anterior', () => revelar.comoLa(ultima), { title: 'Aplica a esta foto el revelado de la última que guardaste' });
   const omitir = b('Omitir', () => pasar(false), { title: 'Deja esta foto como estaba y pasa a la siguiente' }), guarda = b('', () => devolver(), { className: 'boton principal', title: 'Guardar en Lightroom (Ctrl+S)' });
-  const barra = el('div', { className: 'vuelta', role: 'region', ariaLabel: 'Fotos de Lightroom', hidden: true }, titulo, nota, el('span', { className: 'hueco-flexible' }), igual, omitir, guarda);
+  const tal = b('Usar la ya revelada', () => { const q = cola[aqui()]; if (!q?.guardada || ocupada) return; cola[aqui()] = { ...q, ...q.guardada, guardada: null, acabada: true }; revelar.deNuevo(q.guardada.id); abrir(cola.find((x) => x.id === q.guardada.id)); }, { title: 'Abre la foto con el revelado ya puesto y empieza a editar encima' });
+  const barra = el('div', { className: 'vuelta', role: 'region', ariaLabel: 'Fotos de Lightroom', hidden: true }, titulo, nota, el('span', { className: 'hueco-flexible' }), tal, igual, omitir, guarda);
   document.querySelector('.barra').after(barra);
   let cola = [], abierta = null, sala = '', ocupada = false, confirma = false, ultima = null;
   const aqui = () => cola.findIndex((q) => q.id === abierta);
@@ -21,8 +22,8 @@ export function crearVuelta({ ir }) {
     const i = aqui(), q = cola[i], si = !!q && sala === 'revelar'; barra.hidden = !si; document.body.classList.toggle('con-vuelta', si); if (!si) return;
     const quedan = cola.filter((x) => !x.hecha).length;
     titulo.textContent = cola.length > 1 ? `Foto ${i + 1} de ${cola.length} de Lightroom` : 'Foto de Lightroom';
-    nota.textContent = confirma ? 'Este archivo ya existía: se sustituirá por la foto revelada.' : q.omitida ? 'Omitida: sigue como estaba en Lightroom.' : q.hecha ? 'Guardada. Si cambias algo, puedes volver a guardarla.' : q.sobre ? 'Se guarda en la copia que hizo Lightroom.' : 'El original no se toca: se añade una foto nueva a su lado.';
-    igual.hidden = !ultima || q.hecha; omitir.hidden = q.hecha || quedan < 2 && cola.length < 2; for (const x of [igual, omitir, guarda]) x.disabled = ocupada;
+    nota.textContent = confirma ? 'Este archivo ya existía: se sustituirá por la foto revelada.' : q.omitida ? 'Omitida: sigue como estaba en Lightroom.' : q.hecha ? 'Guardada. Si cambias algo, puedes volver a guardarla.' : q.guardada ? 'Sigues desde la foto de partida, con tus ajustes y tus capas. Lo que cambiaras después en Lightroom no se ve aquí.' : q.sobre ? 'Se guarda en la copia que hizo Lightroom.' : 'El original no se toca: se añade una foto nueva a su lado.';
+    tal.hidden = !q.guardada || q.hecha; igual.hidden = !ultima || q.hecha; omitir.hidden = q.hecha || quedan < 2 && cola.length < 2; for (const x of [tal, igual, omitir, guarda]) x.disabled = ocupada;
     if (!ocupada) guarda.textContent = confirma ? 'Sustituir el archivo' : q.hecha && !q.omitida ? 'Guardar otra vez' : 'Guardar en Lightroom';
   }
   async function abrir(q) { confirma = false; await ir('revelar'); await revelar.abrir(q.archivo, q.acabada && { pelicula: 'neutra' }); pintar(); }

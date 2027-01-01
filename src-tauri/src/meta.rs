@@ -48,6 +48,16 @@ pub fn es_nuestra(ruta: &Path) -> bool {
         .and_then(|e| Some(e.get_field(Tag::Software, In::PRIMARY)?.display_value().to_string().contains("Aurora Aleli"))).unwrap_or(false)
 }
 
+/// La marca que une un archivo devuelto a Lightroom con su foto de partida.
+pub fn marca(ruta: &Path) -> Option<String> {
+    let f = std::fs::File::open(ruta).ok().filter(|_| !es_raw(ruta))?;
+    let e = exif::Reader::new().read_from_container(&mut std::io::BufReader::new(f)).ok()?;
+    match &e.get_field(Tag::ImageUniqueID, In::PRIMARY)?.value {
+        Value::Ascii(v) => v.first().map(|b| String::from_utf8_lossy(b).trim_matches(['\0', ' ']).to_owned()),
+        _ => None,
+    }
+}
+
 /// EXIF de JPG, TIFF, PNG o WebP. Devuelve también la orientación.
 pub fn leer_exif(ruta: &Path) -> (Meta, u16) {
     let mut m = Meta::default();

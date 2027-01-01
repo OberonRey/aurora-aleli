@@ -80,7 +80,7 @@ uniform bool u_lente;
 uniform vec4 u_dist;       // factor = w + z r + y r² + x r³ + u_dist4 r⁴
 uniform float u_dist4;
 uniform vec3 u_tcaR, u_tcaB, u_vin, u_radios;   // u_radios: distorsión, viñeteo, escala
-uniform vec4 u_tonal;      // luces, sombras, viñeta creativa, preexposición
+uniform vec4 u_tonal;      // viñeta creativa (z) y preexposición (w)
 uniform vec2 u_puntas;     // blancos, negros
 uniform vec3 u_tonoPre;
 // Color: la luz de la escena se trabaja siempre en Rec.2020 lineal.
@@ -165,10 +165,9 @@ uniform bool u_conOptica;
 uniform sampler2D u_cruda, u_crudaBaja;
 vec3 ajustada(vec3 x) {
   x = max(u_balance * x, 0.0) * u_exposicion;
-  if (u_tonal.x != 0.0 || u_tonal.y != 0.0 || u_puntas != vec2(0.0)) {      // luces, sombras y puntas: cambian la luz, no el color
+  if (u_puntas != vec2(0.0)) {      // blancos y negros: cambian la luz, no el color
     float e = log2(max(dot(x, vec3(0.2627, 0.6780, 0.0593)), 1e-5) / GRIS);
-    x *= exp2(u_tonal.x * 1.6 * smoothstep(-0.5, 3.0, e) + u_tonal.y * 1.6 * smoothstep(0.5, -3.5, e) * smoothstep(-11.0, -6.0, e)
-      + u_puntas.x * smoothstep(1.2, 4.4, e) + u_puntas.y * 1.3 * smoothstep(-1.8, -5.4, e) * smoothstep(-13.0, -8.0, e));
+    x *= exp2(u_puntas.x * 1.5 * smoothstep(0.5, 3.2, e) + u_puntas.y * 2.0 * smoothstep(-1.0, -4.4, e) * smoothstep(-13.0, -8.0, e));
   }
   return u_contraste == 1.0 ? x : GRIS * pow(x / GRIS, vec3(u_contraste));
 }
@@ -427,7 +426,14 @@ vec3 saturar(vec3 c, float s) {
     lab.x *= 1.0 + 0.35 * m.z;
   }
   vec3 l = Bi * lab;
-  return Ai * (l * l * l);
+  vec3 y = Ai * (l * l * l);
+  // Un color que ya no cabe en la pantalla se acerca a su gris: cortar un solo canal lo cambiaría de tono.
+  if (s > 1.0 || u_conMezcla || u_conColor) {
+    float g = clamp(dot(y, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0), t = 1.0; vec3 tope = max(c, 1.0), suelo = min(c, 0.0);
+    for (int k = 0; k < 3; k++) { if (y[k] < suelo[k]) t = min(t, (g - suelo[k]) / max(g - y[k], 1e-4)); else if (y[k] > tope[k]) t = min(t, (tope[k] - g) / max(y[k] - g, 1e-4)); }
+    y = g + (y - g) * clamp(t, 0.0, 1.0);
+  }
+  return y;
 }
 void main() {
   vec3 fuera = vec3(0.0);

@@ -13,7 +13,7 @@ export const firmada = (m) => !!(m?.xmp?.length || m?.autor || m?.derechos);
 function campos(m) {
   const f = m.fecha && m.fecha.replace(/-/g, ':').replace('T', ' ');
   const ifd0 = [[0x010f, 2, m.marca], [0x0110, 2, m.modelo], [0x0131, 2, 'Aurora Aleli'], [0x0132, 2, f], [0x013b, 2, m.autor], [0x8298, 2, m.derechos], [0x9c9d, 1, m.autor && utf16(m.autor)]];
-  const exif = [[0x829a, 5, m.obturacion && fraccion(m.obturacion)], [0x829d, 5, m.apertura && [Math.round(m.apertura * 10), 10]], [0x8827, 3, m.iso && Math.round(m.iso)], [0x9003, 2, f], [0x920a, 5, m.focal && fraccion(m.focal)], [0xa434, 2, m.objetivo]];
+  const exif = [[0x829a, 5, m.obturacion && fraccion(m.obturacion)], [0x829d, 5, m.apertura && [Math.round(m.apertura * 10), 10]], [0x8827, 3, m.iso && Math.round(m.iso)], [0x9003, 2, f], [0x920a, 5, m.focal && fraccion(m.focal)], [0xa420, 2, m.marcaPartida], [0xa434, 2, m.objetivo]];
   return [ifd0, exif].map((l) => l.filter((c) => c[2]));
 }
 /** Escribe directorios TIFF. `propios` son campos ya resueltos del archivo (para TIFF). Devuelve bytes desde la cabecera. */

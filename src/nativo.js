@@ -35,12 +35,12 @@ const de = async (f) => (f instanceof Archivo ? [NADA, { foto: f.id }] : [await 
 
 export const elegirFoto = async () => archivo(await pide('elegir_foto'));
 /** Fotos con las que se ha abierto el programa, o que le han llegado después. Las de Lightroom traen `lightroom: true`. */
-export const recibidas = async () => (esPrograma ? (await pide('recibidas')).map((v) => ({ ...v, archivo: archivo(v) })) : []);
+export const recibidas = async () => (esPrograma ? (await pide('recibidas')).map((v) => ({ ...v, archivo: archivo(v), guardada: v.guardada && { id: v.guardada.id, archivo: archivo(v.guardada) } })) : []);
 export const alRecibir = (f) => { if (esPrograma) tauri.event.listen('recibidas', f); };
 export const lightroom = {
   estado: () => pide('lightroom_estado'), conectar: (si) => pide('lightroom_conectar', { si }), ver: () => pide('lightroom_ver'),
   /** Falla con «confirmar» si el archivo no es una copia recién hecha y nadie ha confirmado que se sustituya. */
-  destino: (id, confirmado = false) => pide('lightroom_destino', { id, confirmado }), omitir: (id) => pide('lightroom_omitir', { id }),
+  destino: (id, confirmado = false, tope = 10) => pide('lightroom_destino', { id, confirmado, tope }), aSalvo: (id) => pide('lightroom_a_salvo', { id }), partidas: (vaciar = false) => pide('lightroom_partidas', { vaciar }), omitir: (id) => pide('lightroom_omitir', { id }),
   xmp: async (id) => new Uint8Array(await pide('lightroom_xmp', { id })),
 };
 export const deBiblioteca = async (id) => archivo(await pide('elegir_id', { id }));
