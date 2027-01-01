@@ -5,6 +5,8 @@ import { alFallar, vaciar, cargar, guardar } from './almacen.js';
 import { ponerFondo } from './motor/motor.js';
 import { avisar } from './avisos.js';
 import { el } from './controles.js';
+import { cargarMarcas, crearMarcador, marcar, teclaMarca } from './marcas.js';
+import { abrirPreferencias } from './preferencias.js';
 
 const $ = (id) => document.getElementById(id);
 const SALAS = [['biblioteca', 'Biblioteca'], ['revelar', 'Revelar'], ['referencias', 'Referencias'], ['tablero', 'Tablero'], ['crear', 'Crear'], ['video', 'Vídeo'], ['calendario', 'Calendario']];
@@ -27,7 +29,7 @@ let orden = [], abierta = null;
 async function leerOrden() {
   if (!nativo.esPrograma) return; const v = listas.biblioteca?.vistas?.();
   if (v?.length) orden = v; else if (!orden.length || (abierta && !orden.some((x) => x.id === abierta))) orden = (await nativo.listarFotos().catch(() => ({ fotos: [] }))).fotos.sort((a, b) => (b.meta?.fecha || '').localeCompare(a.meta?.fecha || '') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
-  const i = orden.findIndex((x) => x.id === abierta); $('vecinas').hidden = i < 0; $('puesto').textContent = `${i + 1} de ${orden.length}`; $('previa').disabled = i <= 0; $('siguiente').disabled = i >= orden.length - 1;
+  const i = orden.findIndex((x) => x.id === abierta); $('vecinas').hidden = i < 0; marcador.poner(i < 0 ? null : abierta); $('puesto').textContent = `${i + 1} de ${orden.length}`; $('previa').disabled = i <= 0; $('siguiente').disabled = i >= orden.length - 1;
   if (document.body.classList.contains('vacia')) recientes();
 }
 function recientes() {
@@ -36,6 +38,7 @@ function recientes() {
 }
 let pasando = false;
 async function pasar(d) { const i = orden.findIndex((x) => x.id === abierta), q = orden[i + d]; if (i < 0 || !q || pasando) return; pasando = true; try { await acciones.revelarFoto(q.id); } finally { pasando = false; } }
+const marcador = crearMarcador(); $('marcador').replaceWith(marcador.caja); marcador.poner(null);
 $('previa').onclick = () => pasar(-1); $('siguiente').onclick = () => pasar(1);
 $('sola').onclick = () => soloFoto(true);
 revelar.eventos.addEventListener('abierta', (e) => { abierta = e.detail?.id ?? null; leerOrden(); });
@@ -59,7 +62,9 @@ async function ir(id) {
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && e.key >= '1' && e.key <= '7') { e.preventDefault(); return ir(SALAS[e.key - 1][0]); }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && !(e.ctrlKey && 'oe'.includes(e.key.toLowerCase()))) return;
+  if (e.key === 'F1') { e.preventDefault(); return abrirPreferencias('atajos', { avisar }); }
   if (actual === 'revelar' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
+    const m = teclaMarca(e.key.toLowerCase()); if (m !== null && abierta && !$('vecinas').hidden && !e.repeat) return marcar([abierta], m);
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && (e.target === document.body || e.target.id === 'lienzo')) { e.preventDefault(); return pasar(d); }
     if (e.key.toLowerCase() === 'f' && !e.repeat) return soloFoto(); if (e.key === 'Escape' && document.body.classList.contains('solo')) return soloFoto(false);
   }
@@ -71,6 +76,7 @@ function ponerTema(t) {
   document.querySelector('meta[name="color-scheme"]').content = retro ? 'light' : 'dark'; ponerFondo(retro ? 0x6f / 255 : 0.09);
   $('tema').title = $('tema').ariaLabel = retro ? 'Cambiar al tema oscuro' : 'Cambiar al tema retro';
 }
+$('preferencias').onclick = () => abrirPreferencias('atajos', { avisar });
 $('tema').onclick = async () => { const p = await cargar('preferencias', {}); p.tema = p.tema === 'oscuro' ? 'retro' : 'oscuro'; ponerTema(p.tema); guardar('preferencias'); dispatchEvent(new Event('resize')); };
 let dentro = 0;
 const conArchivos = (e) => !nativo.esPrograma && e.dataTransfer?.types.includes('Files');
@@ -86,7 +92,7 @@ alFallar(avisar);
 
 if (new URLSearchParams(location.search).has('medir')) window.__medir = { ...revelar.medicion, acciones, abrir: revelar.abrir, ir, listas, vaciar };
 try {
-  ponerTema((await cargar('preferencias', {})).tema); await revelar.iniciar(); await ir('revelar');
+  ponerTema((await cargar('preferencias', {})).tema); await cargarMarcas(); await revelar.iniciar(); await ir('revelar');
   const f = nativo.esPrograma ? await nativo.fotoInicial() : null; if (f) await revelar.abrir(f);
-  document.body.dataset.lista = 'si';
+  document.body.dataset.lista = 'si'; const r = sessionStorage.getItem('recuperada'); if (r) { sessionStorage.removeItem('recuperada'); avisar(r); }
 } catch (e) { console.error(e); avisar(`Aurora Aleli no pudo arrancar. ${e?.message ?? e}`, true); }

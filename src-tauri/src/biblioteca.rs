@@ -1,6 +1,6 @@
 //! Carpetas de fotos, miniaturas y todo lo que la app guarda. Los originales solo se leen.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Cursor,
     path::{Path, PathBuf},
@@ -9,16 +9,44 @@ use std::{
 
 use image::{codecs::jpeg::JpegEncoder, metadata::Orientation, DynamicImage, ImageDecoder, ImageEncoder, ImageReader};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::meta::{self, Meta};
 
-const DATOS: &[&str] = &["recetas", "tableros", "calendario", "libros", "mockups", "preferencias", "estrellas", "preajustes", "luts", "referencias", "publicaciones", "collages", "videos"];
+pub const DATOS: &[&str] = &["recetas", "tableros", "calendario", "libros", "mockups", "preferencias", "estrellas", "marcas", "versiones", "preajustes", "luts", "referencias", "publicaciones", "collages", "videos"];
+
+/// Lo que permite reconocer una foto aunque le cambien el nombre.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Ficha {
+    ruta: PathBuf,
+    tam: u64,
+    huella: String,
+}
+/// Resumen del contenido: dos trozos del archivo, lejos de la cabecera. Dos fotos de una ráfaga pesan igual, pero no lo comparten.
+fn huella(p: &Path) -> Option<(u64, String)> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = fs::File::open(p).ok()?;
+    let n = f.metadata().ok()?.len();
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for (desde, cuanto) in [(n / 2, 32_768u64), (n.saturating_sub(16_384), 16_384)] {
+        f.seek(SeekFrom::Start(desde)).ok()?;
+        let mut b = Vec::new();
+        f.by_ref().take(cuanto).read_to_end(&mut b).ok()?;
+        for x in b {
+            h = (h ^ x as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    Some((n, format!("{h:016x}")))
+}
 
 pub struct Biblioteca {
     pub raiz: PathBuf,
     pub fotos: Mutex<HashMap<String, PathBuf>>,
     metas: Mutex<HashMap<String, Meta>>,
+    fichas: Mutex<HashMap<String, Ficha>>,
+    /// Clave que tendría el archivo por su nombre actual -> clave con la que se conoce la foto.
+    alias: Mutex<HashMap<String, String>>,
 }
 
 /// Junto al programa si se puede escribir ahí; si no, en la carpeta de datos del usuario.
@@ -38,6 +66,10 @@ pub fn raiz_datos() -> PathBuf {
 pub fn escribir(ruta: &Path, datos: &[u8]) -> Result<(), String> {
     let tmp = ruta.with_extension(format!("tmp{:?}", std::thread::current().id()).replace(['(', ')'], ""));
     fs::write(&tmp, datos).and_then(|_| fs::rename(&tmp, ruta)).map_err(|e| format!("No se pudo guardar: {e}"))
+}
+
+pub fn leer_json<T: serde::de::DeserializeOwned + Default>(p: &Path) -> T {
+    fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 /// Nombre, tamaño y fecha identifican la foto aunque cambie de carpeta.
@@ -71,11 +103,72 @@ impl Biblioteca {
         for d in ["miniaturas", "vistas", "referencias"] {
             let _ = fs::create_dir_all(raiz.join(d));
         }
-        let metas = fs::read(raiz.join("miniaturas/datos.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { raiz, fotos: Mutex::default(), metas: Mutex::new(metas) }
+        let b = Self { fotos: Mutex::default(), metas: Mutex::new(leer_json(&raiz.join("miniaturas/datos.json"))), fichas: Mutex::default(), alias: Mutex::default(), raiz };
+        b.releer();
+        b
+    }
+    /// Vuelve a leer las claves del disco, por ejemplo tras recuperar una copia.
+    pub fn releer(&self) {
+        *self.fichas.lock().unwrap() = leer_json(&self.raiz.join("fichas.json"));
+        *self.alias.lock().unwrap() = leer_json(&self.raiz.join("alias.json"));
+    }
+    /// Clave de un archivo, teniendo en cuenta los cambios de nombre ya conocidos.
+    pub fn clave(&self, p: &Path) -> Option<String> {
+        let id = id_de(p)?;
+        Some(self.alias.lock().unwrap().get(&id).cloned().unwrap_or(id))
+    }
+    /// Entre las fotos que ya no están en su sitio, busca las que tienen el mismo contenido que los archivos `nuevos`.
+    fn reconocer(&self, nuevos: &[(String, PathBuf)], presentes: &HashSet<String>) -> HashMap<String, String> {
+        let fichas = self.fichas.lock().unwrap();
+        let mut por_tam: HashMap<u64, Vec<(&String, &Ficha)>> = HashMap::new();
+        for (id, f) in fichas.iter().filter(|(id, _)| !presentes.contains(*id)) {
+            por_tam.entry(f.tam).or_default().push((id, f));
+        }
+        let mut usadas = HashSet::new();
+        let mut sale = HashMap::new();
+        for (id, p) in nuevos {
+            let Some(l) = fs::metadata(p).ok().and_then(|m| por_tam.get(&m.len())) else { continue };
+            let Some((_, h)) = huella(p) else { continue };
+            if let Some((vieja, _)) = l.iter().find(|(k, f)| f.huella == h && !usadas.contains(*k) && !f.ruta.exists()) {
+                usadas.insert((*vieja).clone());
+                sale.insert(id.clone(), (*vieja).clone());
+            }
+        }
+        sale
+    }
+    fn unir(&self, nuevas: HashMap<String, String>) {
+        if nuevas.is_empty() {
+            return;
+        }
+        let mut a = self.alias.lock().unwrap();
+        a.extend(nuevas);
+        let _ = escribir(&self.raiz.join("alias.json"), &serde_json::to_vec(&*a).unwrap());
+    }
+    fn fichar(&self, id: &str, p: &Path) -> bool {
+        let sabida = self.fichas.lock().unwrap().get(id).cloned();
+        let n = match sabida {
+            Some(f) if f.ruta == p => return false,
+            Some(f) => Ficha { ruta: p.to_owned(), ..f },
+            None => { let Some((tam, huella)) = huella(p) else { return false }; Ficha { ruta: p.to_owned(), tam, huella } }
+        };
+        self.fichas.lock().unwrap().insert(id.to_owned(), n);
+        true
+    }
+    fn guardar_fichas(&self) {
+        let b = serde_json::to_vec(&*self.fichas.lock().unwrap()).unwrap();
+        let _ = escribir(&self.raiz.join("fichas.json"), &b);
     }
     pub fn anotar(&self, p: &Path) -> Option<String> {
-        let id = id_de(p)?;
+        let mut id = self.clave(p)?;
+        if !self.fichas.lock().unwrap().contains_key(&id) {
+            let r = self.reconocer(&[(id.clone(), p.to_owned())], &HashSet::new());
+            let vieja = r.get(&id).cloned();
+            self.unir(r);
+            id = vieja.unwrap_or(id);
+        }
+        if self.fichar(&id, p) {
+            self.guardar_fichas();
+        }
         self.fotos.lock().unwrap().insert(id.clone(), p.to_owned());
         Some(id)
     }
@@ -97,11 +190,26 @@ impl Biblioteca {
             carpetas.push(json!({ "nombre": crate::nombre(&c), "ruta": c.to_string_lossy(), "fotos": l.len(), "existe": c.is_dir() }));
             todas.extend(l.into_iter().map(|p| (i, p)));
         }
-        let con: Vec<_> = todas.into_par_iter().filter_map(|(i, p)| Some((id_de(&p)?, i, p))).collect();
-        let metas = self.metas.lock().unwrap();
-        let mut vistas = std::collections::HashSet::new();
+        let mut con: Vec<_> = todas.into_par_iter().filter_map(|(i, p)| Some((self.clave(&p)?, i, p))).collect();
+        // Archivos que no conocíamos: quizá son fotos ya reveladas a las que han cambiado el nombre.
+        let presentes: HashSet<String> = con.iter().map(|x| x.0.clone()).collect();
+        let nuevos: Vec<_> = { let f = self.fichas.lock().unwrap(); con.iter().filter(|x| !f.contains_key(&x.0)).map(|x| (x.0.clone(), x.2.clone())).collect() };
+        let viejas = self.reconocer(&nuevos, &presentes);
+        for x in con.iter_mut() {
+            if let Some(v) = viejas.get(&x.0) {
+                x.0 = v.clone();
+            }
+        }
+        self.unir(viejas);
+        // Las que ya tienen ficha solo actualizan su ruta. Las demás se fichan al leer sus datos, sin retrasar la lista.
+        let movidas = con.iter().filter(|x| { let hay = self.fichas.lock().unwrap().contains_key(&x.0); hay && self.fichar(&x.0, &x.2) }).count();
+        if movidas > 0 {
+            self.guardar_fichas();
+        }
+        let (metas, fichas) = (self.metas.lock().unwrap(), self.fichas.lock().unwrap());
+        let mut vistas = HashSet::new();
         let fotos: Vec<Value> = con.iter().filter(|x| vistas.insert(x.0.clone())).map(|(id, i, p)| {
-            json!({ "id": id, "nombre": crate::nombre(p), "carpeta": i, "raw": meta::es_raw(p), "meta": metas.get(id),
+            json!({ "id": id, "nombre": crate::nombre(p), "carpeta": i, "raw": meta::es_raw(p), "meta": metas.get(id).filter(|_| fichas.contains_key(id)),
                     "revelada": self.raiz.join(format!("vistas/{id}.jpg")).is_file() })
         }).collect();
         self.fotos.lock().unwrap().extend(con.into_iter().map(|(id, _, p)| (id, p)));
@@ -117,6 +225,10 @@ impl Biblioteca {
     }
     pub fn metas(&self, ids: &[String]) -> HashMap<String, Meta> {
         let sale = ids.par_iter().map(|i| (i.clone(), self.meta(i))).collect();
+        let nuevas = ids.par_iter().filter(|i| self.ruta(i).is_some_and(|p| self.fichar(i, &p))).count();
+        if nuevas > 0 {
+            self.guardar_fichas();
+        }
         let b = serde_json::to_vec(&*self.metas.lock().unwrap()).unwrap();
         let _ = escribir(&self.raiz.join("miniaturas/datos.json"), &b);
         sale
@@ -316,6 +428,35 @@ mod pruebas {
         assert_eq!((m.width(), m.height()), (400, 267));
         assert!(b.miniatura("vista", "../../../secreto", 320).is_err());
         assert_eq!(fs::read(&f).unwrap(), antes);
+        fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn reconoce_una_foto_con_otro_nombre() {
+        let d = sitio("nom");
+        let fotos = d.join("fotos");
+        fs::create_dir_all(&fotos).unwrap();
+        // Dos fotos de una ráfaga: mismo tamaño, distinto contenido.
+        let (a, b2) = (fotos.join("a.jpg"), fotos.join("b.jpg"));
+        fs::write(&a, vec![1u8; 90_000]).unwrap();
+        fs::write(&b2, vec![2u8; 90_000]).unwrap();
+        let b = Biblioteca::nueva(d.join("Datos"));
+        b.poner_carpetas(&[fotos.clone()]).unwrap();
+        let ids = |b: &Biblioteca| -> HashMap<String, String> { b.listar()["fotos"].as_array().unwrap().iter().map(|x| (x["nombre"].as_str().unwrap().to_owned(), x["id"].as_str().unwrap().to_owned())).collect() };
+        let antes = ids(&b);
+        b.metas(&antes.values().cloned().collect::<Vec<_>>());
+        fs::rename(&a, fotos.join("Boda 1.jpg")).unwrap();
+        fs::rename(&b2, fotos.join("Boda 2.jpg")).unwrap();
+        let b = Biblioteca::nueva(d.join("Datos"));
+        let ya = ids(&b);
+        assert_eq!((&ya["Boda 1.jpg"], &ya["Boda 2.jpg"]), (&antes["a.jpg"], &antes["b.jpg"]));
+        assert_eq!(b.ruta(&antes["a.jpg"]).unwrap(), fotos.join("Boda 1.jpg"));
+        // Una copia con otro nombre, con la original en su sitio, es otra foto.
+        fs::copy(fotos.join("Boda 1.jpg"), fotos.join("copia.jpg")).unwrap();
+        let ya = ids(&b);
+        assert!(ya.len() == 3 && ya["copia.jpg"] != antes["a.jpg"] && ya["Boda 1.jpg"] == antes["a.jpg"]);
+        // También al abrirla suelta, y tras un segundo cambio de nombre.
+        fs::rename(fotos.join("Boda 2.jpg"), d.join("z.jpg")).unwrap();
+        assert_eq!(b.anotar(&d.join("z.jpg")).unwrap(), antes["b.jpg"]);
         fs::remove_dir_all(&d).unwrap();
     }
     #[test]

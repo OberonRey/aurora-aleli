@@ -2,6 +2,7 @@ import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFEC
 import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, hayNitidez, mideRelieve, valoresZonas } from './locales.js';
 import { cruda } from './optica.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
+import { PERFILES } from './perfiles.js';
 import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
 import { PELICULAS, porId } from './peliculas.js';
 import { encuadre, lente } from './geometria.js';
@@ -756,13 +757,14 @@ export class Motor {
     gl.uniform1f(u.u_alto, destino ? 0 : this.lienzo.height);
     gl.uniform1f(u.u_fuerza, a.fuerzaEfecto / 100);
     gl.uniform3fv(u.u_fondo, FONDO);
-    gl.uniform1i(u.u_tipo, efecto.tipo); gl.uniform1i(u.u_trama, v.trama ?? 1);
+    gl.uniform1i(u.u_tipo, efecto.tipo); gl.uniform1i(u.u_trama, v.trama ?? 1); this.#perfil(u, v.perfil);
     gl.uniform1f(u.u_semilla, a.semillaFuga); gl.uniform1i(u.u_modelo, a.efecto === 'digicam' ? a.modeloDigi : PALETAS.indexOf(a.paleta));
     this.#hacia(destino);
     if (corte > 0) { gl.enable(gl.SCISSOR_TEST); gl.scissor(corte, 0, Math.max(0, W - corte), H); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
+  #perfil(u, k) { const { gl } = this, p = PERFILES[k]; gl.uniform1i(u.u_perfil, p?.n ?? 0); gl.uniformMatrix3fv(u.u_aPerfil, true, p?.m ?? PERFILES.p3.m); }
   #capa(u, capa) {
     const { gl } = this;
     gl.uniform1i(u.u_conCapa, capa ? 1 : 0);
@@ -799,7 +801,7 @@ export class Motor {
     if (a.mezcla) gl.uniform3fv(u['u_mezcla[0]'], a.mezcla.flat().map((x) => x / 100));
   }
 
-  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null, verZona = -1 }) {
+  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null, verZona = -1, perfil = 'srgb' }) {
     const { gl, foto, destinos } = this;
     const { prog, u } = this.pRevelado;
     const peli = porId(a.pelicula), p = preparadas.get(peli.id);
@@ -830,7 +832,7 @@ export class Motor {
     gl.uniform1f(u.u_alto, destino ? 0 : this.lienzo.height);
     gl.uniform1f(u.u_corte, corte);
     gl.uniform3fv(u.u_fondo, FONDO);
-    gl.uniform1i(u.u_trama, trama); gl.uniform1i(u.u_avisos, avisos ? 1 : 0); gl.uniform1i(u.u_verZona, corte < 1e8 ? verZona : -1);
+    this.#perfil(u, perfil); gl.uniform1i(u.u_trama, trama); gl.uniform1i(u.u_avisos, avisos ? 1 : 0); gl.uniform1i(u.u_verZona, corte < 1e8 ? verZona : -1);
     gl.uniformMatrix3fv(u.u_trabajoACurva, true, foto.aCurva);
     gl.uniformMatrix3fv(u.u_curvaASrgb, true, foto.curvaASrgb);
     gl.uniform1i(u.u_neutra, p.neutra ? 1 : 0);
@@ -888,7 +890,7 @@ export class Motor {
    * `capa(x, y, w, h, escala)` dibuja el marco y los textos de cada bloque.
    * `nitidez` ([radio, cantidad]) marca el detalle de la foto ya acabada, a su tamaño final.
    */
-  async *exportar(a, bits, { escala = 1, capa, nitidez } = {}) {
+  async *exportar(a, bits, { escala = 1, capa, nitidez, perfil = 'srgb' } = {}) {
     a = activos(a);
     const { gl } = this, m = this.salida(a), W = Math.max(1, Math.round(m.W * escala)), H = Math.max(1, Math.round(m.H * escala));
     const lado = bits === 16 ? 1024 : 2048, M = nitidez ? 3 : 0;      // con nitidez, cada bloque lee un poco de sus vecinos
@@ -898,10 +900,10 @@ export class Motor {
         const d = this.#destino('bloque', w, h, bits === 16 ? gl.RGBA32F : gl.RGBA8);
         if (nitidez) {
           const b = this.#destino('bloque-ancho', w + 2 * M, h + 2 * M, bits === 16 ? gl.RGBA32F : gl.RGBA16F), { prog, u } = (this.pSalida ??= this.#programa(SALIDA));
-          this.#revelar(a, b, { paso: 1 / escala, desp: [x - M, y - M], trama: 0, capa: capa?.(x - M, y - M, b.w, b.h, escala) });
+          this.#revelar(a, b, { paso: 1 / escala, desp: [x - M, y - M], trama: 0, perfil, capa: capa?.(x - M, y - M, b.w, b.h, escala) });
           gl.useProgram(prog); this.#textura(0, b.tex, u.u_foto); gl.uniform4i(u.u_limites, Math.max(0, M - x), Math.max(0, M - y), Math.min(b.w, W - x + M) - 1, Math.min(b.h, H - y + M) - 1);
           gl.uniform2i(u.u_margen, M, M); gl.uniform2i(u.u_sitio, x, y); gl.uniform2f(u.u_nit, ...nitidez); gl.uniform1i(u.u_trama, bits === 16 ? 0 : 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3);
-        } else this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
+        } else this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], perfil, trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
         const datos = bits === 16 ? new Float32Array(w * h * 4) : new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, bits === 16 ? gl.FLOAT : gl.UNSIGNED_BYTE, datos);
         yield { x, y, w, h, datos, W, H };

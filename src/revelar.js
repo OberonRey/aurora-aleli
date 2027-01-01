@@ -21,6 +21,12 @@ import * as ia from './ia.js';
 import { autoRevelar, copiarAire, grises, mediaDe, neutralizar, oklab } from './igualar.js';
 import { asasZona, panelZonas } from './zonas.js';
 import { conRegla, enderezar } from './enderezar.js';
+import { MARCA, SITIOS, conMarca, pintarMarca, prepararMarca } from './marca-agua.js';
+import { PERFILES } from './motor/perfiles.js';
+import { CLAVES, PATRON, nombrar } from './nombres.js';
+
+/** Deshacer de cada foto mientras la app está abierta: volver a una foto no lo borra. */
+const historias = new Map(), FOTOS_CON_HISTORIA = 24;
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), sobre = $('sobre'), mesa = $('mesa'), corte = $('corte');
@@ -54,7 +60,7 @@ $('riel').addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp
 export function irA(id) {
   const antes = pestana; pestana = id; herramienta = null;
   for (const [k, b] of bTabs) { b.setAttribute('aria-selected', k === id); b.tabIndex = k === id ? 0 : -1; $(`hoja-${k}`).hidden = k !== id; }
-  $('ficha').hidden = id !== 'pelicula'; $('tira').classList.toggle('oculta', id !== 'pelicula'); $('panel').scrollTop = 0;
+  $('ficha').hidden = id !== 'pelicula'; $('panel').scrollTop = 0;
   if ((antes === 'encuadre') !== (id === 'encuadre')) vista.entera = true;
   reflejarHerramienta(); if (motor.foto) reflejar();
 }
@@ -216,10 +222,38 @@ const aplicar = (c) => { cambiar(c); anotar(); reflejar(); };
 let tiraDe = 'peliculas', preajustes = [];
 const selTira = el('div', { className: 'elige-tira' }), cajaPre = el('div', { className: 'tira-pre', hidden: true }), cajaPeli = el('div', { className: 'tira-pre' });
 cajaPeli.append(...$('tira').children); $('tira').append(selTira, cajaPeli, cajaPre);
-const bTira = [['peliculas', 'Películas'], ['preajustes', 'Preajustes'], ['referencias', 'Referencias']].map(([k, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => verTira(k) }); selTira.append(b); return [k, b]; });
+const bTira = [['peliculas', 'Películas'], ['preajustes', 'Preajustes'], ['versiones', 'Versiones'], ['referencias', 'Referencias']].map(([k, t]) => { const b = el('button', { type: 'button', textContent: t, onclick: () => { plegarTira(false); verTira(k); } }); selTira.append(b); return [k, b]; });
+// El panel se ensancha arrastrando su borde; los deslizadores largos permiten ajustes más finos.
+const ANCHO_PANEL = [300, 620], asaPanel = el('div', { className: 'asa-panel con-foto', title: 'Arrastra para cambiar el ancho. Doble clic para el ancho normal', tabIndex: 0 });
+asaPanel.setAttribute('role', 'separator'); asaPanel.setAttribute('aria-orientation', 'vertical'); asaPanel.setAttribute('aria-label', 'Ancho del panel'); $('panel').after(asaPanel);
+const ponerAncho = (w) => { const s = $('panel').parentElement.style; if (w) s.setProperty('--ancho-panel', `${Math.min(ANCHO_PANEL[1], Math.max(ANCHO_PANEL[0], Math.round(w)))}px`); else s.removeProperty('--ancho-panel'); };
+const guardaAncho = (w) => almacen.cargar('preferencias', {}).then((p) => { if (w) p.anchoPanel = Math.round(w); else delete p.anchoPanel; almacen.guardar('preferencias'); });
+{ let g = null; const ancho = () => $('panel').getBoundingClientRect().width;
+  asaPanel.addEventListener('pointerdown', (e) => { if (e.button) return; asaPanel.setPointerCapture(e.pointerId); g = { x: e.clientX, w: ancho() }; });
+  asaPanel.addEventListener('pointermove', (e) => { if (g && asaPanel.hasPointerCapture(e.pointerId)) { g.movido = true; ponerAncho(g.w + g.x - e.clientX); } });
+  asaPanel.addEventListener('lostpointercapture', () => { if (g?.movido) guardaAncho(ancho()); g = null; });
+  asaPanel.addEventListener('dblclick', () => { ponerAncho(0); guardaAncho(0); });
+  asaPanel.addEventListener('keydown', (e) => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); ponerAncho(ancho() + d); guardaAncho(ancho()); } });
+}
+// La tira está en todos los apartados, así la foto no cambia de tamaño al pasar de uno a otro. Se puede plegar.
+let tiraPlegada = false; const bPliega = el('button', { type: 'button', className: 'pliega-tira', onclick: () => plegarTira(!tiraPlegada) }, icono('m5 7.500 5 5 5-5')); selTira.append(bPliega);
+function plegarTira(si, guarda = true) { if (tiraPlegada === si && guarda) return; tiraPlegada = si; $('tira').classList.toggle('plegada', si); bPliega.title = si ? 'Mostrar la tira (T)' : 'Ocultar la tira (T)'; bPliega.setAttribute('aria-label', bPliega.title); bPliega.setAttribute('aria-expanded', !si); if (guarda) almacen.cargar('preferencias', {}).then((p) => { p.tiraPlegada = si; almacen.guardar('preferencias'); }); if (!si) refrescarMinis(0); }
 async function verTira(k) {
   tiraDe = k; for (const [q, b] of bTira) b.setAttribute('aria-pressed', q === k); cajaPeli.hidden = k !== 'peliculas'; cajaPre.hidden = k === 'peliculas'; $('tira').scrollLeft = 0;
-  almacen.cargar('preferencias', {}).then((p) => { p.tira = k; almacen.guardar('preferencias'); }); if (k === 'preajustes') await listarTira(); if (k === 'referencias') await listarReferencias(); refrescarMinis(0);
+  almacen.cargar('preferencias', {}).then((p) => { p.tira = k; almacen.guardar('preferencias'); }); if (k === 'preajustes') await listarTira(); if (k === 'referencias') await listarReferencias(); if (k === 'versiones') await listarVersiones(); refrescarMinis(0);
+}
+// Versiones: varios revelados de la misma foto, para comparar o para entregar de dos maneras.
+const fechaCorta = (t) => new Date(t).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+async function listarVersiones() {
+  const V = await almacen.cargar('versiones', {}), id = archivo?.id, l = (id && V[id]) || [];
+  const guarda = () => { if (l.length) V[id] = l; else delete V[id]; almacen.guardar('versiones'); };
+  preajustes = l.map((v) => {
+    const c = el('canvas'), t = el('b', { textContent: v.nombre, style: 'font-weight:400' }), q = el('button', { type: 'button', className: 'cuadro', title: `${v.nombre}, del ${fechaCorta(v.fecha)}. Doble clic para cambiar el nombre`, onclick: () => { ajustes = almacen.completar(v.a); vista.entera = true; anotar(); reflejar(); }, ondblclick: () => nombrar(v) }, c, el('span', {}, t));
+    return { v, c, b: q, caja: el('div', { className: 'cuadro-mio' }, q, el('button', { type: 'button', className: 'quitar', textContent: '×', title: `Eliminar ${v.nombre}`, ariaLabel: `Eliminar ${v.nombre}`, onclick: async () => { const i = l.indexOf(v); l.splice(i, 1); guarda(); await listarVersiones(); refrescarMinis(0); avisar(`Versión «${v.nombre}» eliminada.`); } })) };
+  });
+  const nombrar = (v) => { const q = preajustes.find((x) => x.v === v), n = el('input', { className: 'campo', value: v.nombre, maxLength: 30, onblur: () => { v.nombre = n.value.trim() || v.nombre; guarda(); listarVersiones().then(() => refrescarMinis(0)); } }); n.setAttribute('aria-label', 'Nombre de la versión'); n.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); }); q.b.replaceWith(n); n.focus(); n.select(); };
+  const nueva = el('button', { type: 'button', className: 'boton borde', textContent: 'Guardar versión', title: 'Guarda cómo está la foto ahora, para volver cuando quieras', disabled: !id, onclick: async () => { if (l.length >= 20) return avisar('Una foto admite 20 versiones.'); const ya = l.find((v) => iguales(almacen.completar(v.a), ajustes)); if (ya) return avisar(`Así está guardada en «${ya.nombre}».`); let n = l.length + 1; while (l.some((v) => v.nombre === `Versión ${n}`)) n++; l.push({ k: Date.now().toString(36), nombre: `Versión ${n}`, fecha: Date.now(), a: almacen.resumir(ajustes) }); guarda(); await listarVersiones(); refrescarMinis(0); } });
+  cajaPre.replaceChildren(el('div', { className: 'pre-acciones' }, nueva), ...(l.length ? preajustes.map((q) => q.caja) : [el('p', { className: 'nota', textContent: id ? 'Guarda varios revelados de esta foto: color y blanco y negro, o dos recortes. Cada uno queda aquí para volver a él.' : 'Abre una foto de tu disco para guardar versiones.' })])); marcarPreajuste();
 }
 // Referencias: tu foto con el aire de cada imagen guardada, y la imagen en la esquina.
 const muestras = new Map(), pixeles = (im, lado) => { const k = lado / Math.max(im.width, im.height), c = new OffscreenCanvas(Math.max(1, Math.round(im.width * k)), Math.max(1, Math.round(im.height * k))), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, c.width, c.height); return g.getImageData(0, 0, c.width, c.height); };
@@ -242,7 +276,7 @@ async function listarTira() {
   });
   cajaPre.replaceChildren(el('div', { className: 'pre-acciones' }, b('Guardar este', 'Guarda el aspecto de esta foto como preajuste', dialogoPreajuste), b('Importar', 'Tablas .cube y preajustes .xmp', importar)), ...preajustes.map((q) => q.caja)); marcarPreajuste();
 }
-const marcarPreajuste = () => { const s = JSON.stringify(aspecto(ajustes)); for (const q of preajustes) q.b.setAttribute('aria-checked', JSON.stringify(aspecto(vestir(ajustes, q.p))) === s); };
+const marcarPreajuste = () => { if (tiraDe === 'versiones') { for (const q of preajustes) q.b.setAttribute('aria-checked', iguales(almacen.completar(q.v.a), ajustes)); return; } const s = JSON.stringify(aspecto(ajustes)); for (const q of preajustes) q.b.setAttribute('aria-checked', JSON.stringify(aspecto(vestir(ajustes, q.p))) === s); };
 async function aplicarPreajuste(p) { const a = vestir(ajustes, p); await tenerLut(motor, a); ajustes = a; anotar(); reflejar(); }
 function dialogoPreajuste() {
   const n = el('input', { className: 'campo', maxLength: 40, placeholder: 'Nombre' }), luz = el('input', { type: 'checkbox' }), d = el('dialog', { className: 'dialogo' }); n.setAttribute('aria-label', 'Nombre del preajuste');
@@ -268,7 +302,7 @@ function refrescarMinis(espera = 140) {
     const mio = ++turno; if (!motor.foto || !visible || motor.gl.isContextLost()) return;
     imagen = motor.miniatura(ajustes, 256); if (ajustes.textos) { medir = analizar(imagen); pedir(); }
     grafico(); if (curva.visible?.()) curva.histograma(motor.miniatura({ ...ajustes, ...antesDeCurva() }, 160));
-    if (pestana !== 'pelicula') return;
+    if (tiraPlegada) return;
     const SIN = { grano: 0, efecto: '', optica: '', vidrio: '', estrella: 0 };
     if (tiraDe === 'referencias') {
       const base = motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), fuerza = await fuerzaAire();
@@ -280,8 +314,8 @@ function refrescarMinis(espera = 140) {
       }
       return;
     }
-    for (const { p, c } of tiraDe === 'peliculas' ? cuadros : preajustes) {
-      const q = tiraDe === 'peliculas' ? { ...ajustes, pelicula: p.id, intensidad: 100, ...SIN } : { ...vestir(ajustes, p), grano: 0 }; if (tiraDe !== 'peliculas') await tenerLut(motor, q); if (mio !== turno) return;
+    for (const { p, v, c } of tiraDe === 'peliculas' ? cuadros : preajustes) {
+      const q = tiraDe === 'peliculas' ? { ...ajustes, pelicula: p.id, intensidad: 100, ...SIN } : v ? { ...almacen.completar(v.a), grano: 0 } : { ...vestir(ajustes, p), grano: 0 }; if (tiraDe !== 'peliculas') await tenerLut(motor, q); if (mio !== turno) return;
       const img = motor.miniatura(q, 264);
       c.width = img.width; c.height = img.height; c.getContext('2d').putImageData(img, 0, 0);
       await new Promise((r) => setTimeout(r)); if (mio !== turno) return;
@@ -541,7 +575,7 @@ function reflejar() {
   for (const q of cuadros) { const si = q.p === p; q.b.setAttribute('aria-checked', si); q.b.tabIndex = si ? 0 : -1; if (si && motor.foto) q.b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('peli-nombre').textContent = `${p.nombre} ${p.iso}`.trim(); $('peli-nota').textContent = p.nota; $('peli-base').textContent = p.base ? `Datos: ${p.base}.` : '';
   $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, pelicula: ajustes.pelicula, lente: ajustes.lente });
-  if (tiraDe === 'preajustes') marcarPreajuste(); pedir(); refrescarMinis(); prepararIa();
+  if (tiraDe === 'preajustes' || tiraDe === 'versiones') marcarPreajuste(); pedir(); refrescarMinis(); prepararIa();
 }
 /** Pide a la IA lo que necesiten los efectos encendidos, sin parar la interfaz. */
 let preparando = null;
@@ -577,14 +611,15 @@ export async function abrir(f, base) {
     motor.cargar(l.img, l.color); mascaras.olvidar(); perfil = motor.perfil = l.perfil; meta = l.meta ?? {}; medir = null;
     if (pesada) avisar('');
     if (l.reducida) avisar(`La foto supera el tamaño que admite la tarjeta gráfica. Se trabaja a ${l.img.width} × ${l.img.height}.`);
+    if (otra && archivo?.id) { historias.delete(archivo.id); historias.set(archivo.id, { historia, punto }); if (historias.size > FOTOS_CON_HISTORIA) historias.delete(historias.keys().next().value); }
     archivo = f; nombre = titulo; document.body.classList.remove('vacia');
-    if (otra) { ajustes = guardada ?? { ...AJUSTES, pelicula: ajustes.pelicula, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
+    if (otra) { ajustes = guardada ?? { ...AJUSTES, pelicula: ajustes.pelicula, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; const h = f.id && historias.get(f.id); if (h && guardada && iguales(h.historia[h.punto], ajustes)) ({ historia, punto } = h); vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
   } catch (e) {
     console.error(e); if (mio === turnoFoto) avisar(`No se pudo abrir «${titulo}». ${pesada ? e?.message ?? e : 'Puede estar dañado o tener un formato no compatible.'}`);
     return false;
   }
   l.img.close?.(); if (ajustes.textos) medir = analizar(motor.miniatura(ajustes, 256));
-  ficha(); reflejar(); refrescarMinis(0); completa = l.rapida ? completar(mio, l.color) : Promise.resolve(); eventos.dispatchEvent(new CustomEvent('abierta', { detail: f })); return true;
+  ficha(); reflejar(); if (otra && tiraDe === 'versiones') await listarVersiones(); refrescarMinis(0); completa = l.rapida ? completar(mio, l.color) : Promise.resolve(); eventos.dispatchEvent(new CustomEvent('abierta', { detail: f })); return true;
 }
 /** El RAW se ve enseguida a media resolución; aquí llega el resto, sin mover la vista. */
 async function completar(mio, color) {
@@ -600,19 +635,48 @@ $('selector').onchange = (e) => { const f = e.target.files[0]; if (f) abrir(f); 
 $('prueba').onclick = async () => abrir(new File([await imagenDePrueba()], 'Imagen de prueba.png'));
 
 // ---- Exportar ----
-const salida = $('salida'), bExportar = $('exportar'); let prefs = { formato: 'jpg', lado: 0, calidad: 95, datos: true, destino: '', fuerza: 2 };
+const salida = $('salida'), bExportar = $('exportar'); let prefs = { formato: 'jpg', lado: 0, calidad: 95, datos: true, destino: '', fuerza: 2, perfil: 'srgb', firma: true, patron: PATRON, marca: { ...MARCA } };
 export const opcionesSalida = () => prefs;
 /** Opciones de exportación; las comparten esta sala y la biblioteca. */
 export function crearOpcionesSalida(caja, titulo, hacer) {
-  const guarda = () => { almacen.cargar('preferencias', {}).then((p) => { p.salida = prefs; almacen.guardar('preferencias'); }); poner(); };
+  const guarda = () => { almacen.cargar('preferencias', {}).then((p) => { p.salida = prefs; almacen.guardar('preferencias'); }); poner(); }, k = titulo.length;
   const f = opciones('Formato', Object.entries(FORMATOS).map(([k, v]) => [k, v.nombre]), (v) => { prefs.formato = v; guarda(); }), nota = el('p', { className: 'nota' });
   const t = opciones('Lado largo', [[0, 'Completo'], [4096, '4096'], [2048, '2048'], [1080, '1080']], (v) => { prefs.lado = v; guarda(); });
   const n = opciones('Nitidez final', [['', 'No'], ...Object.entries(DESTINOS).map(([k, v]) => [k, v.nombre])], (v) => { prefs.destino = v; guarda(); }), c = opciones('Cantidad', [[1, 'Suave'], [2, 'Media'], [3, 'Alta']], (v) => { prefs.fuerza = v; guarda(); });
   n.caja.title = 'Un último toque para el tamaño elegido. Se suma a la nitidez del revelado';
-  const q = deslizador({ id: `calidad-${titulo.length}`, nombre: 'Calidad', min: 50, max: 100, inicial: 95 }, (v) => { prefs.calidad = v; }, guarda), d = el('input', { type: 'checkbox', onchange: () => { prefs.datos = d.checked; guarda(); } }), b = boton(titulo, hacer, 'boton principal ancho');
-  const poner = () => { f.poner(prefs.formato); t.poner(prefs.lado); n.poner(prefs.destino); c.poner(prefs.fuerza); c.caja.hidden = !prefs.destino; q.poner(prefs.calidad); q.caja.hidden = prefs.formato !== 'jpg'; d.checked = prefs.datos; nota.textContent = FORMATOS[prefs.formato].detalle; };
-  caja.append(f.caja, nota, t.caja, n.caja, c.caja, q.caja, el('label', { className: 'casilla' }, d, 'Incluir datos de cámara, sin ubicación'), b); poner(); return { poner, boton: b };
+  const q = deslizador({ id: `calidad-${k}`, nombre: 'Calidad', min: 50, max: 100, inicial: 95 }, (v) => { prefs.calidad = v; }, guarda), casilla = (texto, campo) => { const i = el('input', { type: 'checkbox', onchange: () => { prefs[campo] = i.checked; guarda(); } }), x = el('span', { textContent: texto }); return { i, x, caja: el('label', { className: 'casilla' }, i, x) }; };
+  const d = casilla('Incluir datos de cámara, sin ubicación', 'datos'), au = casilla('', 'firma'), b = boton(titulo, hacer, 'boton principal ancho');
+  const perfil = opciones('Color', Object.entries(PERFILES).map(([k, v]) => [k, v.nombre]), (v) => { prefs.perfil = v; guarda(); }), notaP = el('p', { className: 'nota' });
+  // Nombre del archivo
+  const patron = el('input', { className: 'campo', maxLength: 120, spellcheck: false, oninput: () => { prefs.patron = patron.value; guarda(); } }), ejemplo = el('p', { className: 'nota' }); patron.setAttribute('aria-label', 'Nombre del archivo');
+  const mete = el('div', { className: 'claves' }, ...CLAVES.map(([c, t]) => el('button', { type: 'button', className: 'opcion', textContent: c, title: t, onclick: () => { const i = patron.selectionStart ?? patron.value.length, z = patron.selectionEnd ?? i; patron.setRangeText(`{${c}}`, i, z, 'end'); prefs.patron = patron.value; guarda(); patron.focus(); } })));
+  // Marca de agua
+  const M = () => (prefs.marca = { ...MARCA, ...prefs.marca }), muestra = el('canvas', { width: 480, height: 300, className: 'muestra-marca' }), tipo = opciones('', [['', 'No'], ['texto', 'Texto'], ['logo', 'Logo']], (v) => { M().tipo = v; if (v === 'texto' && !prefs.marca.texto) prefs.marca.texto = firmaDe.nombre || ''; guarda(); });
+  const texto = el('input', { className: 'campo', maxLength: 80, placeholder: '© Tu nombre', oninput: () => { M().texto = texto.value; guarda(); } }); texto.setAttribute('aria-label', 'Texto de la marca');
+  const archivo = el('input', { type: 'file', accept: 'image/png,image/webp,image/jpeg', hidden: true, onchange: async () => { const a = archivo.files[0]; archivo.value = ''; if (!a) return; try { const im = await createImageBitmap(a), e = Math.min(1, 1200 / Math.max(im.width, im.height)), l = new OffscreenCanvas(Math.max(1, Math.round(im.width * e)), Math.max(1, Math.round(im.height * e))), g = l.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, l.width, l.height); const r = new FileReader(); r.onload = () => { M().logo = r.result; guarda(); }; r.readAsDataURL(await l.convertToBlob({ type: 'image/png' })); } catch { avisar('No se puede leer esa imagen.'); } } });
+  const elige = boton('Elegir logo…', () => archivo.click(), 'boton borde'), sitio = el('div', { className: 'sitios' }, ...SITIOS.map(([v, n]) => { const q = el('button', { type: 'button', title: n, onclick: () => { M().sitio = v; guarda(); } }); q.dataset.v = v; q.setAttribute('aria-label', n); q.setAttribute('role', 'radio'); return q; })); sitio.setAttribute('role', 'radiogroup'); sitio.setAttribute('aria-label', 'Dónde va la marca');
+  const tam = deslizador({ id: `marca-tam-${k}`, nombre: 'Tamaño', min: 4, max: 100, inicial: 20, texto: (v) => `${v} %` }, (v) => { M().tam = v; pintaMuestra(); }, guarda), alfa = deslizador({ id: `marca-alfa-${k}`, nombre: 'Opacidad', min: 5, max: 100, inicial: 80, texto: (v) => `${v} %` }, (v) => { M().alfa = v; pintaMuestra(); }, guarda), tono = opciones('Color', [['claro', 'Claro'], ['oscuro', 'Oscuro']], (v) => { M().tono = v; guarda(); });
+  let turno = 0; async function pintaMuestra() { const mio = ++turno, q = await prepararMarca(M()).catch(() => null); if (mio !== turno) return; const g = muestra.getContext('2d'), im = motor.foto && $('lienzo').width ? motor.miniatura({ ...ajustes, grano: 0 }, 480) : null; const W = (muestra.width = im?.width ?? 480), H = (muestra.height = im?.height ?? 300); if (im) g.putImageData(im, 0, 0); else { const d = g.createLinearGradient(0, 0, W, H); d.addColorStop(0, '#7f8f9c'); d.addColorStop(1, '#c9b8a2'); g.fillStyle = d; g.fillRect(0, 0, W, H); } if (q) pintarMarca(g, q, W, H); }
+  const cosas = el('div', { className: 'hueco' }, muestra, texto, el('div', { className: 'fila' }, elige, archivo), el('div', { className: 'opciones' }, el('span', { textContent: 'Dónde' }), sitio), tam.caja, alfa.caja, tono.caja);
+  const pliega = (t, ...x) => { const r = el('span'), q = el('details', { className: 'mas-salida' }, el('summary', {}, el('b', { textContent: t }), r), ...x); return { caja: q, r }; }, pN = pliega('Nombre', patron, mete, ejemplo), pM = pliega('Marca de agua', tipo.caja, cosas), pC = pliega('Perfil de color', perfil.caja, notaP);
+  pM.caja.addEventListener('toggle', () => { if (pM.caja.open) pintaMuestra(); });
+  const poner = () => {
+    f.poner(prefs.formato); t.poner(prefs.lado); n.poner(prefs.destino); c.poner(prefs.fuerza); c.caja.hidden = !prefs.destino; q.poner(prefs.calidad); q.caja.hidden = !['jpg', 'webp'].includes(prefs.formato); d.i.checked = prefs.datos; nota.textContent = FORMATOS[prefs.formato].detalle;
+    au.i.checked = prefs.firma; au.x.textContent = firmaDe.nombre || firmaDe.derechos ? `Firmar como ${firmaDe.nombre || firmaDe.derechos}` : 'Firmar con tu nombre'; au.caja.title = firmaDe.nombre ? 'Guarda la autoría dentro del archivo' : 'Escribe antes tu nombre en Preferencias › Autoría'; au.i.disabled = !firmaDe.nombre && !firmaDe.derechos;
+    perfil.poner(prefs.perfil); notaP.textContent = PERFILES[prefs.perfil].detalle; pC.r.textContent = PERFILES[prefs.perfil].nombre;
+    if (document.activeElement !== patron) patron.value = prefs.patron; const x = nombrar(prefs.patron, { original: nombre.replace(/\.[^.]+$/, '') || 'IMG_0042', pelicula: porId(ajustes.pelicula).neutra ? '' : porId(ajustes.pelicula).nombre, fecha: meta?.fecha || '2026-05-14', numero: 1, autor: firmaDe.nombre }); ejemplo.textContent = `${x}.${prefs.formato}`; pN.r.textContent = prefs.patron === PATRON ? '' : x;
+    const m = M(); tipo.poner(m.tipo); cosas.hidden = !m.tipo; texto.hidden = tono.caja.hidden = m.tipo !== 'texto'; elige.hidden = m.tipo !== 'logo'; elige.textContent = m.logo ? 'Cambiar logo…' : 'Elegir logo…'; if (document.activeElement !== texto) texto.value = m.texto; for (const q of sitio.children) q.setAttribute('aria-checked', q.dataset.v === m.sitio); tam.poner(m.tam); alfa.poner(m.alfa); tono.poner(m.tono); pM.r.textContent = { '': 'No', texto: m.texto, logo: m.logo ? 'Logo' : 'Sin logo' }[m.tipo]; if (pM.caja.open) pintaMuestra();
+  };
+  caja.classList.add('de-salida'); caja.append(f.caja, nota, t.caja, n.caja, c.caja, q.caja, pN.caja, pM.caja, pC.caja, d.caja, au.caja, b); poner();
+  return { async poner() { firmaDe = (await almacen.cargar('preferencias', {})).autor ?? {}; poner(); }, boton: b };
 }
+let firmaDe = {};
+/** Lo que necesita `FORMATOS[…].hacer` según las preferencias: perfil, autoría y marca de agua incluidos. */
+export async function salidaPara(m, a, capa, suMeta) {
+  const agua = await prepararMarca(prefs.marca), firma = prefs.firma ? { autor: firmaDe.nombre, derechos: firmaDe.derechos } : {};
+  return { lado: prefs.lado, calidad: prefs.calidad, nitidez: nitidezFinal(prefs), perfil: prefs.perfil, icc: await nativo.perfilDe(prefs.perfil), capa: conMarca(capa, agua, m.salida(a)), meta: { ...(prefs.datos ? suMeta : null), ...firma } };
+}
+export const nombreSalida = (original, pelicula, suMeta, numero = 1, total = 1) => `${nombrar(prefs.patron, { original: original.replace(/\.[^.]+$/, ''), pelicula: pelicula && !porId(pelicula).neutra ? porId(pelicula).nombre : '', fecha: suMeta?.fecha ?? '', numero, total, autor: firmaDe.nombre ?? '' })}.${prefs.formato}`;
 const menu = crearOpcionesSalida(salida, 'Guardar foto', () => { abrirMenu(false); exportar(); });
 function abrirMenu(si) { salida.hidden = !si; bExportar.setAttribute('aria-expanded', si); if (si) { menu.poner(); menu.boton.focus(); } }
 bExportar.onclick = () => abrirMenu(salida.hidden);
@@ -620,11 +684,11 @@ salida.addEventListener('keydown', (e) => { if (e.key === 'Escape') { abrirMenu(
 addEventListener('pointerdown', (e) => { if (!salida.hidden && !e.target.closest('.menu')) abrirMenu(false); });
 export async function exportar(ext = prefs.formato) {
   if (exportando || !motor.foto) return;
-  const f = FORMATOS[ext], pelo = porId(ajustes.pelicula).nombre; exportando = true;
+  const f = FORMATOS[ext]; exportando = true;
   try {
-    const blob = await nativo.guardarComo(`${nombre.replace(/\.[^.]+$/, '')} - ${pelo}.${ext}`, async () => {
+    const blob = await nativo.guardarComo(nombreSalida(nombre, ajustes.pelicula, meta).replace(/\w+$/, ext), async () => {
       bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
-      return f.hacer(motor, ajustes, { lado: prefs.lado, calidad: prefs.calidad, nitidez: nitidezFinal(prefs), meta: prefs.datos ? meta : null, icc: await nativo.perfilSrgb(), capa: capaDe(ajustes, motor.salida(ajustes), info()), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
+      return f.hacer(motor, ajustes, { ...(await salidaPara(motor, ajustes, capaDe(ajustes, motor.salida(ajustes), info()), meta)), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
     if (blob) avisar(`Exportada en ${f.nombre} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB).`);
   } catch (e) { console.error(e); avisar(`No se pudo exportar. ${e?.message ?? e}`); } finally { exportando = false; bExportar.disabled = $('abrir').disabled = false; bExportar.textContent = 'Exportar'; pedir(); }
@@ -733,7 +797,7 @@ export function tecla(e) {
   if (!motor.foto || e.altKey) return;
   if (k === ' ' && e.target === lienzo) { e.preventDefault(); espacio = true; }
   if (e.repeat) return;
-  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 'j') alternarAvisos(); if (k === 'o' && pestana === 'zonas') ctxZ.ver(!verZona); if (k === '0') entera(); if (k === '1') acercar(1);
+  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 't') plegarTira(!tiraPlegada); if (k === 'j') alternarAvisos(); if (k === 'o' && pestana === 'zonas') ctxZ.ver(!verZona); if (k === '0') entera(); if (k === '1') acercar(1);
   if (k === 'escape' && herramienta) tomar(null);
 }
 addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'a') verAntes(false); if (e.key === ' ') espacio = false; });
@@ -747,6 +811,6 @@ export const ajustesActuales = () => ajustes;
 /** Aplica desde fuera (por ejemplo, al pegar un revelado en la biblioteca). */
 export const ponerAjustes = (a) => aplicar(a);
 export async function iniciar() {
-  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; plegar(p.apartados); irASub('efectos', 'lente'); await prepararTira(p); irA('pelicula'); reflejar();
+  await cargarPeliculas(); const p = await almacen.cargar('preferencias', {}); prefs = { ...prefs, ...p.salida }; firmaDe = p.autor ?? {}; if (!FORMATOS[prefs.formato]) prefs.formato = 'jpg'; if (!PERFILES[prefs.perfil]) prefs.perfil = 'srgb'; plegar(p.apartados); irASub('efectos', 'lente'); plegarTira(!!p.tiraPlegada, false); ponerAncho(p.anchoPanel); await prepararTira(p); irA('pelicula'); reflejar();
 }
-export const medicion = { autoRevelar, enderezarAuto, balanceAuto, curva, restaurar, irASub, limpiarRuido, aplicarPreajuste, verTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };
+export const medicion = { autoRevelar, enderezarAuto, balanceAuto, curva, restaurar, irASub, limpiarRuido, aplicarPreajuste, verTira, plegarTira, asas: () => asas(mostrados(), medidas()), herramienta: () => herramienta, motor, vista, mascaras, irA, mover, soltar, detectarCaras, detectarSujeto, completa: () => completa, ajustes: () => ajustes, poner: (a) => aplicar(a), tomar, FORMATOS, EFECTOS, dibujar, perfil: () => perfil, meta: () => meta, info };

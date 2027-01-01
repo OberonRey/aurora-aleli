@@ -39,6 +39,7 @@
     </div>
   </div>
   <div class="herramientas" id="barra-sala" hidden></div>
+  <button class="boton icono" id="preferencias" type="button" title="Preferencias y atajos (F1)" aria-label="Preferencias y atajos"><svg viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4M8 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></svg></button>
   <button class="boton icono cambia-tema" id="tema" type="button"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M3 7.500h14M14 5.750h.01"/></svg></button>
 </header>
 
@@ -58,6 +59,7 @@
     </section>
     <p class="archivo con-foto" id="archivo"></p>
     <div class="vecinas con-foto" id="vecinas" role="group" aria-label="Fotos de la biblioteca" hidden>
+      <span id="marcador"></span>
       <button type="button" id="previa" title="Foto anterior (←)" aria-label="Foto anterior"><svg viewBox="0 0 20 20"><path d="M12 5 7 10l5 5"/></svg></button>
       <output id="puesto"></output>
       <button type="button" id="siguiente" title="Foto siguiente (→)" aria-label="Foto siguiente"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>

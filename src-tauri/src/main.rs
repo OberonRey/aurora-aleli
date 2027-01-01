@@ -5,6 +5,7 @@ use libz_sys as _; // LibRaw la necesita para los DNG comprimidos
 mod biblioteca;
 mod correccion;
 mod caras;
+mod copias;
 mod compartir;
 mod foto;
 mod ia;
@@ -229,6 +230,25 @@ fn guardar_datos(nombre: String, texto: String, b: State<'_, Biblioteca>) -> Res
     b.guardar_datos(&nombre, &texto)
 }
 
+#[tauri::command(async)]
+fn copias_lista(b: State<'_, Biblioteca>) -> Vec<Value> {
+    copias::lista(&b.raiz)
+}
+#[tauri::command(async)]
+fn copia_guardar(b: State<'_, Biblioteca>) -> Result<Option<String>, String> {
+    let Some(d) = rfd::FileDialog::new().set_title("Dónde guardar la copia").pick_folder() else { return Ok(None) };
+    copias::guardar_en(&b.raiz, &d).map(Some)
+}
+/// Recupera una copia automática por su nombre o, sin nombre, la carpeta que elija el usuario.
+#[tauri::command(async)]
+fn copia_recuperar(nombre: String, b: State<'_, Biblioteca>) -> Result<Option<Value>, String> {
+    let d = if nombre.is_empty() {
+        let Some(d) = rfd::FileDialog::new().set_title("Elige la carpeta de la copia").pick_folder() else { return Ok(None) };
+        d
+    } else { copias::de_lista(&b.raiz, &nombre).ok_or("Esa copia ya no existe.")? };
+    copias::recuperar(&b, &d).map(Some)
+}
+
 // ---- Guardar ----
 #[tauri::command(async)]
 fn elegir_destino(nombre: String, extension: String, rutas: State<'_, Rutas>) -> bool {
@@ -251,7 +271,7 @@ fn guardar(request: Request<'_>, rutas: State<'_, Rutas>, b: State<'_, Bibliotec
     use std::io::Write;
     let ruta = rutas.destino.lock().unwrap().clone().ok_or("No se eligió dónde guardar.")?;
     let original = rutas.foto.lock().unwrap().as_deref().is_some_and(|p| mismo_archivo(p, &ruta))
-        || biblioteca::id_de(&ruta).is_some_and(|i| b.ruta(&i).is_some_and(|p| mismo_archivo(&p, &ruta)));
+        || b.clave(&ruta).is_some_and(|i| b.ruta(&i).is_some_and(|p| mismo_archivo(&p, &ruta)));
     if original {
         return Err("Elige otro nombre: ese es un archivo original.".into());
     }
@@ -300,8 +320,13 @@ fn copiar_fotos(fotos: Vec<(String, String)>, rutas: State<'_, Rutas>, b: State<
     Ok(n)
 }
 #[tauri::command]
-fn perfil_srgb() -> Result<Response, String> {
-    let mut p = moxcms::ColorProfile::new_srgb();
+fn perfil_color(cual: &str) -> Result<Response, String> {
+    let mut p = match cual {
+        "srgb" => moxcms::ColorProfile::new_srgb(),
+        "p3" => moxcms::ColorProfile::new_display_p3(),
+        "adobe" => moxcms::ColorProfile::new_adobe_rgb(),
+        _ => return Err("Perfil desconocido.".into()),
+    };
     p.cicp = None;
     p.encode().map(Response::new).map_err(|e| format!("{e:?}"))
 }
@@ -365,6 +390,7 @@ fn main() {
     let rutas = Rutas::default();
     *rutas.foto.lock().unwrap() = a.get(1).map(PathBuf::from).filter(|p| p.is_file());
     let raiz = biblioteca::raiz_datos();
+    copias::diaria(&raiz);
     // Las miniaturas dejan libre medio procesador para que la ventana siga fluida.
     let hilos = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2));
     let pool = rayon::ThreadPoolBuilder::new().num_threads(hilos).build().expect("no se pudieron crear los hilos");
@@ -411,7 +437,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             elegir_foto, foto_inicial, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
             listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, leer_datos, guardar_datos,
-            elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_srgb,
+            copias_lista, copia_guardar, copia_recuperar,
+            elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_color,
             ia_estado, ia_mirar, ia_soltar
         ])
         .run(tauri::generate_context!())

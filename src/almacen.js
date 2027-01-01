@@ -2,10 +2,12 @@
 import * as nativo from './nativo.js';
 import { AJUSTES } from './motor/motor.js';
 
-const datos = {}, relojes = {}; let quejarse = () => {};
+const datos = {}, relojes = {}; let quejarse = () => {}, quieto = false;
+/** Deja de guardar: al recuperar una copia, lo que hay en memoria ya no vale. */
+export const congelar = () => { quieto = true; };
 export const alFallar = (f) => { quejarse = f; };
 export async function cargar(nombre, defecto) { if (!(nombre in datos)) datos[nombre] = (await nativo.leerDatos(nombre)) ?? defecto; return datos[nombre]; }
-const escribir = async (n) => { clearTimeout(relojes[n]); delete relojes[n]; try { await nativo.guardarDatos(n, datos[n]); } catch (e) { console.error(e); quejarse(`No se pudieron guardar los cambios. ${e?.message ?? e}`); } };
+const escribir = async (n) => { clearTimeout(relojes[n]); delete relojes[n]; if (quieto) return; try { await nativo.guardarDatos(n, datos[n]); } catch (e) { console.error(e); quejarse(`No se pudieron guardar los cambios. ${e?.message ?? e}`); } };
 export function guardar(nombre) { clearTimeout(relojes[nombre]); relojes[nombre] = setTimeout(escribir, 350, nombre); }
 export const vaciar = () => Promise.all(Object.keys(relojes).map(escribir));
 addEventListener('pagehide', vaciar);

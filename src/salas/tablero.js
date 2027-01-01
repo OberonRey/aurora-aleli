@@ -6,8 +6,10 @@ import { azar } from '../capa.js';
 import { elegirFotos } from './biblioteca.js';
 import { imagen, olvidarImagenes } from './mockups.js';
 
-const FONDOS = ['#1b1b1b', '#eeebe4', '#c9c2b4', '#3c4a44', '#4b3a36'], NOTAS = ['#f4e9a8', '#f3cfc4', '#cfe0d2', '#cbd8e8', '#f7f5f0'];
-const nuevo = () => ({ id: Date.now().toString(36), nombre: 'Tablero nuevo', fondo: FONDOS[0], piezas: [] });
+const FONDOS = ['#fff1e6', '#1b1b1b', '#eeebe4', '#c9c2b4', '#3c4a44', '#4b3a36'], NOTAS = ['#f4e9a8', '#f3cfc4', '#cfe0d2', '#cbd8e8', '#f7f5f0'];
+/** Un tablero nuevo toma el fondo del tema: crema en el retro y gris en el oscuro. */
+const delTema = () => (document.documentElement.dataset.tema === 'retro' ? '#fff1e6' : '#1b1b1b');
+const nuevo = () => ({ id: Date.now().toString(36), nombre: 'Tablero nuevo', fondo: delTema(), piezas: [] });
 /** Colores que resumen una imagen, por medias móviles (k-means) en una muestra pequeña. */
 export function paleta(img, n = 5) {
   const c = new OffscreenCanvas(48, 48), g = c.getContext('2d'); g.drawImage(img, 0, 0, 48, 48); const d = g.getImageData(0, 0, 48, 48).data, p = []; for (let i = 0; i < d.length; i += 4) p.push([d[i], d[i + 1], d[i + 2]]);
@@ -19,7 +21,7 @@ export function paleta(img, n = 5) {
 const matiz = (h) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m; if (d < 0.06) return 7 + M; return (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4); };
 
 export async function montar(raiz, barra, { avisar }) {
-  const datos = await almacen.cargar('tableros', { actual: 0, lista: [nuevo()] }); if (!datos.lista.length) datos.lista.push(nuevo());
+  const datos = await almacen.cargar('tableros', { actual: 0, lista: [nuevo()] }); if (!datos.lista.length) datos.lista.push(nuevo()); for (const t of datos.lista) if (!t.piezas.length && ['#1b1b1b', '#fff1e6'].includes(t.fondo)) t.fondo = delTema();
   let sel = new Set(), vista = { x: 0, y: 0, z: 1 }, historia = [], futuro = [], foto0 = ''; const T = () => datos.lista[datos.actual] ?? datos.lista[(datos.actual = 0)], nodos = new Map();
   const mesa = el('div', { className: 'tablero', tabIndex: 0 }), plano = el('div', { className: 'plano' }), vacio = el('div', { className: 'vacio' }, el('h2', { textContent: 'Reúne lo que te inspira' }), el('p', { textContent: 'Añade fotos, notas y paletas. Muévelas, cámbialas de tamaño y gíralas.' })); mesa.append(plano, vacio); mesa.setAttribute('aria-label', 'Tablero. Flechas para mover lo elegido, Supr para quitarlo'); mesa.setAttribute('role', 'application'); raiz.append(mesa);
   const cual = el('select', { className: 'campo', ariaLabel: 'Tablero', onchange: () => { if (cual.value === '+') { datos.lista.push(nuevo()); datos.actual = datos.lista.length - 1; } else datos.actual = +cual.value; cambia(); } }), nombre = el('input', { className: 'campo', ariaLabel: 'Nombre del tablero', maxLength: 60, oninput: () => { T().nombre = nombre.value; almacen.guardar('tableros'); lista(); } });

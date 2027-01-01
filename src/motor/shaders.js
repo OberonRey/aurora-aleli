@@ -26,6 +26,18 @@ vec3 codificar(vec3 c) {
 
 `;
 
+// Del sRGB de la foto acabada al perfil del archivo. `fuera` es el color que no cabe en sRGB y sí en uno más amplio.
+const PERFIL = `
+uniform int u_perfil;
+uniform mat3 u_aPerfil;
+vec3 aPerfil(vec3 y, vec3 fuera) {
+  if (u_perfil == 0) return y;
+  vec3 l = clamp(y, 0.0, 1.0); l = mix(l / 12.92, pow((l + 0.055) / 1.055, vec3(2.4)), step(0.04045, l));
+  l = max(u_aPerfil * (l + fuera), 0.0);
+  return u_perfil == 1 ? codificar(l) : pow(min(l, 1.0), vec3(256.0 / 563.0));
+}
+`;
+
 export const COMUN = `#version 300 es
 precision highp float;
 precision highp int;
@@ -216,6 +228,7 @@ uniform float u_paso;      // píxeles de foto por píxel de salida
 uniform float u_alto;      // > 0: invierte el eje vertical (pantalla)
 uniform float u_corte;     // a la izquierda se ve el original
 uniform vec3 u_fondo;
+${PERFIL}
 uniform mat3 u_curvaASrgb;
 uniform int u_trama;       // 1: difumina el paso a 8 bits
 
@@ -384,13 +397,14 @@ vec3 saturar(vec3 c, float s) {
   return Ai * (l * l * l);
 }
 void main() {
+  vec3 fuera = vec3(0.0);
   vec2 f = gl_FragCoord.xy;
   if (u_alto > 0.0) f.y = u_alto - f.y;
   vec2 px = (f + u_desp) * u_paso - u_origen;
   vec4 capa = u_conCapa ? texelFetch(u_capa, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
-  if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(u_fondo * (1.0 - capa.a) + capa.rgb, 1.0); return; }
+  if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(aPerfil(u_fondo * (1.0 - capa.a) + capa.rgb, vec3(0.0)), 1.0); return; }
 
-  if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(u_fondo, 1.0); return; } }
+  if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(aPerfil(u_fondo, vec3(0.0)), 1.0); return; } }
   vec3 y;
   if (f.x >= u_corte) {
     vec3 x = u_conOptica ? ajustada(texelFetch(u_cruda, ivec2(gl_FragCoord.xy), 0).rgb) : escena(px, u_paso);
@@ -421,6 +435,7 @@ void main() {
       x += u_halo * (cerca * vec3(1.0, 0.27, 0.05) + lejos * vec3(0.85, 0.13, 0.02));
     }
     vec3 limpia = aPantalla(x * exp2(u_copia));
+    if (u_perfil != 0) fuera = (limpia - clamp(limpia, 0.0, 1.0)) * (u_neutra ? 1.0 : 1.0 - u_intensidad) * min(u_saturacion, 1.0) * (u_conLut ? 1.0 - u_fuerzaLut : 1.0);
     if (u_neutra) y = limpia;
     else { vec3 f = u_datos ? peliculaDatos(x * u_negativo.x, px) : pelicula(x * u_negativo.x, px); if (u_velo.w != 0.0) f = caracter(f); y = mix(limpia, f, u_intensidad); }
     if (u_saturacion != 1.0 || u_conMezcla || u_conColor) y = saturar(y, u_saturacion);
@@ -450,7 +465,7 @@ void main() {
     float m = enZona(u_verZona, s, textureLod(u_locales, vec3(s, u_verZona < 4 ? 1.0 : 2.0), 0.0)[u_verZona % 4], luzDe(l), b.w - b.x, tinteDe(x, l));
     y = mix(y, vec3(0.96, 0.16, 0.20) * (0.35 + 0.65 * dot(y, vec3(0.2126, 0.7152, 0.0722))), 0.72 * m);
   }
-  sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
+  sale = vec4(aPerfil(y * (1.0 - capa.a) + capa.rgb, fuera * (1.0 - capa.a)), 1.0);
 }`;
 
 // ---- Zonas: luz, su cuadrado y el canal más oscuro, a tamaño de rejilla. También sirve de cuentagotas ----
@@ -639,6 +654,7 @@ uniform sampler2D u_baja, u_capa;
 uniform vec2 u_tam, u_origen, u_desp, u_tamB;
 uniform float u_paso, u_alto, u_fuerza;
 uniform vec3 u_fondo;
+${PERFIL}
 uniform bool u_conCapa;
 uniform int u_tipo, u_trama, u_modelo;
 uniform float u_semilla;
@@ -733,7 +749,7 @@ void main() {
     y = clamp(mix(B(p), e, u_fuerza), 0.0, 1.0);
     if (u_trama == 1) { uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r); y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0; }
   }
-  sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
+  sale = vec4(aPerfil(y * (1.0 - capa.a) + capa.rgb, vec3(0.0)), 1.0);
 }`;
 
 // Copia reducida en tonos visibles, para separar poro, mancha y volumen.

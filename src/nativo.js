@@ -70,13 +70,18 @@ export const guardarReferencia = async (id, blob) => pide('guardar_referencia', 
 export const leerDatos = async (nombre) => JSON.parse(esPrograma ? await pide('leer_datos', { nombre }) : localStorage.getItem(`aurora-${nombre}`) ?? 'null');
 export const guardarDatos = async (nombre, valor) => { const texto = JSON.stringify(valor); if (esPrograma) await pide('guardar_datos', { nombre, texto }); else localStorage.setItem(`aurora-${nombre}`, texto); };
 
+export const listaCopias = () => pide('copias_lista');
+export const guardarCopia = () => pide('copia_guardar');
+export const recuperarCopia = (nombre) => pide('copia_recuperar', { nombre });
+
 export const elegirDestino = (nombre, extension) => pide('elegir_destino', { nombre, extension });
 /** Envía el archivo por trozos: un libro o un TIFF grande no necesita estar entero en memoria dos veces. */
 export async function guardar(blob) { const T = 1 << 25; let r; for (let i = 0; i === 0 || i < blob.size; i += T) r = await pide('guardar', await bytes(blob.slice(i, i + T)), { primera: i === 0 ? 1 : 0, ultima: i + T >= blob.size ? 1 : 0 }); return r; }
 export const elegirCarpetaDestino = () => pide('elegir_carpeta_destino');
 export const guardarEnCarpeta = async (nombre, blob) => pide('guardar_en_carpeta', await bytes(blob), { nombre });
 export const copiarFotos = (fotos) => pide('copiar_fotos', { fotos });
-let icc; export const perfilSrgb = async () => (icc ??= esPrograma ? new Uint8Array(await pide('perfil_srgb')) : null);
+const icc = {}; export const perfilDe = async (cual = 'srgb') => (icc[cual] ??= esPrograma ? new Uint8Array(await pide('perfil_color', { cual })) : null);
+export const perfilSrgb = () => perfilDe('srgb');
 
 /** Guarda un archivo donde elija el usuario. Devuelve false si cancela. `hacer()` crea el contenido después de elegir. */
 export async function guardarComo(nombre, hacer) {

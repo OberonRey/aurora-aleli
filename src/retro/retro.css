@@ -44,12 +44,12 @@
 [data-tema="retro"] .boton.principal:disabled { background: #fdf1f1; color: #6f7ca3; filter: none; }
 
 /* Ventanas */
-[data-tema="retro"] .revelar { gap: 12px; padding: 2px 14px 14px 12px; grid-template-columns: minmax(0, 1fr) 340px 74px; }
+[data-tema="retro"] .revelar { gap: 12px; padding: 2px 14px 14px 12px; grid-template-columns: minmax(0, 1fr) min(var(--ancho-panel, 380px), 44vw) 74px; }
 [data-tema="retro"] .mesa { border-radius: 10px; }
 [data-tema="retro"] body:not(.vacia) .mesa { background: linear-gradient(135deg, #ffe98f, #ffc750); box-shadow: var(--pila); }
 [data-tema="retro"] body:not(.vacia) .mesa :is(#lienzo, #sobre) { inset: 42px 9px 9px; width: calc(100% - 18px); height: calc(100% - 51px); border-radius: 5px; box-shadow: 0 0 0 1.5px var(--azul); }
 [data-tema="retro"] body:not(.vacia) .mesa::before { content: ""; position: absolute; inset: 0 0 auto; height: 33px; border-radius: 10px 10px 0 0; background: var(--titulo); box-shadow: 0 2px 0 var(--azul); }
-[data-tema="retro"] .mesa .archivo { left: 10px; right: 170px; top: 0; bottom: auto; max-width: none; padding: 0 0 0 26px; background: url(estrella.svg) 0 50% / 18px no-repeat; color: #fff; font: 600 13px/33px var(--rotulo); }
+[data-tema="retro"] .mesa .archivo { left: 10px; right: 356px; top: 0; bottom: auto; max-width: none; padding: 0 0 0 26px; background: url(estrella.svg) 0 50% / 18px no-repeat; color: #fff; font: 600 13px/33px var(--rotulo); }
 [data-tema="retro"] .vecinas { right: 6px; top: 4px; bottom: auto; gap: 4px; background: none; color: #fff; font-weight: 600; }
 [data-tema="retro"] .vecinas button { width: 26px; height: 25px; border-radius: 5px; background: #fff; color: var(--azul); box-shadow: inset 0 0 0 1.5px var(--azul); }
 [data-tema="retro"] .vecinas button:hover:not(:disabled) { background: var(--sol); }
@@ -116,7 +116,7 @@
 [data-tema="retro"] .barra .nombre { width: 140px !important; }
 [data-tema="retro"] .lateral .opcion { padding: 0 5px; }
 [data-tema="retro"] .lateral .colores { gap: 5px; }
-[data-tema="retro"] .lateral .colores button { width: 20px; height: 20px; }
+[data-tema="retro"] .lateral .colores button { width: 24px; height: 24px; }
 [data-tema="retro"] .casilla:has(:disabled) { color: #6f7ca3; }
 [data-tema="retro"] :is(.colores, .familias) button { border-radius: 6px; box-shadow: 0 0 0 1.5px var(--azul); }
 [data-tema="retro"] :is(.colores button[aria-pressed="true"], .familias button[aria-checked="true"]) { box-shadow: 0 0 0 1.5px var(--azul), 0 0 0 4px var(--sol), 0 0 0 5.5px var(--azul); }
@@ -200,9 +200,9 @@
 [data-tema="retro"] .celda[aria-selected="true"] { color: #111111; }
 [data-tema="retro"] .celda[aria-selected="true"] .foto { background: #ffffff; box-shadow: 0 0 0 2px var(--azul), 0 0 0 5px var(--sol); }
 [data-tema="retro"] .celda i, [data-tema="retro"] .ref small { background: #202020d9; color: #f2f2f2; }
-[data-tema="retro"] .estrellas button { color: #8f8f8f; }
+[data-tema="retro"] .estrellas button { color: #757575; }
 [data-tema="retro"] :is(.estrellas button.on, .estrellas:hover button) { color: #c2410c; }
-[data-tema="retro"] .estrellas button:hover ~ button { color: #8f8f8f; }
+[data-tema="retro"] .estrellas button:hover ~ button { color: #757575; }
 [data-tema="retro"] .ref { background: #d5d5d5; border-radius: 5px; }
 [data-tema="retro"] .ref[aria-selected="true"] { box-shadow: 0 0 0 2px var(--azul), 0 0 0 5px var(--sol); }
 [data-tema="retro"] :is(.lienzo-escena, .escena-movil) { background: #8a8a8a; }
@@ -268,7 +268,6 @@
   [data-tema="retro"] .barra, [data-tema="retro"] .barra .herramientas { gap: 3px; }
   [data-tema="retro"] .herramientas .boton:not(.icono) { padding: 0 6px; }
   [data-tema="retro"] .formas.insta small { font-size: 10px; letter-spacing: -.02em; }
-  [data-tema="retro"] .revelar { grid-template-columns: minmax(0, 1fr) 300px 66px; }
   [data-tema="retro"] .salas button { padding: 0 4px; font-size: 12px; }
   [data-tema="retro"] .barra { padding: 0 6px; }
 }
@@ -282,3 +281,36 @@
 [data-tema="retro"] .fila-zona { border-radius: 7px; }
 [data-tema="retro"] .fila-zona:has(.nombre-zona[aria-pressed="true"]) { background: var(--miel); color: var(--vivo); }
 [data-tema="retro"] .fila-zona:has(.nombre-zona[aria-pressed="true"]) :is(small, .accion-zona) { color: inherit; }
+
+/* Panel ajustable, marcas, comparación y preferencias */
+@media (max-width: 1400px) { [data-tema="retro"] .revelar { grid-template-columns: minmax(0, 1fr) min(var(--ancho-panel, 340px), 44vw) 74px; } }
+@media (max-width: 1010px) { [data-tema="retro"] .revelar { grid-template-columns: minmax(0, 1fr) min(var(--ancho-panel, 300px), 42vw) 66px; } }
+[data-tema="retro"] .asa-panel { width: 14px; margin-left: -13px; }
+[data-tema="retro"] .asa-panel::after { left: 5px; width: 5px; border-radius: 3px; background: var(--azul); }
+[data-tema="retro"] .asa-panel:is(:hover, :active, :focus-visible)::after { background: var(--luz); }
+[data-tema="retro"] .elige-tira .pliega-tira { background: var(--miel); color: var(--azul); box-shadow: inset 0 0 0 1.5px var(--azul); }
+[data-tema="retro"] .tira.plegada .elige-tira button[aria-pressed="true"] { background: url(carpeta.svg) 7px 50% / 20px no-repeat; box-shadow: none; }
+[data-tema="retro"] .bandera { border-radius: 5px; background: #fff; color: var(--azul); box-shadow: inset 0 0 0 1.5px var(--azul); width: 26px; height: 25px; }
+[data-tema="retro"] .bandera:hover { background: var(--sol); color: var(--azul); }
+[data-tema="retro"] .vecinas .bandera.si[aria-pressed="true"], [data-tema="retro"] .bandera.si[aria-pressed="true"] { background: #1f7a45; color: #fff; }
+[data-tema="retro"] .vecinas .bandera.no[aria-pressed="true"], [data-tema="retro"] .bandera.no[aria-pressed="true"] { background: #b3261e; color: #fff; }
+[data-tema="retro"] .vecinas .estrellas { padding: 0 4px; border-radius: 5px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--azul); }
+[data-tema="retro"] .vecinas .estrellas button { width: 18px; height: 25px; background: none; box-shadow: none; color: #757575; }
+[data-tema="retro"] .vecinas :is(.estrellas button.on, .estrellas:hover button) { color: #c2410c; }
+[data-tema="retro"] .vecinas .estrellas button:hover:not(:disabled) { background: none; }
+[data-tema="retro"] .vecinas .estrellas button:hover ~ button { color: #757575; }
+[data-tema="retro"] .comparar { background: #8a8a8a; }
+[data-tema="retro"] .comparar header { background: var(--titulo); color: #fff; }
+[data-tema="retro"] .comparar header :is(.nota, .casilla) { color: #fff; }
+[data-tema="retro"] .comparar footer { background: #fff; border-top: 2px solid var(--azul); }
+[data-tema="retro"] .hueco-foto { border-radius: 8px; background: #7c7c7c; }
+[data-tema="retro"] .hueco-foto .pie { background: #fff; color: var(--texto); font-weight: 600; }
+[data-tema="retro"] .hueco-foto.activo { box-shadow: 0 0 0 2px var(--azul), 0 0 0 5px var(--sol); }
+[data-tema="retro"] kbd { background: #fff4cf; color: var(--vivo); box-shadow: inset 0 0 0 1.5px var(--azul); }
+[data-tema="retro"] .preferencias .pestanas { background: var(--azul); }
+[data-tema="retro"] .mas-salida { border-top: 1.5px dashed #7fa8ea; }
+[data-tema="retro"] .sitios button { border-radius: 5px; background: #fff; box-shadow: inset 0 0 0 1.5px #7fa8ea; }
+[data-tema="retro"] .sitios button:hover { background: #ffe3ec; }
+[data-tema="retro"] .sitios button[aria-checked="true"] { background: var(--miel); box-shadow: inset 0 0 0 2px var(--azul); }
+[data-tema="retro"] .de-salida > .principal { box-shadow: inset 0 0 0 1.5px var(--azul), inset 0 -4px 0 #f0602a47, 0 0 0 7px #fff; }
+[data-tema="retro"] .comparar .lupa output { color: #fff; font-weight: 600; }

@@ -65,8 +65,14 @@ export async function montar(raiz, barra, { avisar, ir }) {
     marca();
   }
   function marca() { for (const n of muro.querySelectorAll('.ref')) n.setAttribute('aria-selected', sel.has(n.dataset.id)); detalle(); }
+  /** Sin nada elegido, el panel resume los colores de lo que se ve. Un color ordena las imágenes por parecido. */
+  function resumen() {
+    if (!vistas.length) return ficha.replaceChildren(el('p', { className: 'nota', textContent: D.lista.length ? '' : 'Aquí verás los colores de tus imágenes y podrás copiar su aire a una foto.' }));
+    const todos = vistas.slice(0, 120).flatMap((r) => r.pal), tonos = []; for (const c of todos) if (tonos.length < 12 && tonos.every((t) => lejania([t], c) > 0.12)) tonos.push(c); if (!tonos.length) tonos.push(...todos.slice(0, 5));
+    ficha.replaceChildren(el('h3', { textContent: 'Colores de estas imágenes' }), el('div', { className: 'colores muestras' }, ...tonos.map((c) => { const q = b('', () => { f.color = f.color === c ? '' : c; pinta(); }, { className: '', style: `background:${c}`, title: `Ordenar por parecido a ${c}` }); q.setAttribute('aria-label', q.title); q.setAttribute('aria-pressed', f.color === c); return q; })), el('p', { className: 'nota', textContent: 'Pulsa un color para ver primero las que más se le parecen. Elige una imagen para copiar su aire a tu foto.' }));
+  }
   function detalle() {
-    const l = elegidas(), r = una(); if (!l.length) return ficha.replaceChildren(el('p', { className: 'nota', textContent: D.lista.length ? 'Elige una referencia para ver sus colores y copiar su aire a tu foto.' : '' }));
+    const l = elegidas(), r = una(); if (!l.length) return resumen();
     const est = el('div', { className: 'estrellas grandes' }, ...[1, 2, 3, 4, 5].map((k) => { const q = b('★', () => puntua(l.every((x) => x.e === k) ? 0 : k), { className: l.every((x) => x.e >= k) ? 'on' : '', title: `${k} ${k === 1 ? 'estrella' : 'estrellas'}` }); return q; }));
     const car = el('select', { className: 'campo', onchange: () => { for (const x of l) x.c = car.value; guarda(); lado(); pinta(); } }, new Option('Sin carpeta', ''), ...D.carpetas.map((c) => new Option(c, c))); car.value = l.every((x) => x.c === l[0].c) ? l[0].c : ''; car.setAttribute('aria-label', 'Carpeta');
     const et = el('input', { className: 'campo', value: r ? r.et.join(', ') : '', placeholder: r ? 'retrato, luz dura, verde…' : 'Añadir a todas', onchange: () => { const t = etiquetasDe(et.value); for (const x of l) x.et = r ? t : [...new Set([...x.et, ...t])]; guarda(); lado(); pinta(); } });
