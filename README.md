@@ -4,8 +4,9 @@ Revelado de fotos con película, para Windows. No se conecta a Internet: las fot
 
 Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
-- **Biblioteca**: carpetas, estrellas, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
+- **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
 - **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Exportar**: JPG, PNG, WebP y TIFF de 16 bits, en sRGB, Display P3 o Adobe RGB, con marca de agua, autoría dentro del archivo y nombres a tu gusto.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
 - **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
@@ -15,6 +16,8 @@ Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los 
 La interfaz tiene dos temas, retro y oscuro, que se cambian con el botón de arriba a la derecha. En los dos, la foto se ve sobre un gris neutro.
 
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
+
+Cada foto se reconoce también por su contenido: si le cambias el nombre o la mueves dentro de tus carpetas, conserva su revelado y sus estrellas. La app guarda una copia diaria de tus datos, y desde Preferencias puedes guardar otra en otro disco o recuperar una anterior. Las copias no incluyen las fotos.
 
 ## Funciones con IA
 
@@ -59,11 +62,12 @@ Comandos:
 - `src/motor/lente.js`, `src/motor/optica.js`: lentes, cristales y luces. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
 - `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
 - `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
+- `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
 - `src/pdf.js`, `src/imprentas.js`: PDF de imprenta y medidas de cada una.
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.
 
-`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `F` solo la foto, `←` y `→` foto anterior y siguiente de la biblioteca, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar.
+`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `F` solo la foto, `←` y `→` foto anterior y siguiente de la biblioteca, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar. `P` elegida, `X` rechazada, `U` sin marcar. `F1` muestra la lista completa.
 
 ## Películas con datos
 

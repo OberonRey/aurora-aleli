@@ -826,3 +826,9 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4
 .sitios button { height: 24px; padding: 0; border: 0; border-radius: 3px; background: var(--riel); cursor: pointer; }
 .sitios button:hover { background: #6a6a6a; }
 .sitios button[aria-checked="true"] { background: var(--luz); }
+.proyecto small { font-size: 12px; }
+.lateral .opcion { min-width: 24px; }
+.vecinas .estrellas button { width: 20px; color: #858585; }
+.vecinas .estrellas button:hover:not(:disabled) { background: none; }
+.vecinas :is(.estrellas button.on, .estrellas:hover button) { color: #e6b455; }
+.vecinas .estrellas button:hover ~ button { color: #858585; }
