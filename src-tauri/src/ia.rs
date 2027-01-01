@@ -1,16 +1,20 @@
-//! Modelos de IA que se ejecutan en este PC: distancia, sujeto y ruido. Nada sale de aquí.
+//! Modelos de IA que se ejecutan en este PC: distancia, sujeto, ruido y objetos. Nada sale de aquí.
 //! Van en la carpeta `modelos`, junto al programa. Si faltan, la interfaz usa sus métodos aproximados.
 use std::{path::PathBuf, sync::{Mutex, OnceLock}};
 
+use crate::raw::Mosaico;
 use half::f16;
 use ort::{ep, environment::Environment, session::{builder::GraphOptimizationLevel, Session}, value::{DynValue, Tensor}};
+use rayon::prelude::*;
 use windows::{core::HSTRING, Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}};
 
 /// Modelos y archivos que necesita cada uno.
-const MODELOS: [(&str, &[&str]); 3] = [
+const MODELOS: [(&str, &[&str]); 5] = [
     ("distancia", &["distancia.onnx"]),
     ("sujeto", &["sujeto.onnx"]),
     ("ruido", &["ruido.onnx", "scunet_color_real_psnr.onnx.data"]),
+    ("raw", &["raw.onnx"]),
+    ("objeto", &["objeto.onnx", "objeto-clic.onnx"]),
 ];
 /// Lado al que se entrenó el modelo de sujeto.
 pub const LADO_SUJETO: usize = 1024;
@@ -42,10 +46,18 @@ fn entorno() -> Result<&'static Environment, String> {
 /// Una sesión por modelo, preparada para una medida concreta: así la tarjeta gráfica lo resuelve de una vez.
 type Abierta = Option<((usize, usize), Session)>;
 #[derive(Default)]
-pub struct Ia([Mutex<Abierta>; 3]);
+pub struct Ia([Mutex<Abierta>; 5], Mutex<Option<Escena>>);
+/// Lo que el modelo de objetos ya sabe de una foto: cada clic se responde a partir de aquí, sin volver a mirarla.
+struct Escena {
+    mapas: Vec<(String, Vec<usize>, Vec<f32>)>,
+    clic: Option<Session>,
+}
 
 fn abrir(i: usize, w: usize, h: usize) -> Result<Session, String> {
-    let (e, ruta) = (entorno()?, carpeta().join(MODELOS[i].1[0]));
+    preparar(MODELOS[i].1[0], w, h, true)
+}
+fn preparar(archivo: &str, w: usize, h: usize, con_gpu: bool) -> Result<Session, String> {
+    let (e, ruta) = (entorno()?, carpeta().join(archivo));
     let crear = |gpu: bool| -> Result<Session, String> {
         let mut b = Session::builder(e).map_err(|e| e.to_string())?
             .with_optimization_level(GraphOptimizationLevel::Level3).map_err(|e| e.to_string())?;
@@ -60,11 +72,42 @@ fn abrir(i: usize, w: usize, h: usize) -> Result<Session, String> {
         }
         b.commit_from_file(&ruta).map_err(|e| e.to_string())
     };
+    if !con_gpu {
+        return crear(false).map_err(|e| format!("No se pudo abrir el modelo: {e}"));
+    }
     crear(true).or_else(|e| { eprintln!("IA sin tarjeta gráfica: {e}"); crear(false) }).map_err(|e| format!("No se pudo abrir el modelo: {e}"))
 }
 
+/// Zonas por lado en que se compara cada trozo limpio con su mosaico.
+const Z: usize = 16;
+/// Media de cada zona de un plano cuadrado.
+fn zonas(p: &[f32], lado: usize) -> Vec<f32> {
+    let t = lado / Z;
+    (0..Z * Z).into_par_iter().map(|q| (0..t).map(|y| { let o = (q / Z * t + y) * lado + q % Z * t; p[o..o + t].iter().sum::<f32>() }).sum::<f32>() / (t * t) as f32).collect()
+}
+/// Promedia cada zona con sus vecinas, para que el ruido no deje manchas.
+fn suaves(m: &[f32]) -> Vec<f32> {
+    (0..Z * Z).map(|q| {
+        let (mut s, mut n) = (0.0, 0.0);
+        for (dy, dx) in (-1isize..=1).flat_map(|a| (-1isize..=1).map(move |b| (a, b))) {
+            let (y, x) = ((q / Z) as isize + dy, (q % Z) as isize + dx);
+            if (0..Z as isize).contains(&y) && (0..Z as isize).contains(&x) {
+                let w = ((2 - dy.abs()) * (2 - dx.abs())) as f32;
+                s += w * m[y as usize * Z + x as usize];
+                n += w;
+            }
+        }
+        s / n
+    }).collect()
+}
+/// Zona anterior a un punto y cuánto se acerca a la siguiente.
+fn entre(v: usize, lado: usize) -> (usize, f32) {
+    let t = ((v as f32 + 0.5) * Z as f32 / lado as f32 - 0.5).clamp(0.0, Z as f32 - 1.001);
+    (t as usize, t.fract())
+}
+
 impl Ia {
-    /// Ejecuta el modelo `i` con una imagen [1, 3, alto, ancho] y devuelve su única salida.
+    /// Ejecuta el modelo `i` con una imagen [1, canales, alto, ancho] y devuelve su única salida.
     fn ejecutar(&self, i: usize, w: usize, h: usize, datos: Vec<f32>) -> Result<Vec<f32>, String> {
         let mut s = self.0[i].lock().unwrap_or_else(|e| e.into_inner());
         if s.as_ref().is_none_or(|x| x.0 != (w, h)) {
@@ -73,7 +116,7 @@ impl Ia {
         }
         let s = &mut s.as_mut().unwrap().1;
         let media = s.inputs()[0].dtype().tensor_type() == Some(ort::value::TensorElementType::Float16);
-        let forma = [1usize, 3, h, w];
+        let forma = [1usize, datos.len() / (w * h), h, w];
         let x: DynValue = if media {
             Tensor::from_array((forma, datos.iter().map(|v| f16::from_f32(*v)).collect::<Vec<_>>())).map_err(|e| e.to_string())?.into_dyn()
         } else {
@@ -123,6 +166,72 @@ impl Ia {
         let prob = y.iter().all(|v| (-0.01..=1.01).contains(v));
         Ok(y.iter().map(|v| ((if prob { *v } else { 1.0 / (1.0 + (-v).exp()) }) * 255.0 + 0.5) as u8).collect())
     }
+    /// Mira una foto de 1024 × 1024 y la recuerda para `objeto`.
+    pub fn escena(&self, rgba: &[u8]) -> Result<Vec<u8>, String> {
+        let l = LADO_SUJETO;
+        let datos = Self::normal(rgba, l, l)?;
+        let mut s = self.0[4].lock().unwrap_or_else(|e| e.into_inner());
+        if s.is_none() {
+            *s = Some(((l, l), abrir(4, l, l)?));
+        }
+        let x = Tensor::from_array(([1usize, 3, l, l], datos)).map_err(|e| e.to_string())?;
+        let y = s.as_mut().unwrap().1.run(ort::inputs![x]).map_err(|e| format!("La IA no pudo terminar: {e}"))?;
+        let mapas = ["image_embed", "high_res_feats_0", "high_res_feats_1"].iter().map(|n| {
+            let (f, d) = y.get(*n).ok_or("El modelo de objetos no es el esperado.")?.try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            Ok((n.to_string(), f.iter().map(|v| *v as usize).collect(), d.to_vec()))
+        }).collect::<Result<_, String>>()?;
+        let mut e = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let clic = e.take().and_then(|e| e.clic);
+        *e = Some(Escena { mapas, clic });
+        Ok(vec![])
+    }
+    /// El objeto que hay en (x, y), de 0 a 1, como máscara de 1024 × 1024. `talla`: 1 la parte más pequeña, 2 la más grande, 0 la más clara.
+    pub fn objeto(&self, x: f32, y: f32, talla: u8) -> Result<Vec<u8>, String> {
+        let l = LADO_SUJETO;
+        let mut e = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        let Escena { mapas, clic } = e.as_mut().ok_or("Falta mirar la foto.")?;
+        if clic.is_none() {
+            *clic = Some(preparar(MODELOS[4].1[1], l, l, false)?);   // es pequeño: el procesador responde antes que la tarjeta gráfica
+        }
+        let nuevo = |forma: Vec<usize>, d: Vec<f32>| Tensor::from_array((forma, d)).map(|t| t.into_dyn()).map_err(|e| e.to_string());
+        let mut entra: Vec<(String, DynValue)> = vec![
+            ("point_coords".into(), nuevo(vec![1, 1, 2], vec![x.clamp(0.0, 1.0) * l as f32, y.clamp(0.0, 1.0) * l as f32])?),
+            ("point_labels".into(), nuevo(vec![1, 1], vec![1.0])?),
+            ("mask_input".into(), nuevo(vec![1, 1, 256, 256], vec![0.0; 256 * 256])?),
+            ("has_mask_input".into(), nuevo(vec![1], vec![0.0])?),
+        ];
+        for (n, f, d) in mapas.iter() {
+            entra.push((n.clone(), nuevo(f.clone(), d.clone())?));
+        }
+        let r = clic.as_mut().unwrap().run(entra).map_err(|e| format!("La IA no pudo terminar: {e}"))?;
+        let dame = |n: &str| r.get(n).ok_or("El modelo de objetos no es el esperado.")?.try_extract_tensor::<f32>().map(|(_, d)| d).map_err(|e| e.to_string());
+        let (m, notas) = (dame("masks")?, dame("iou_predictions")?);
+        let n = m.len() / notas.len().max(1);
+        if n == 0 || n.isqrt().pow(2) != n {
+            return Err(format!("La IA no devolvió el objeto ({} de {}).", m.len(), notas.len()));
+        }
+        let area = |i: usize| m[i * n..(i + 1) * n].iter().filter(|v| **v > 0.0).count();
+        let mejor = notas.iter().copied().fold(f32::MIN, f32::max);
+        // Entre las propuestas dudosas no se elige por tamaño: solo entre las que el modelo da por buenas.
+        let buenas: Vec<usize> = (0..notas.len()).filter(|i| notas[*i] >= mejor - 0.25 && area(*i) > 0).collect();
+        let i = match talla {
+            1 => buenas.iter().copied().min_by_key(|i| area(*i)),
+            2 => buenas.iter().copied().max_by_key(|i| area(*i)),
+            _ => buenas.iter().copied().max_by(|a, b| notas[*a].total_cmp(&notas[*b])),
+        }.ok_or("Ahí no encontré ningún objeto.")?;
+        // La forma llega a un cuarto de tamaño: ampliada antes de decidir qué es dentro y qué es fuera, el borde queda fino.
+        let (c, p) = (n.isqrt(), &m[i * n..(i + 1) * n]);
+        let punto = |q: usize| { let t = ((q as f32 + 0.5) * c as f32 / l as f32 - 0.5).clamp(0.0, c as f32 - 1.0); let a = (t as usize).min(c.max(2) - 2); (a, t - a as f32) };
+        Ok((0..l).into_par_iter().flat_map_iter(|y| {
+            let (a, fy) = punto(y);
+            (0..l).map(move |x| {
+                let (b, fx) = punto(x);
+                let fila = |f: usize| p[f * c + b] * (1.0 - fx) + p[f * c + b + 1] * fx;
+                let v = fila(a) * (1.0 - fy) + fila(a + 1) * fy;
+                (255.0 / (1.0 + (-v).exp()) + 0.5) as u8
+            })
+        }).collect())
+    }
     /// Quita el ruido de un trozo RGB de 16 bits en coma flotante. Lados múltiplos de 8.
     pub fn ruido(&self, d: &[u8], w: usize, h: usize) -> Result<Vec<u8>, String> {
         let n = w * h;
@@ -139,10 +248,93 @@ impl Ia {
         }
         Ok((0..n * 3).flat_map(|i| f16::from_f32(y[(i % 3) * n + i / 3]).to_le_bytes()).collect())
     }
+    /// Convierte el mosaico de un RAW en color y le quita el ruido a la vez. `avance` recibe de 0 a 1 y devuelve si hay que seguir.
+    pub fn raw(&self, m: Mosaico, avance: &mut dyn FnMut(f32) -> bool) -> Result<(), String> {
+        // El modelo lee trozos de 512 × 512 grupos RGGB y da el doble de puntos. Se usa solo el centro: los bordes no tienen contexto.
+        const T: usize = 512;
+        const B: usize = 64;
+        const U: usize = T - 2 * B;
+        // Cada trozo pasa un poco del siguiente, y en esa franja se funden.
+        const F: usize = 48;
+        let Mosaico { puntos, ancho: w, alto: h, rojo, balance } = m;
+        if w < 64 || h < 64 {
+            return Err("La foto es demasiado pequeña.".into());
+        }
+        let k: Vec<f32> = balance.iter().map(|b| 65535.0 * b.max(1e-6)).collect();
+        // El primer grupo empieza en el rojo, o justo antes del borde si el rojo no está en la esquina.
+        let (y0, x0) = (-(rojo.0 as isize), -(rojo.1 as isize));
+        let reflejo = |v: isize, n: usize| { let n = n as isize; (if v < 0 { -v } else if v >= n { 2 * (n - 1) - v } else { v }).clamp(0, n - 1) as usize };
+        let (nx, ny) = ((w + rojo.1).div_ceil(2 * U), (h + rojo.0).div_ceil(2 * U));
+        // La entrada no puede cambiar mientras se leen los trozos vecinos.
+        let crudo: Vec<u16> = puntos.par_iter().enumerate().map(|(i, p)| p[usize::from((i / w + rojo.0) % 2 == 1) + usize::from((i % w + rojo.1) % 2 == 1)]).collect();
+        let trozo = |i: usize, j: usize| -> Vec<f32> {
+            let mut x = vec![0f32; 4 * T * T];
+            x.par_chunks_mut(T * T).enumerate().for_each(|(c, plano)| {
+                let (cy, cx) = (c / 2, c % 2);
+                let kc = 1.0 / k[cy + cx];
+                for v in 0..T {
+                    let f = reflejo(y0 + 2 * ((j * U + v) as isize - B as isize) + cy as isize, h) * w;
+                    for u in 0..T {
+                        plano[v * T + u] = (crudo[f + reflejo(x0 + 2 * ((i * U + u) as isize - B as isize) + cx as isize, w)] as f32 * kc).min(1.0);
+                    }
+                }
+            });
+            x
+        };
+        for j in 0..ny {
+            for i in 0..nx {
+                let x = trozo(i, j);
+                let n = T * T;
+                let entra: Vec<Vec<f32>> = [&[0usize][..], &[1, 2], &[3]].iter().map(|c| {
+                    let m: Vec<Vec<f32>> = c.iter().map(|c| zonas(&x[c * n..(c + 1) * n], T)).collect();
+                    (0..Z * Z).map(|q| m.iter().map(|v| v[q]).sum::<f32>() / m.len() as f32).collect()
+                }).collect();
+                let y = self.ejecutar(3, T, T, x)?;
+                if y.len() != 12 * n {
+                    return Err("La IA no devolvió la imagen.".into());
+                }
+                // El modelo responde en una escala propia, a veces negativa, que cambia con la luz de cada trozo, y apaga algo el color en las
+                // sombras. Cada zona recupera la luz y el color medios del mosaico: así no hay viraje ni juntas entre trozos.
+                let sale: Vec<Vec<f32>> = y.par_chunks(4 * n).map(|c| zonas(c, 2 * T)).collect();
+                let suma = |v: &[Vec<f32>]| v.iter().flatten().sum::<f32>();
+                let g = suma(&entra) / suma(&sale);
+                let g = if g.is_finite() { g } else { 0.0 };
+                let ajuste: Vec<Vec<f32>> = (0..3).map(|c| {
+                    let (a, b) = (suaves(&entra[c]), suaves(&sale[c]));
+                    (0..Z * Z).map(|q| g * ((a[q] + 2e-4) / (b[q] * g + 2e-4)).clamp(0.5, 2.0)).collect()
+                }).collect();
+                let (ty, tx) = (y0 + (2 * j * U) as isize, x0 + (2 * i * U) as isize);
+                let filas = ty.max(0) as usize..((ty + (2 * U + F) as isize) as usize).min(h);
+                puntos[filas.start * w..filas.end * w].par_chunks_mut(w).zip(filas.clone()).for_each(|(fila, f)| {
+                    let fy = (f as isize - ty) as usize + 2 * B;
+                    let v = fy * 2 * T;
+                    let (a, pa) = entre(fy, 2 * T);
+                    let fundir = |n: usize, d: isize| if n == 0 { 1.0 } else { ((d as f32 + 0.5) / F as f32).min(1.0) };
+                    let wy = fundir(j, f as isize - ty);
+                    for (col, p) in fila.iter_mut().enumerate().take(((tx + (2 * U + F) as isize) as usize).min(w)).skip(tx.max(0) as usize) {
+                        let o = v + (col as isize - tx) as usize + 2 * B;
+                        let (b, pb) = entre((col as isize - tx) as usize + 2 * B, 2 * T);
+                        let peso = wy * fundir(i, col as isize - tx);
+                        for c in 0..3 {
+                            let t = &ajuste[c];
+                            let (r0, r1) = (t[a * Z + b] * (1.0 - pb) + t[a * Z + b + 1] * pb, t[(a + 1) * Z + b] * (1.0 - pb) + t[(a + 1) * Z + b + 1] * pb);
+                            let nuevo = (y[c * 4 * T * T + o] * (r0 * (1.0 - pa) + r1 * pa) * k[c]).clamp(0.0, 65535.0);
+                            p[c] = (p[c] as f32 * (1.0 - peso) + nuevo * peso + 0.5) as u16;
+                        }
+                    }
+                });
+                if !avance((j * nx + i + 1) as f32 / (nx * ny) as f32) {
+                    return Err("cancelado".into());
+                }
+            }
+        }
+        Ok(())
+    }
     /// Libera la memoria de la tarjeta gráfica de un modelo.
     pub fn soltar(&self, cual: &str) {
         if let Some(i) = MODELOS.iter().position(|m| m.0 == cual) {
             *self.0[i].lock().unwrap_or_else(|e| e.into_inner()) = None;
+            // Los mapas de la foto se conservan: el siguiente clic no tiene que volver a mirarla.
         }
     }
 }

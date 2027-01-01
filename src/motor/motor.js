@@ -82,7 +82,7 @@ export async function cargarPeliculas() {
 }
 export const preparada = (id) => preparadas.get(id);
 // Color del velo de cada película con poca luz. A ojo, no medido: las cálidas viran a malva, las frías a verde o azul.
-const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.32, 0.90, 0.84], feria: [1.30, 0.84, 1.00], menta: [0.78, 1.08, 1.02], bosque: [0.78, 1.10, 0.92], neon: [0.74, 1.02, 1.28], umbral: [0.84, 0.92, 1.50], cobalto: [0.98, 0.86, 1.36], grafito: [1, 1, 1], niebla: [1, 1, 1] };
+const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.32, 0.90, 0.84], feria: [1.30, 0.84, 1.00], menta: [0.78, 1.08, 1.02], barrio: [0.80, 1.10, 0.98], patio: [0.82, 1.10, 0.94], cronica: [0.80, 1.00, 1.16], mediodia: [0.80, 1.02, 1.16], estreno: [0.78, 1.02, 1.20], estudio: [0.78, 1.00, 1.24], bosque: [0.78, 1.10, 0.92], neon: [0.74, 1.02, 1.28], umbral: [0.84, 0.92, 1.50], cobalto: [0.98, 0.86, 1.36], grafito: [1, 1, 1], niebla: [1, 1, 1] };
 const copias = new Map();
 function compensada(peli, ev) { if (!ev || peli.neutra) return 0; const k = `${peli.id} ${ev}`; if (!copias.has(k)) { if (copias.size > 400) copias.clear(); copias.set(k, compensar(preparada(peli.id), ev, !!peli.datos)); } return copias.get(k); }
 
@@ -394,7 +394,7 @@ export class Motor {
     this.#textura(2, conMascara ? this.destinos.fina.tex : this.vacia, u.u_fina);
     this.#textura(3, conMascara ? this.destinos.ancha.tex : this.vacia, u.u_ancha);
     this.#textura(4, ia ? foto.limpia.tex : this.vacia, u.u_limpia);
-    gl.uniform2f(u.u_ia, ia / 100, foto.limpia?.medio ? 1 : 0);
+    gl.uniform2f(u.u_ia, ia / 100, foto.limpia?.cruda ? 2 : foto.limpia?.medio ? 1 : 0);
     gl.uniform2f(u.u_tamF, foto.w, foto.h);
     gl.uniform1f(u.u_escala, escala);
     gl.uniform3f(u.u_detalle, a.ruidoLuz / 100, a.ruidoColor / 100, a.nitidez / 100);
@@ -558,6 +558,15 @@ export class Motor {
    * Quita el ruido con IA, trozo a trozo. `ejecutar(datos, lado)` recibe y devuelve RGB de 16 bits.
    * `sigue()` permite cancelar. En la opción `medio` se limpia a mitad de tamaño y vuelve el detalle claro.
    */
+  /** Pone como versión limpia un RAW revelado sin ruido, del mismo tamaño que la foto. */
+  ponerLimpia({ w, h, datos }) {
+    const { gl, foto } = this; if (w !== foto.w || h !== foto.h) throw new Error('La foto limpia no coincide con la abierta.');
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.HALF_FLOAT, datos);
+    for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, gl.NEAREST);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    if (foto.limpia) gl.deleteTexture(foto.limpia.tex);
+    foto.limpia = { tex, cruda: true, turno: ++this.versionFoto }; this.clavePrevia = '';
+  }
   async limpiar(ejecutar, { medio = false, avance = () => {}, sigue = () => true } = {}) {
     const { gl, foto } = this, T = 256, B = 16, U = T - 2 * B, k = medio ? 2 : 1, w = Math.max(T, Math.ceil(foto.w / k)), h = Math.max(T, Math.ceil(foto.h / k)), tex = gl.createTexture(), escala = foto.lineal ? foto.base * 1.4 : 1;
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB10_A2, w, h);

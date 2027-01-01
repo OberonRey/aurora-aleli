@@ -13,6 +13,21 @@ struct RvFoto {
   int32_t giro;                  // 0, 3, 5 o 6, como lo indica LibRaw
 };
 
+// Recibe el mosaico ya escalado (4 números por punto), su medida, dónde empieza RGGB y el balance aplicado. 0 = hecho.
+typedef int (*RvLimpiar)(void *ctx, uint16_t *img, int ancho, int alto, int fila_r, int col_r, const float *balance);
+struct Revelador : LibRaw {
+  RvLimpiar limpiar = nullptr; void *ctx = nullptr; int hecho = 0;   // 1 limpio, -1 falló o se canceló, -2 el sensor no sirve
+  void con(RvLimpiar l, void *c) { limpiar = l; ctx = c; callbacks.interpolate_bayer_cb = mosaico; }
+  static void mosaico(void *yo) {
+    auto *r = static_cast<Revelador *>(static_cast<LibRaw *>(yo));
+    const auto &s = r->imgdata.sizes; int fr = -1, fc = -1;
+    for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) if (r->FC(i, j) == 0) { fr = i; fc = j; }
+    bool rggb = fr >= 0 && r->imgdata.idata.colors == 3;
+    for (int i = 0; i < 8 && rggb; i++) for (int j = 0; j < 2; j++) { int a = (i + fr) & 1, b = (j + fc) & 1; if (r->FC(i, j) != a + b) rggb = false; }
+    r->hecho = !rggb ? -2 : r->limpiar(r->ctx, r->imgdata.image[0], s.width, s.height, fr, fc, r->imgdata.color.pre_mul) ? -1 : 1;
+  }
+};
+
 static void ficha(LibRaw *r, RvFoto *f) {
   const auto &o = r->imgdata.other;
   f->iso = o.iso_speed; f->obturacion = o.shutter; f->apertura = o.aperture; f->focal = o.focal_len;
@@ -31,8 +46,9 @@ static void vista(LibRaw *r, RvFoto *f) {
 extern "C" {
 
 // Abre y revela a luz lineal Rec.2020 de 16 bits. `rapido`: mitad de tamaño.
-void *rv_abrir(const uint8_t *datos, size_t n, int rapido, RvFoto *f, int *error) {
-  LibRaw *r = new (std::nothrow) LibRaw();
+// `limpiar`: quien convierte el mosaico en color quitando el ruido, o nulo. Si el sensor no es Bayer, error.
+void *rv_abrir(const uint8_t *datos, size_t n, int rapido, RvFoto *f, int *error, RvLimpiar limpiar, void *ctx) {
+  Revelador *r = new (std::nothrow) Revelador();
   if (!r) { *error = LIBRAW_UNSUFFICIENT_MEMORY; return nullptr; }
   auto &p = r->imgdata.params;
   p.output_color = 8;            // Rec.2020
@@ -43,6 +59,7 @@ void *rv_abrir(const uint8_t *datos, size_t n, int rapido, RvFoto *f, int *error
   p.highlight = 2;               // mezcla las luces quemadas en vez de teñirlas
   p.user_qual = 3;               // AHD
   p.half_size = rapido;
+  if (limpiar) r->con(limpiar, ctx);
 
   int e = r->open_buffer(datos, n);
   if (e == LIBRAW_SUCCESS) {
@@ -50,7 +67,9 @@ void *rv_abrir(const uint8_t *datos, size_t n, int rapido, RvFoto *f, int *error
     vista(r, f);
     e = r->unpack();
   }
-  if (e == LIBRAW_SUCCESS) e = r->dcraw_process();
+  if (e == LIBRAW_SUCCESS && limpiar && r->imgdata.idata.filters <= 1000) r->hecho = -2;   // X-Trans, monocromo o DNG ya convertido
+  if (e == LIBRAW_SUCCESS && !r->hecho) e = r->dcraw_process();
+  if (e == LIBRAW_SUCCESS && r->hecho < 0) e = r->hecho == -2 ? LIBRAW_NOT_IMPLEMENTED : LIBRAW_CANCELLED_BY_CALLBACK;
   if (e != LIBRAW_SUCCESS) { *error = e; delete r; return nullptr; }
 
   int w, h, c, b;
@@ -59,7 +78,7 @@ void *rv_abrir(const uint8_t *datos, size_t n, int rapido, RvFoto *f, int *error
   f->ancho = w; f->alto = h;
   ficha(r, f);
   *error = 0;
-  return r;
+  return static_cast<LibRaw *>(r);
 }
 
 // Solo los datos y la vista previa: no lee ni revela los píxeles.

@@ -48,8 +48,9 @@ export function escalar({ w, h, d }, W, H) {
   return s;
 }
 /** Mapas al tamaño de la foto reducida y pegados a sus bordes. */
-export function ajustar({ w, h, rgba, distancia, sujeto }) {
+export function ajustar({ w, h, rgba, distancia, sujeto, objeto }) {
   const y = new Float32Array(w * h); for (let i = 0; i < y.length; i++) y[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+  if (objeto) return { m: guiar(escalar(objeto, w, h), y, w, h, 3, 0.0008).map((v) => Math.min(1, Math.max(0, (v - 0.12) / 0.76))) };
   const m = sujeto ? escalar(sujeto, w, h) : null; let d = distancia ? escalar(distancia, w, h) : null;
   if (d) { d = guiar(d, y, w, h, 6, 0.0009); if (m) d = afinarDistancia(d, m, w, h); }
   return { d, m, foco: d ? focoDe(d, m, w, h) : null };

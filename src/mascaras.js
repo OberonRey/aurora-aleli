@@ -87,9 +87,12 @@ function desgirar(c, W, H, img, g) {
   const [w, h] = g % 2 ? [H, W] : [W, H]; c.drawImage(img, -w / 2, -h / 2, w, h); c.restore();
 }
 
+/** Cada clic sobre un objeto se guarda como su punto: la forma se vuelve a calcular al abrir la foto. */
+const claveClic = (t) => t.o.join();
+
 export class Mascaras {
   constructor(motor) { this.motor = motor; this.olvidar(); }
-  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.mapa = this.figura = null; if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); }
+  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.objetos = new Map(); this.mapa = this.figura = null; if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); }
   /** La foto sin película ni recorte, girada `g` cuartos de vuelta. */
   base(g = 0, lado = LADO) {
     const k = `${g}-${lado}`;
@@ -99,15 +102,22 @@ export class Mascaras {
   async faltan(a0) {
     const a = activos(a0), hay = await ia.estado(), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
     const fig = auto || conDistancia(a) || a.reluz || (a.vidrio && a.vidrio !== 'cristal' && a.zonaVidrio === 'fondo');
-    return [hay.distancia && (conDistancia(a) || a.reluz) && 'distancia', hay.sujeto && fig && 'sujeto'].filter((k) => k && !(k in this.ia));
+    return [hay.objeto && (a0.trazos ?? []).some((t) => t.o && !this.objetos.has(claveClic(t))) && 'objeto', hay.distancia && (conDistancia(a) || a.reluz) && 'distancia', hay.sujeto && fig && 'sujeto'].filter((k) => k && !(k in this.ia));
   }
+  /** Si el clic `t` no dio con ningún objeto. */
+  fallido(t) { return this.objetos.get(claveClic(t)) === null; }
   /** Calcula los mapas que falten. Devuelve si ha cambiado algo. */
   preparar(...x) { const r = (this.cola ?? Promise.resolve()).then(() => this.#preparar(...x)); this.cola = r.catch(() => {}); return r; }
   async #preparar(a, avisar, alPaso) {
     const foto = this.motor.foto, f = await this.faltan(a); if (!f.length || !foto) return false;
     const b = this.base(0), img = new OffscreenCanvas(b.width, b.height); img.getContext('2d').putImageData(b, 0, 0); avisar?.(true);
     try {
-      for (const k of f) { if (!(await ia.estado())[k]) continue; const r = await ia[k](img).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); } }
+      if (f.includes('objeto')) for (const t of a.trazos) {
+        const k = t.o && claveClic(t); if (!k || this.objetos.has(k)) continue;
+        const r = await ia.objeto(img, b, ...t.o).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false;
+        this.objetos.set(k, r && deAlfa((await enFondo({ w: b.width, h: b.height, rgba: b.data, objeto: r })).m, b.width, b.height)); alPaso?.();
+      }
+      for (const k of f) { if (k === 'objeto') continue; if (!(await ia.estado())[k]) continue; const r = await ia[k](img).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); } }
     } finally { avisar?.(false); }
     this.clave.distancia = this.clave.sujeto = ''; return true;
   }
@@ -127,7 +137,9 @@ export class Mascaras {
   #trazos(c, z, a, W, H) {
     const lado = Math.max(W, H);
     for (const t of a.trazos ?? []) {
-      if (t.z !== z || !t.p) continue;
+      if (t.z !== z) continue;
+      if (t.o) { const m = this.objetos.get(claveClic(t)); if (m) { c.save(); c.globalCompositeOperation = t.b ? 'destination-out' : 'source-over'; c.drawImage(m, 0, 0, W, H); c.restore(); } continue; }
+      if (!t.p) continue;
       const r = t.r * lado; c.save();
       c.globalCompositeOperation = t.b ? 'destination-out' : 'source-over'; c.filter = `blur(${Math.max(0.4, r * 0.28)}px)`;
       c.lineCap = c.lineJoin = 'round'; c.lineWidth = r * 1.5; c.beginPath();
@@ -143,7 +155,7 @@ export class Mascaras {
     const de = (zs) => (a.trazos ?? []).filter((t) => zs.includes(t.z));
     if (this.mapa && this.clave.distancia !== this.mapa) { this.clave.distancia = this.mapa; cambio = true; this.motor.ponerDistancia(this.mapa.w, this.mapa.h, this.mapa.d, this.mapa.foco); }
     const kr = JSON.stringify([a.caras, de(ZONAS)]), A = activos(a), fig = !!this.figura && !!(conDistancia(A) || A.reluz || (A.vidrio && A.zonaVidrio === 'fondo'));
-    const ks = JSON.stringify([de(['sujeto', 'vidrio']), de(['sujeto']).some((t) => t.auto) && !this.figura && a.caras, fig, !!this.figura]);
+    const ks = JSON.stringify([de(['sujeto', 'vidrio']), de(['sujeto']).some((t) => t.auto) && !this.figura && a.caras, fig, !!this.figura, de(['sujeto']).filter((t) => t.o && this.objetos.has(claveClic(t))).length]);
     if (kr !== this.clave.retrato) {
       this.clave.retrato = kr; cambio = true;
       if (!a.caras?.length && !de(ZONAS).length) { this.motor.ponerMascara('retrato'); for (const z of ZONAS) delete this.lienzos[z]; } else {

@@ -20,12 +20,43 @@ struct RvFoto {
     giro: i32,
 }
 
+type Limpiar = extern "C" fn(*mut c_void, *mut u16, c_int, c_int, c_int, c_int, *const f32) -> c_int;
 extern "C" {
-    fn rv_abrir(datos: *const u8, n: usize, rapido: c_int, f: *mut RvFoto, error: *mut c_int) -> *mut c_void;
+    #[allow(clippy::too_many_arguments)]
+    fn rv_abrir(datos: *const u8, n: usize, rapido: c_int, f: *mut RvFoto, error: *mut c_int, limpiar: Option<Limpiar>, ctx: *mut c_void) -> *mut c_void;
     fn rv_ojear(ruta: *const u16, con_vista: c_int, f: *mut RvFoto, error: *mut c_int) -> *mut c_void;
     fn rv_copiar(h: *mut c_void, destino: *mut u16, paso: usize) -> c_int;
     fn rv_error(e: c_int) -> *const c_char;
     fn rv_cerrar(h: *mut c_void);
+}
+
+/// Mosaico de un RAW a mitad de revelar, con cuatro números por punto.
+pub struct Mosaico<'a> {
+    pub puntos: &'a mut [[u16; 4]],
+    pub ancho: usize,
+    pub alto: usize,
+    /// Fila y columna (0 o 1) del primer rojo.
+    pub rojo: (usize, usize),
+    /// Balance que LibRaw ya aplicó a rojo, verde y azul.
+    pub balance: [f32; 3],
+}
+type Paso<'a> = &'a mut dyn FnMut(Mosaico) -> Result<(), String>;
+struct Encargo<'a> { paso: Paso<'a>, error: Option<String> }
+extern "C" fn limpiar(ctx: *mut c_void, img: *mut u16, w: c_int, h: c_int, fr: c_int, fc: c_int, balance: *const f32) -> c_int {
+    // SAFETY: `ctx` es el `Encargo` de `revelar`, vivo durante la llamada; LibRaw da w × h puntos de cuatro números y cuatro balances.
+    let (e, m) = unsafe {
+        let b = std::slice::from_raw_parts(balance, 3);
+        (&mut *ctx.cast::<Encargo>(), Mosaico {
+            puntos: std::slice::from_raw_parts_mut(img.cast(), w as usize * h as usize),
+            ancho: w as usize, alto: h as usize, rojo: (fr as usize, fc as usize), balance: [b[0], b[1], b[2]],
+        })
+    };
+    // Un fallo no puede cruzar a C++.
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (e.paso)(m))) {
+        Ok(Ok(())) => 0,
+        Ok(Err(x)) => { e.error = Some(x); 1 }
+        Err(_) => { e.error = Some("La limpieza del RAW falló.".into()); 1 }
+    }
 }
 
 struct Abierto(*mut c_void);
@@ -77,13 +108,24 @@ pub fn ojear(ruta: &std::path::Path, con_vista: bool) -> Result<(crate::meta::Me
 }
 
 pub fn abrir(datos: &[u8], rapido: bool) -> Result<Foto, String> {
+    revelar(datos, rapido, None)
+}
+/// Lo que devuelve `abrir_limpio` si el sensor no tiene mosaico Bayer.
+pub const OTRO_SENSOR: &str = "sensor";
+/// Revela a tamaño completo dejando que `paso` convierta el mosaico en color.
+pub fn abrir_limpio(datos: &[u8], paso: Paso) -> Result<Foto, String> {
+    revelar(datos, false, Some(paso))
+}
+fn revelar(datos: &[u8], rapido: bool, paso: Option<Paso>) -> Result<Foto, String> {
+    let mut encargo = paso.map(|paso| Encargo { paso, error: None });
     // SAFETY: `f` se inicializa a cero y LibRaw solo escribe en él; `datos` vive durante toda la llamada.
     unsafe {
         let mut f: RvFoto = std::mem::zeroed();
         let mut e = 0;
-        let h = rv_abrir(datos.as_ptr(), datos.len(), rapido as c_int, &mut f, &mut e);
+        let (cb, ctx) = match &mut encargo { Some(x) => (Some(limpiar as Limpiar), (x as *mut Encargo).cast()), None => (None, std::ptr::null_mut()) };
+        let h = rv_abrir(datos.as_ptr(), datos.len(), rapido as c_int, &mut f, &mut e, cb, ctx);
         if h.is_null() {
-            return Err(mensaje(e));
+            return Err(encargo.and_then(|x| x.error).unwrap_or_else(|| if e == -8 { OTRO_SENSOR.into() } else { mensaje(e) }));
         }
         let h = Abierto(h);
         let (w, a) = (f.ancho as usize, f.alto as usize);

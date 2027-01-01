@@ -35,6 +35,18 @@ PELICULAS = {  # id: (negativo o diapositiva, papel)
     "vision500t": ("kodak_vision3_500t", "kodak_2383"),
     "velvia100":  ("fujifilm_velvia_100", None),
     "kodachrome64": ("kodak_kodachrome_64", None),
+    "portra160":  ("kodak_portra_160", "kodak_portra_endura"),
+    "portra800":  ("kodak_portra_800", "kodak_portra_endura"),
+    "portra800f1": ("kodak_portra_800_push1", "kodak_portra_endura"),
+    "portra800f2": ("kodak_portra_800_push2", "kodak_portra_endura"),
+    "c200":       ("fujifilm_c200", "fujifilm_crystal_archive_typeii"),
+    "xtra400":    ("fujifilm_xtra_400", "fujifilm_crystal_archive_typeii"),
+    "verita200d": ("kodak_verita_200d", "kodak_2383"),
+    "vision50d":  ("kodak_vision3_50d", "kodak_2383"),
+    "vision250d": ("kodak_vision3_250d", "kodak_2383"),
+    "vision200t": ("kodak_vision3_200t", "kodak_2383"),
+    "provia100f": ("fujifilm_provia_100f", None),
+    "ektachrome100": ("kodak_ektachrome_100", None),
 }
 
 

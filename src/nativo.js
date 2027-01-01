@@ -45,11 +45,15 @@ export const leer = async (f) => (f instanceof Archivo ? new Blob([await pide('l
 /** `completo`: true lo revela de una vez a tamaño real; 'media' da solo la versión rápida, sin intención de completarla. */
 export const abrirRaw = async (f, completo = false) => { const [b, h] = await de(f); return foto('abrir_raw', b, { ...h, completo: completo === 'media' ? 2 : completo ? 1 : 0 }); };
 export const completarRaw = () => foto('completar_raw', NADA);
+const avances = new Map(); if (esPrograma) tauri.event.listen('avance-raw', (e) => avances.get(e.payload.id)?.(e.payload.v));
+/** Revela el RAW quitando el ruido antes de formar el color. `avance(v)` devuelve false para cancelar. Falla con «sensor» si el sensor no es Bayer. */
+export const limpiarRaw = async (f, avance) => { const [b, h] = await de(f), id = numero + 1; avances.set(id, (v) => { if (avance(v) === false) pide('cancelar_raw'); }); try { return await foto('limpiar_raw', b, h); } finally { avances.delete(id); } };
 export const abrirTiff = async (f) => { const [b, h] = await de(f); return foto('abrir_tiff', b, h); };
 export const buscarCaras = (gris, ancho, alto) => pide('buscar_caras', gris, { ancho, alto });
 
 export const iaEstado = () => pide('ia_estado');
 export const iaMirar = (cual, datos, ancho, alto) => pide('ia_mirar', datos, { cual, ancho, alto });
+export const iaObjeto = (x, y, talla) => pide('ia_mirar', NADA, { cual: 'objeto', x, y, talla });
 export const iaSoltar = (cual) => pide('ia_soltar', { cual });
 
 export const listarFotos = () => pide('listar_fotos');

@@ -19,7 +19,7 @@ export function conFoto(id, f, { final = false, ajustes, rapido = false } = {}) 
       abierta = { id, nombre: foto.name, meta: l.meta, lente: l.lente, rapida: l.rapida };
     }
     const a = ajustes ?? (await receta(id)) ?? completar({ pelicula: 'neutra', lente: abierta.lente });
-    await tenerLut(motor, a); if (final && a.ruidoIA && !motor.foto.limpia && (await ia.estado()).ruido) await motor.limpiar(ia.ruido, { medio: a.ruidoMedio });
+    await tenerLut(motor, a); if (final && a.ruidoIA && !motor.foto.limpia) await ia.limpiar(motor, new nativo.Archivo(abierta.nombre, id), { medio: a.ruidoMedio });
     await mascaras.preparar(a); mascaras.actualizar(a);
     const info = { fecha: abierta.meta?.fecha, medir: a.textos ? analizar(motor.miniatura(a, 256)) : null };
     return f(motor, a, { ...abierta, mascaras, capa: capaDe(a, motor.salida(a), info) });

@@ -484,6 +484,7 @@ vec3 pun(vec2 p) {
   vec2 uv = p / u_tamF; vec3 c = ver(textureLod(u_foto, uv, 0.0).rgb);
   if (u_ia.x <= 0.0) return c;
   vec3 l = texture(u_limpia, uv).rgb;
+  if (u_ia.y > 1.5) return mix(c, ver(l), u_ia.x);   // RAW limpio: misma luz que la foto, sin recortar
   if (u_ia.y > 0.5) { vec3 d = c - ver(textureLod(u_foto, uv, 1.0).rgb); float m = max(abs(d.r), max(abs(d.g), abs(d.b))); float t = mix(0.10, 0.035, smoothstep(0.08, 0.40, dot(l, vec3(0.3, 0.6, 0.1)))); l += d * smoothstep(t, t + 0.085, m); }   // solo vuelve el detalle que supera al ruido
   float alto = max(c.r, max(c.g, c.b));
   return mix(c, l, u_ia.x * (1.0 - smoothstep(0.93, 1.0, alto)));

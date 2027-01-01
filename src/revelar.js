@@ -122,7 +122,7 @@ function pintarSobre(a, m, cx) {
   if (pestana === 'encuadre') return pintarRecorte(c, m);
   if (textoSel >= 0 && pestana === 'marco') { const t = ajustes.textos?.libres?.[textoSel]; if (t) { const q = cajaTexto(c, t, m.w, m.h), p = 6 * dpr(); c.save(); c.translate((t.x * m.w + m.x) * z - origen[0], (t.y * m.h + m.y) * z - origen[1]); c.rotate(((t.giro || 0) * Math.PI) / 180); c.strokeStyle = '#fff'; c.lineWidth = dpr(); c.setLineDash([5 * dpr(), 4 * dpr()]); c.strokeRect((-q.w * z) / 2 - p, (-q.h * z) / 2 - p, q.w * z + 2 * p, q.h * z + 2 * p); c.restore(); } }
   if (l.length && !herramienta) pintarAsas(c, l, (x, y) => [(x + m.x) * z - origen[0], (y + m.y) * z - origen[1]], z);
-  if (herramienta?.tipo === 'pincel' && verZonas) pintarZona(c, a, m);
+  if ((herramienta?.tipo === 'pincel' && verZonas) || herramienta?.tipo === 'objeto') pintarZona(c, a, m);
   if (herramienta?.tipo === 'mancha') {
     const { w, h } = motor.foto, L = Math.max(w, h);
     for (const [x, y, r] of ajustes.manchas ?? []) { const [u, v] = aPantalla(a, m, x, y); for (const [k, g] of [['#000a', 3], ['#fff', 1.4]]) { c.strokeStyle = k; c.lineWidth = g * dpr(); c.beginPath(); c.arc(u, v, r * L * z, 0, 7); c.stroke(); } }
@@ -334,10 +334,18 @@ async function detectarSujeto() {
   if (!ajustes.caras && nativo.esPrograma) { const c = await mascaras.detectar(ajustes.giro, nativo.buscarCaras).catch(() => []); if (c.length) cambiar({ caras: c }); }
   aplicar({ trazos: [...(ajustes.trazos ?? []).filter((t) => t.z !== 'sujeto'), { z: 'sujeto', auto: 1, g: ajustes.giro }] });
 }
+let tallaClic = 0;
+/** Suma al sujeto el objeto que hay en ese punto, o lo quita. */
+async function clicObjeto(x, y, borra) {
+  const f = archivo, t = { z: 'sujeto', o: [+x.toFixed(4), +y.toFixed(4), tallaClic], ...(borra ? { b: 1 } : {}) };
+  aplicar({ trazos: [...(ajustes.trazos ?? []), t] }); await mascaras.preparar(ajustes, (si) => ocupado(si ? 'Buscando el objeto…' : ''), pedir).catch(() => {}); pedir();
+  if (f !== archivo || !mascaras.fallido(t) || !ajustes.trazos?.includes(t)) return;
+  const q = ajustes.trazos.filter((v) => v !== t); aplicar({ trazos: q.length ? q : null }); avisar('Ahí no encontré ningún objeto. Prueba en otro punto.');
+}
 const sinZona = (zs) => { const t = (ajustes.trazos ?? []).filter((x) => !zs.includes(x.z)); return t.length ? t : null; };
 
 // ---- Lo que los efectos necesitan de esta sala ----
-let relojLento, progreso = null, cancelado = false, hayRuido = false; ia.estado().then((e) => { hayRuido = !!e.ruido; ctxE.verRuido?.(); });
+let relojLento, progreso = null, cancelado = false, modelos = {}; const hayRuido = () => !!modelos.ruido || ia.desdeRaw(motor.foto, modelos); ia.estado().then((e) => { modelos = e; ctxE.verRuido?.(); });
 const ctxE = {};
 function ctxEfectos() {
   return Object.assign(ctxE, {
@@ -353,7 +361,7 @@ function ctxEfectos() {
       // El recorte sube o baja para dejar al sujeto dentro.
       const r = [...ajustes.recorte], cy = r0[1] + c[1] * r0[3]; r[1] = Math.min(1 - r[3], Math.max(0, cy - r[3] * 0.45)); if (cabe({ ...ajustes, recorte: r }, w, h)) cambiar({ recorte: r }); vista.entera = true; anotar(); reflejar();
     },
-    hayRuido: () => hayRuido, progresoRuido: () => progreso, limpiarRuido: () => (progreso != null ? void (cancelado = true) : limpiarRuido().catch((e) => { console.error(e); avisar(`No se pudo limpiar el ruido. ${e?.message ?? e}`); })),
+    hayRuido, ruidoRaw: () => ia.desdeRaw(motor.foto, modelos), progresoRuido: () => progreso, limpiarRuido: () => (progreso != null ? void (cancelado = true) : limpiarRuido().catch((e) => { console.error(e); avisar(`No se pudo limpiar el ruido. ${e?.message ?? e}`); })),
   });
 }
 /** Limpia el ruido de la foto abierta. Devuelve si terminó. */
@@ -361,7 +369,7 @@ async function limpiarRuido(avance) {
   if (progreso != null || !motor.foto) return false; progreso = 0; cancelado = false; const f = archivo, ver = () => ctxE.verRuido?.(); ver();
   try {
     await completa; let ultimo = 0;
-    const ok = await motor.limpiar(ia.ruido, { medio: ajustes.ruidoMedio, sigue: () => !cancelado && archivo === f, avance: (v) => { progreso = v; avance?.(v); if (performance.now() - ultimo > 250) { ultimo = performance.now(); ver(); } } });
+    const ok = await ia.limpiar(motor, f, { medio: ajustes.ruidoMedio, sigue: () => !cancelado && archivo === f, avance: (v) => { progreso = v; avance?.(v); if (performance.now() - ultimo > 250) { ultimo = performance.now(); ver(); } } });
     progreso = null; if (ok && f === archivo) { if (!ajustes.ruidoIA) aplicar({ ruidoIA: 80 }); else reflejar(); } return ok;
   } finally { progreso = null; ver(); }
 }
@@ -414,8 +422,10 @@ const huecos = {
   },
   sujeto(caja) {
     const d = pincelTam(); d.poner(tamPincel); const n = el('p', { className: 'nota' });
-    caja.append(n, boton('Detectar sujeto', detectarSujeto), el('div', { className: 'fila' }, botonTool('Pintar', { tipo: 'pincel', zona: 'sujeto', borra: false }), botonTool('Quitar', { tipo: 'pincel', zona: 'sujeto', borra: true })), d.caja, boton('Borrar sujeto', () => aplicar({ trazos: sinZona(['sujeto']) })));
-    return (a) => { n.textContent = (a.trazos ?? []).some((t) => t.z === 'sujeto') ? 'Sujeto marcado. Se usa aquí y en Movimiento.' : 'La detección es aproximada: afínala con el pincel.'; };
+    const talla = opciones('Qué coge cada clic', [[0, 'Lo más claro'], [1, 'Una parte'], [2, 'Todo']], (v) => { tallaClic = v; talla.poner(v); }); talla.poner(tallaClic);
+    const clics = el('div', { className: 'hueco', hidden: true }, el('div', { className: 'fila' }, botonTool('Añadir con un clic', { tipo: 'objeto', zona: 'sujeto', borra: false }), botonTool('Quitar con un clic', { tipo: 'objeto', zona: 'sujeto', borra: true })), talla.caja); ia.estado().then((e) => { clics.hidden = !e.objeto; });
+    caja.append(n, boton('Detectar sujeto', detectarSujeto), clics, el('div', { className: 'fila' }, botonTool('Pintar', { tipo: 'pincel', zona: 'sujeto', borra: false }), botonTool('Quitar', { tipo: 'pincel', zona: 'sujeto', borra: true })), d.caja, boton('Borrar sujeto', () => aplicar({ trazos: sinZona(['sujeto']) })));
+    return (a) => { n.textContent = (a.trazos ?? []).some((t) => t.z === 'sujeto') ? 'Sujeto marcado. Se usa aquí y en Movimiento.' : 'Detéctalo, elígelo con un clic o píntalo.'; };
   },
   ...huecosEfectos(ctxEfectos()),
   textos(caja) {
@@ -588,7 +598,7 @@ export async function exportar(ext = prefs.formato) {
   const f = FORMATOS[ext], pelo = porId(ajustes.pelicula).nombre; exportando = true;
   try {
     const blob = await nativo.guardarComo(`${nombre.replace(/\.[^.]+$/, '')} - ${pelo}.${ext}`, async () => {
-      bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
+      bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
       return f.hacer(motor, ajustes, { lado: prefs.lado, calidad: prefs.calidad, meta: prefs.datos ? meta : null, icc: await nativo.perfilSrgb(), capa: capaDe(ajustes, motor.salida(ajustes), info()), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
     if (blob) avisar(`Exportada en ${f.nombre} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB).`);
@@ -631,6 +641,7 @@ lienzo.addEventListener('pointerdown', (e) => {
       const [x, y] = aFoto(p, m), l = asas(mostrados(), m), R = (15 * dpr()) / vista.zoom, q = l.filter((s) => s.mueve && Math.hypot(s.x - x, s.y - y) < R).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
       if (q) { if (q.luz != null) ctxE.elegirLuz(q.luz); gesto = { t: 'asa', q, dx: q.x - x, dy: q.y - y, m, i: l.indexOf(q) }; return; }
     }
+    if (herramienta?.tipo === 'objeto') { const [x, y] = aArchivo(p); if (x >= 0 && y >= 0 && x <= 1 && y <= 1) clicObjeto(x, y, herramienta.borra !== e.altKey); return; }
     if (herramienta?.tipo === 'pincel') { const [x, y] = aArchivo(p); gesto = { t: 'trazo', q: { z: herramienta.zona, r: +radioPincel().toFixed(5), ...(herramienta.borra ? { b: 1 } : {}), p: [+x.toFixed(4), +y.toFixed(4)] }, antes: ajustes.trazos ?? [] }; cambiar({ trazos: [...gesto.antes, gesto.q] }); return pedir(); }
     if (herramienta?.tipo === 'mancha') {
       const [x, y] = aArchivo(p), { w, h } = motor.foto, L = Math.max(w, h), l = ajustes.manchas ?? [], i = l.findIndex(([a, b, r]) => Math.hypot((a - x) * w, (b - y) * h) < r * L);

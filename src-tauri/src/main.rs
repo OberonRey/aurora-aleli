@@ -11,7 +11,7 @@ mod meta;
 mod raw;
 mod tif;
 
-use std::{path::{Path, PathBuf}, sync::{Arc, Mutex}};
+use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU32, Ordering}, Arc, Mutex}};
 
 use biblioteca::Biblioteca;
 use serde_json::{json, Value};
@@ -137,7 +137,25 @@ fn buscar_caras(request: Request<'_>) -> Result<Vec<[f32; 4]>, String> {
 fn ia_estado() -> Value {
     ia::estado()
 }
-/// `cual`: distancia, sujeto o ruido. El cuerpo es la imagen y la respuesta, su mapa.
+/// Número de la limpieza en marcha; 0 si se canceló.
+#[derive(Default)]
+struct Limpieza(AtomicU32);
+/// Revela otra vez el RAW quitando el ruido antes de formar el color. Va avisando con `avance-raw`.
+#[tauri::command(async)]
+fn limpiar_raw(ventana: WebviewWindow, request: Request<'_>, rutas: State<'_, Rutas>, b: State<'_, Biblioteca>, m: State<'_, ia::Ia>, l: State<'_, Limpieza>) -> Result<(), String> {
+    let (n, d) = (id(&request), datos(&request, &rutas, &b)?);
+    l.0.store(n, Ordering::Relaxed);
+    let f = raw::abrir_limpio(&d, &mut |x| m.raw(x, &mut |v| {
+        let _ = ventana.emit("avance-raw", json!({ "id": n, "v": v }));
+        l.0.load(Ordering::Relaxed) == n
+    }))?;
+    compartir::enviar(&ventana, n, f)
+}
+#[tauri::command]
+fn cancelar_raw(l: State<'_, Limpieza>) {
+    l.0.store(0, Ordering::Relaxed);
+}
+/// `cual`: distancia, sujeto, ruido, escena u objeto. El cuerpo es la imagen y la respuesta, su mapa.
 #[tauri::command(async)]
 fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, String> {
     let n = |k| cabecera(&request, k).parse::<usize>().unwrap_or(0);
@@ -146,6 +164,8 @@ fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, Stri
         "distancia" => m.distancia(d, w, h),
         "sujeto" => m.sujeto(d),
         "ruido" => m.ruido(d, w, h),
+        "escena" => m.escena(d),
+        "objeto" => { let n = |k| cabecera(&request, k).parse::<f32>().unwrap_or(0.0); m.objeto(n("x"), n("y"), n("talla") as u8) }
         _ => Err("Modelo desconocido.".into()),
     }.map(Response::new)
 }
@@ -333,6 +353,10 @@ fn main() {
     if a.len() == 3 && a[1] == "--medir" {
         return medir(Path::new(&a[2]));
     }
+    // Limpieza de un RAW sin ventana: aurora-aleli.exe --medir-raw foto.arw salida (RGB de 16 bits en coma flotante; con y sin limpiar)
+    if a.len() == 4 && a[1] == "--medir-raw" {
+        return medir_raw(Path::new(&a[2]), &a[3]);
+    }
     // Medición de la IA: aurora-aleli.exe --medir-ia ancho alto entrada salida (RGBA o RGB de 16 bits)
     if a.len() == 7 && a[1] == "--medir-ia" {
         return medir_ia(&a[2], a[3].parse().unwrap_or(0), a[4].parse().unwrap_or(0), &a[5], &a[6]);
@@ -347,6 +371,7 @@ fn main() {
         .manage(Abierto::default())
         .manage(rutas)
         .manage(ia::Ia::default())
+        .manage(Limpieza::default())
         .manage(Biblioteca::nueva(raiz.clone()))
         .register_asynchronous_uri_scheme_protocol("foto", move |ctx, pide, responde| {
             let app = ctx.app_handle().clone();
@@ -383,7 +408,7 @@ fn main() {
             };
         })
         .invoke_handler(tauri::generate_handler![
-            elegir_foto, foto_inicial, elegir_id, leer_foto, abrir_raw, completar_raw, abrir_tiff, buscar_caras,
+            elegir_foto, foto_inicial, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
             listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, leer_datos, guardar_datos,
             elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_srgb,
             ia_estado, ia_mirar, ia_soltar
@@ -405,11 +430,27 @@ fn medir(ruta: &Path) {
     }
 }
 
+fn crudo(p: &[half::f16]) -> Vec<u8> {
+    p.iter().flat_map(|v| v.to_le_bytes()).collect()
+}
+fn medir_raw(ruta: &Path, sale: &str) {
+    let (m, d) = (ia::Ia::default(), std::fs::read(ruta).expect("no se pudo leer"));
+    let t = std::time::Instant::now();
+    let f = raw::abrir(&d, false).expect("no se pudo abrir");
+    println!("normal {:?} {}x{}", t.elapsed(), f.ancho, f.alto);
+    std::fs::write(format!("{sale}-normal.f16"), crudo(&f.pixeles)).expect("no se pudo guardar");
+    let t = std::time::Instant::now();
+    match raw::abrir_limpio(&d, &mut |x| m.raw(x, &mut |_| true)) {
+        Ok(f) => { println!("limpio {:?}", t.elapsed()); std::fs::write(format!("{sale}-limpio.f16"), crudo(&f.pixeles)).expect("no se pudo guardar"); }
+        Err(e) => println!("error: {e}"),
+    }
+}
+
 fn medir_ia(cual: &str, w: usize, h: usize, entra: &str, sale: &str) {
     let (m, d) = (ia::Ia::default(), std::fs::read(entra).expect("no se pudo leer"));
-    for vez in 0..3 {
+    for vez in 0..3u8 {
         let t = std::time::Instant::now();
-        let r = match cual { "distancia" => m.distancia(&d, w, h), "sujeto" => m.sujeto(&d), _ => m.ruido(&d, w, h) };
+        let r = match cual { "distancia" => m.distancia(&d, w, h), "sujeto" => m.sujeto(&d), "objeto" => m.escena(&d).and_then(|_| m.objeto(0.5, 0.5, vez)), _ => m.ruido(&d, w, h) };
         println!("{cual} {vez}: {:?} {:?}", t.elapsed(), r.as_ref().map(Vec::len));
         if let (0, Ok(r)) = (vez, r) { std::fs::write(sale, r).expect("no se pudo guardar"); }
     }
