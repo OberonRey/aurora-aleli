@@ -100,7 +100,8 @@ Type: filesandordirs; Name: "{app}\Datos\navegador"
 
 [Code]
 var
-  Antes: TInputDirWizardPage;
+  Antes: TWizardPage;
+  CampoAntes: TNewEdit;
 
 function HayLightroom: Boolean;
 begin
@@ -127,11 +128,49 @@ begin
     Result := D;
 end;
 
-procedure InitializeWizard;
+procedure ElegirAntes(Sender: TObject);
+var
+  D: String;
 begin
-  Antes := CreateInputDirPage(wpSelectDir, CustomMessage('DatosTitulo'), CustomMessage('DatosSub'), CustomMessage('DatosTexto'), False, '');
-  Antes.Add(CustomMessage('DatosCampo'));
-  Antes.Values[0] := ExpandConstant('{param:biblioteca|}');
+  D := CampoAntes.Text;
+  if BrowseForFolder(CustomMessage('DatosCampo'), D, False) then CampoAntes.Text := D;
+end;
+
+procedure InitializeWizard;
+var
+  Texto, Rotulo: TNewStaticText;
+  Boton: TNewButton;
+begin
+  { Página propia: la de carpetas de Inno Setup no admite el campo vacío y aquí es opcional. }
+  Antes := CreateCustomPage(wpSelectDir, CustomMessage('DatosTitulo'), CustomMessage('DatosSub'));
+  Texto := TNewStaticText.Create(Antes);
+  Texto.Parent := Antes.Surface;
+  Texto.Width := Antes.SurfaceWidth;
+  Texto.Anchors := [akLeft, akTop, akRight];
+  Texto.WordWrap := True;
+  Texto.Caption := CustomMessage('DatosTexto');
+  Texto.AdjustHeight;
+  Rotulo := TNewStaticText.Create(Antes);
+  Rotulo.Parent := Antes.Surface;
+  Rotulo.Top := Texto.Top + Texto.Height + ScaleY(16);
+  Rotulo.Caption := CustomMessage('DatosCampo');
+  Boton := TNewButton.Create(Antes);
+  Boton.Parent := Antes.Surface;
+  Boton.Caption := SetupMessage(msgButtonWizardBrowse);
+  Boton.Width := WizardForm.DirBrowseButton.Width;
+  Boton.Height := WizardForm.DirBrowseButton.Height;
+  Boton.Left := Antes.SurfaceWidth - Boton.Width;
+  Boton.Top := Rotulo.Top + Rotulo.Height + ScaleY(6);
+  Boton.Anchors := [akTop, akRight];
+  Boton.OnClick := @ElegirAntes;
+  CampoAntes := TNewEdit.Create(Antes);
+  CampoAntes.Parent := Antes.Surface;
+  CampoAntes.Top := Boton.Top + (Boton.Height - CampoAntes.Height) div 2;
+  CampoAntes.Width := Boton.Left - ScaleX(10);
+  CampoAntes.Anchors := [akLeft, akTop, akRight];
+  CampoAntes.Text := ExpandConstant('{param:biblioteca|}');
+  Rotulo.FocusControl := CampoAntes;
+  CampoAntes.TabOrder := Boton.TabOrder;
 end;
 
 { Si ya hay una biblioteca donde se va a instalar, es una actualización: no se pregunta. }
@@ -143,9 +182,9 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
-  if (CurPageID = Antes.ID) and (Trim(Antes.Values[0]) <> '') and (DatosDe(Antes.Values[0]) = '') then
+  if (CurPageID = Antes.ID) and (Trim(CampoAntes.Text) <> '') and (DatosDe(CampoAntes.Text) = '') then
   begin
-    MsgBox(CustomMessage('DatosMal'), mbError, MB_OK);
+    SuppressibleMsgBox(CustomMessage('DatosMal'), mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;
@@ -178,7 +217,7 @@ var
   D, A: String;
 begin
   if CurStep <> ssPostInstall then Exit;
-  D := DatosDe(Antes.Values[0]);
+  D := DatosDe(CampoAntes.Text);
   A := ExpandConstant('{app}\Datos');
   if (D <> '') and not DirExists(A) then
     if not Copiar(D, A) then SuppressibleMsgBox(CustomMessage('DatosCopia'), mbError, MB_OK, IDOK);
