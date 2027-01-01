@@ -32,7 +32,7 @@
 [data-tema="retro"] .salas button[aria-selected="true"]::after { display: none; }
 [data-tema="retro"] .barra :is(#barra-revelar, #barra-sala > .herramientas)::before { display: none; }
 [data-tema="retro"] .barra .herramientas > .nota, [data-tema="retro"] .barra .lupa output, [data-tema="retro"] .barra .mes { color: var(--vivo); font-weight: 600; }
-[data-tema="retro"] .barra .herramientas > .nota:not(:empty) { padding: 3px 9px; border-radius: 6px; background: #ffffffb8; }
+[data-tema="retro"] :is(.barra .herramientas > .nota, .barra .lupa output, .barra .mes):not(:empty) { padding: 3px 9px; border-radius: 6px; background: #ffffffb8; }
 
 /* Botones: teclas gorditas */
 [data-tema="retro"] .boton { height: 32px; background: #fff; box-shadow: var(--tecla); color: var(--texto); font-weight: 600; }
@@ -217,7 +217,7 @@
 
 /* Calendario */
 [data-tema="retro"] .calendario > .centro { background: #fff; }
-[data-tema="retro"] .semana { border: 0; background: var(--titulo); box-shadow: 0 2px 0 var(--azul); color: #fff; font-weight: 600; }
+[data-tema="retro"] .semana { border: 0; background: linear-gradient(90deg, #2459c4, #3568d4); box-shadow: 0 2px 0 var(--azul); color: #fff; font-weight: 600; }
 [data-tema="retro"] .dia { border-color: #ffc2d3; }
 [data-tema="retro"] .dia.otro-mes { background: #fff3f0; }
 [data-tema="retro"] .dia.otro-mes time { color: #5a6b9d; }

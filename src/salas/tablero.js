@@ -36,7 +36,7 @@ export async function montar(raiz, barra, { avisar }) {
   let porEliminar = 0; function eliminar() { if (Date.now() - porEliminar > 4000) { porEliminar = Date.now(); bTab.textContent = '¿Seguro? Pulsa otra vez'; setTimeout(() => { bTab.textContent = 'Eliminar tablero'; }, 4000); return; } porEliminar = 0; bTab.textContent = 'Eliminar tablero'; datos.lista.splice(datos.actual, 1); if (!datos.lista.length) datos.lista.push(nuevo()); datos.actual = 0; cambia(); }
 
   function pinta() {
-    const t = T(); mesa.style.background = t.fondo; vacio.hidden = !!t.piezas.length; vacio.style.color = matizClaro(t.fondo) ? '#222' : ''; plano.style.transform = `translate(${vista.x}px,${vista.y}px) scale(${vista.z})`; plano.style.setProperty('--z', 1 / vista.z); const vivos = new Set();
+    const t = T(); mesa.style.background = t.fondo; vacio.hidden = !!t.piezas.length; vacio.style.color = matizClaro(t.fondo) ? '#222' : '#ececf0'; plano.style.transform = `translate(${vista.x}px,${vista.y}px) scale(${vista.z})`; plano.style.setProperty('--z', 1 / vista.z); const vivos = new Set();
     t.piezas.forEach((p, i) => {
       vivos.add(p.id); let n = nodos.get(p.id); if (!n) { n = crea(p); nodos.set(p.id, n); plano.append(n); }
       n.style.cssText = `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;transform:rotate(${p.g || 0}deg);z-index:${i};${p.t === 'nota' ? `background:${p.color};font-size:${Math.max(12, Math.min(p.w, p.h * 1.4) * 0.085)}px` : ''}`; n.classList.toggle('elegida', sel.has(p.id));
