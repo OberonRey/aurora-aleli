@@ -70,6 +70,8 @@ export const EFECTOS = {
 
 const LADO_HALO = 1280;   // el halo se calcula siempre a este tamaño: vista y exportación coinciden
 const FONDO = [0.09, 0.09, 0.09];
+/** Gris que rodea la foto en pantalla; siempre sin tinte. */
+export const ponerFondo = (v) => FONDO.fill(v);
 const preparadas = new Map(PELICULAS.filter((p) => !p.datos).map((p) => [p.id, preparar(p)]));
 
 /** Lee del disco las películas con datos. */
