@@ -1,0 +1,17 @@
+s = {
+	id = "B7D1F0C2-58A4-4E3B-9E76-2A9C41D08F35",
+	internalName = "Aurora Aleli",
+	title = "Aurora Aleli",
+	type = "ExternalEditorPreset",
+	value = {
+		format = "TIFF",
+		bitDepth = 16,
+		colorSpace = "ProPhotoRGB",
+		compression = "None",
+		externalEditorApp = @PROGRAMA@,
+		resolution = 300,
+		stackWithOriginal = true,
+		stackWithOriginalPosition = "after",
+	},
+	version = 0,
+}

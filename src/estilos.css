@@ -832,3 +832,13 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4
 .vecinas .estrellas button:hover:not(:disabled) { background: none; }
 .vecinas :is(.estrellas button.on, .estrellas:hover button) { color: #e6b455; }
 .vecinas .estrellas button:hover ~ button { color: #858585; }
+
+/* Fotos que llegan de Lightroom */
+body.con-vuelta:not(.solo) { grid-template-rows: 48px 44px minmax(0, 1fr); }
+body.con-vuelta:not(.solo) .sala { grid-row: 3; }
+.vuelta { grid-row: 2; display: flex; align-items: center; gap: var(--e2); min-width: 0; padding: 0 var(--e3); background: var(--panel); border-bottom: 1px solid var(--linea); }
+.vuelta[hidden], .solo .vuelta { display: none; }
+.vuelta b { flex: none; font-weight: 600; }
+.vuelta .nota { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vuelta .boton { flex: none; }
+.vuelta .principal { min-width: 168px; font-variant-numeric: tabular-nums; }

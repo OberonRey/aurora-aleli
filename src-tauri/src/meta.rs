@@ -41,6 +41,13 @@ pub fn texto_fecha(s: i64) -> String {
     format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", l.wYear, l.wMonth, l.wDay, l.wHour, l.wMinute, l.wSecond)
 }
 
+/// ¿La guardó esta app? Entonces ya lleva su película puesta.
+pub fn es_nuestra(ruta: &Path) -> bool {
+    let Ok(f) = std::fs::File::open(ruta) else { return false };
+    !es_raw(ruta) && exif::Reader::new().read_from_container(&mut std::io::BufReader::new(f)).ok()
+        .and_then(|e| Some(e.get_field(Tag::Software, In::PRIMARY)?.display_value().to_string().contains("Aurora Aleli"))).unwrap_or(false)
+}
+
 /// EXIF de JPG, TIFF, PNG o WebP. Devuelve también la orientación.
 pub fn leer_exif(ruta: &Path) -> (Meta, u16) {
     let mut m = Meta::default();

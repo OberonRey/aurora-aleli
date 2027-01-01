@@ -3,10 +3,13 @@ const fraccion = (v) => { if (v > 0 && v < 0.4) return [1, Math.round(1 / v)]; c
 const utf16 = (t) => new Uint8Array(Uint16Array.from(`${t}\0`, (c) => c.charCodeAt(0)).buffer);
 /** Autoría en XMP: a diferencia de EXIF, admite acentos sin dudas y la leen Lightroom, Photoshop y Windows. */
 export function xmp(m) {
+  if (m.xmp?.length) return m.xmp;      // el que ya traía el archivo manda: lleva palabras clave, título y estrellas
   const e = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   return new TextEncoder().encode(`<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">${m.autor ? `<dc:creator><rdf:Seq><rdf:li>${e(m.autor)}</rdf:li></rdf:Seq></dc:creator>` : ''}${m.derechos ? `<dc:rights><rdf:Alt><rdf:li xml:lang="x-default">${e(m.derechos)}</rdf:li></rdf:Alt></dc:rights>` : ''}</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`);
 }
-const firmada = (m) => !!(m?.autor || m?.derechos);
+/** El archivo nuevo ya está derecho: si los datos dijeran otra cosa, se giraría dos veces. */
+export const xmpDerecho = (b) => (b.length ? new TextEncoder().encode(new TextDecoder().decode(b).replace(/(tiff:Orientation(?:="|>))[2-8]/g, '$11')) : b);
+export const firmada = (m) => !!(m?.xmp?.length || m?.autor || m?.derechos);
 function campos(m) {
   const f = m.fecha && m.fecha.replace(/-/g, ':').replace('T', ' ');
   const ifd0 = [[0x010f, 2, m.marca], [0x0110, 2, m.modelo], [0x0131, 2, 'Aurora Aleli'], [0x0132, 2, f], [0x013b, 2, m.autor], [0x8298, 2, m.derechos], [0x9c9d, 1, m.autor && utf16(m.autor)]];

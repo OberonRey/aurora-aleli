@@ -2,7 +2,7 @@
 
 Revelado de fotos con película, para Windows. No se conecta a Internet: las fotos no salen del PC.
 
-Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
+Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): el instalador lo añade al menú Inicio y el ZIP funciona sin instalar nada. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
 - **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
@@ -18,6 +18,15 @@ La interfaz tiene dos temas, retro y oscuro, que se cambian con el botón de arr
 Carpetas, estrellas y ajustes se guardan en `Datos`, junto al programa si esa carpeta existe o se puede crear, y si no en `%LOCALAPPDATA%\Aurora Aleli`.
 
 Cada foto se reconoce también por su contenido: si le cambias el nombre o la mueves dentro de tus carpetas, conserva su revelado y sus estrellas. La app guarda una copia diaria de tus datos, y desde Preferencias puedes guardar otra en otro disco o recuperar una anterior. Las copias no incluyen las fotos.
+
+## Lightroom Classic
+
+El instalador ofrece conectarlo, y también se puede en Preferencias › Lightroom. Hay dos formas de enviar fotos:
+
+- **Editar en › Aurora Aleli**: Lightroom crea una copia TIFF de 16 bits con tus ajustes y Aurora Aleli guarda en ella. Conserva palabras clave, título y estrellas.
+- **Biblioteca › Extras de módulo externo › Revelar los originales en Aurora Aleli**: abre el RAW sin los ajustes de Lightroom. El resultado se añade al catálogo junto al original, que no se toca.
+
+`Ctrl+S` guarda la foto y pasa a la siguiente. El Lightroom de la nube no admite esta conexión.
 
 ## Funciones con IA
 
@@ -48,6 +57,7 @@ Comandos:
     npm start      # interfaz en http://localhost:4173 (sin RAW ni TIFF)
     npm test       # pruebas de película, geometría, datos de cámara y PDF
     powershell -ExecutionPolicy Bypass -File construir.ps1   # crea Aurora Aleli.exe
+    powershell -ExecutionPolicy Bypass -File construir-instalador.ps1 -Origen carpeta   # crea el instalador, con Inno Setup 7
 
 - `src/motor/peliculas.js`: los looks y sus parámetros.
 - `src/motor/curva.js`: modelo de película en JavaScript (calibración, curvas y pruebas).
@@ -63,6 +73,7 @@ Comandos:
 - `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
 - `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
 - `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
+- `lightroom`, `src-tauri/src/lightroom.rs`, `src/vuelta.js`: complemento de Lightroom Classic, encargos y cola de fotos. `src-tauri/src/unica.rs`: una sola ventana por biblioteca. `instalador`: guion de Inno Setup.
 - `src/pdf.js`, `src/imprentas.js`: PDF de imprenta y medidas de cada una.
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.

@@ -1,4 +1,4 @@
-import { conDatosWebp, conExif, conExifPng, conPerfilJpg, conPerfilPng, directorios, xmp } from './exif.js';
+import { conDatosWebp, conExif, conExifPng, conPerfilJpg, conPerfilPng, directorios, firmada, xmp } from './exif.js';
 
 /** Escala para que el lado largo no pase de `lado` (0 = tamaño completo). */
 export const escalaDe = (m, lado) => (lado ? Math.min(1, lado / Math.max(m.W, m.H)) : 1);
@@ -22,7 +22,7 @@ export async function aLienzo(motor, ajustes, { lado = 0, escala, capa, nitidez,
 export function cabeceraTiff(w, h, meta = {}, icc) {
   const propios = [[256, 4, w], [257, 4, h], [258, 3, [16, 16, 16]], [259, 3, 1], [262, 3, 2], [273, 4, 1], [277, 3, 3], [278, 4, h], [279, 4, w * h * 6], [282, 5, [300, 1]], [283, 5, [300, 1]], [284, 3, 1], [296, 3, 2]];
   if (icc) propios.push([34675, 7, icc]);
-  if (meta?.autor || meta?.derechos) propios.push([700, 1, xmp(meta)]);
+  if (firmada(meta)) propios.push([700, 1, xmp(meta)]);
   const { bytes, marcas } = directorios(meta, propios);
   new DataView(bytes.buffer).setUint32(marcas[273], bytes.length, true);
   return bytes;

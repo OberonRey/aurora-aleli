@@ -9,13 +9,16 @@ mod copias;
 mod compartir;
 mod foto;
 mod ia;
+mod lightroom;
 mod meta;
 mod raw;
 mod tif;
+mod unica;
 
 use std::{path::{Path, PathBuf}, sync::{atomic::{AtomicU32, Ordering}, Arc, Mutex}};
 
 use biblioteca::Biblioteca;
+use lightroom::Lightroom;
 use serde_json::{json, Value};
 use tauri::{ipc::{InvokeBody, Request, Response}, DragDropEvent, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -25,6 +28,8 @@ struct Rutas {
     foto: Mutex<Option<PathBuf>>,
     destino: Mutex<Option<PathBuf>>,
     carpeta: Mutex<Option<PathBuf>>,
+    /// Foto de Lightroom que se está devolviendo: su copia sí se puede sustituir.
+    vuelta: Mutex<Option<String>>,
 }
 /// RAW abierto, para revelarlo a tamaño completo sin volver a leerlo.
 #[derive(Default)]
@@ -86,10 +91,6 @@ fn elegir_foto(rutas: State<'_, Rutas>, b: State<'_, Biblioteca>) -> Option<Valu
     let v = elegida(&p, &b);
     *rutas.foto.lock().unwrap() = Some(p);
     Some(v)
-}
-#[tauri::command]
-fn foto_inicial(rutas: State<'_, Rutas>, b: State<'_, Biblioteca>) -> Option<Value> {
-    rutas.foto.lock().unwrap().as_deref().map(|p| elegida(p, &b))
 }
 /// Prepara una foto de la biblioteca como si se hubiera elegido en el diálogo.
 #[tauri::command]
@@ -261,31 +262,91 @@ fn elegir_destino(nombre: String, extension: String, rutas: State<'_, Rutas>) ->
         d = d.set_directory(c);
     }
     let ruta = d.save_file();
+    *rutas.vuelta.lock().unwrap() = None;
     let hay = ruta.is_some();
     *rutas.destino.lock().unwrap() = ruta;
     hay
 }
 #[tauri::command(async)]
-fn guardar(request: Request<'_>, rutas: State<'_, Rutas>, b: State<'_, Biblioteca>) -> Result<String, String> {
+fn guardar(request: Request<'_>, rutas: State<'_, Rutas>, b: State<'_, Biblioteca>, lr: State<'_, Lightroom>) -> Result<String, String> {
     // Se escribe en un archivo aparte y solo al terminar ocupa su sitio: nunca queda uno a medias.
     use std::io::Write;
     let ruta = rutas.destino.lock().unwrap().clone().ok_or("No se eligió dónde guardar.")?;
-    let original = rutas.foto.lock().unwrap().as_deref().is_some_and(|p| mismo_archivo(p, &ruta))
-        || b.clave(&ruta).is_some_and(|i| b.ruta(&i).is_some_and(|p| mismo_archivo(&p, &ruta)));
+    let vuelta = rutas.vuelta.lock().unwrap().clone();
+    let original = vuelta.is_none() && (rutas.foto.lock().unwrap().as_deref().is_some_and(|p| mismo_archivo(p, &ruta))
+        || b.clave(&ruta).is_some_and(|i| b.ruta(&i).is_some_and(|p| mismo_archivo(&p, &ruta))));
     if original {
         return Err("Elige otro nombre: ese es un archivo original.".into());
     }
     let mut tmp = ruta.clone().into_os_string();
     tmp.push(".parcial");
+    let tmp = PathBuf::from(tmp);
     let primera = cabecera(&request, "primera") == "1";
     let r = std::fs::OpenOptions::new().create(primera).write(true).truncate(primera).append(!primera).open(&tmp)
         .and_then(|mut f| f.write_all(cuerpo(&request).unwrap_or_default()))
-        .and_then(|_| if cabecera(&request, "ultima") == "1" { std::fs::rename(&tmp, &ruta) } else { Ok(()) });
+        .and_then(|_| if cabecera(&request, "ultima") == "1" { sustituir(&tmp, &ruta, vuelta.is_some()) } else { Ok(()) });
     if let Err(e) = r {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("No se pudo guardar: {e}"));
     }
+    if let (Some(id), "1") = (vuelta, cabecera(&request, "ultima").as_str()) {
+        lr.terminar(&id, true);
+    }
     Ok(nombre(&ruta))
+}
+/// Lightroom puede tener abierta su copia, y entonces Windows no deja cambiar un archivo por otro, pero sí escribir en él.
+fn sustituir(tmp: &Path, ruta: &Path, de_lightroom: bool) -> std::io::Result<()> {
+    std::fs::rename(tmp, ruta).or_else(|e| if de_lightroom { std::fs::copy(tmp, ruta)?; std::fs::remove_file(tmp) } else { Err(e) })
+}
+
+// ---- Lightroom ----
+/// Fotos que han llegado al programa, de Lightroom o de Windows, y aún no se han abierto.
+#[tauri::command]
+fn recibidas(lr: State<'_, Lightroom>) -> Vec<Value> {
+    lr.recoger()
+}
+#[tauri::command(async)]
+fn lightroom_destino(id: String, confirmado: bool, lr: State<'_, Lightroom>, rutas: State<'_, Rutas>) -> Result<(), String> {
+    *rutas.destino.lock().unwrap() = Some(lr.destino(&id, confirmado)?);
+    *rutas.vuelta.lock().unwrap() = Some(id);
+    Ok(())
+}
+#[tauri::command(async)]
+fn lightroom_omitir(id: String, lr: State<'_, Lightroom>) {
+    lr.terminar(&id, false);
+}
+#[tauri::command(async)]
+fn lightroom_xmp(id: String, lr: State<'_, Lightroom>) -> Response {
+    Response::new(lr.xmp(&id))
+}
+/// Trae al frente la ventana de Lightroom, si está abierta.
+#[tauri::command]
+fn lightroom_ver() {
+    use windows::{core::w, Win32::UI::WindowsAndMessaging::{FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE}};
+    // SAFETY: la ventana se busca por su clase y solo se usa si existe.
+    unsafe {
+        if let Ok(v) = FindWindowW(w!("AgWinMainFrame"), None) {
+            if IsIconic(v).as_bool() {
+                let _ = ShowWindow(v, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(v);
+        }
+    }
+}
+#[tauri::command(async)]
+fn lightroom_estado() -> Result<Value, String> {
+    let (c, e) = (lightroom::carpeta(), programa()?);
+    Ok(json!({ "hay": c.is_dir(), "conectado": lightroom::conectado(&c, &e) }))
+}
+#[tauri::command(async)]
+fn lightroom_conectar(si: bool) -> Result<(), String> {
+    let (c, e) = (lightroom::carpeta(), programa()?);
+    if si { lightroom::conectar(&c, &e) } else { lightroom::desconectar(&c, &e) }
+}
+/// El programa con su nombre de siempre, aunque lo haya abierto Lightroom.
+fn programa() -> Result<PathBuf, String> {
+    let e = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(if lightroom::llamado_por_lightroom() { e.with_file_name("Aurora Aleli.exe") } else { e })
 }
 #[tauri::command(async)]
 fn elegir_carpeta_destino(rutas: State<'_, Rutas>) -> Option<String> {
@@ -387,9 +448,17 @@ fn main() {
     if a.len() == 7 && a[1] == "--medir-ia" {
         return medir_ia(&a[2], a[3].parse().unwrap_or(0), a[4].parse().unwrap_or(0), &a[5], &a[6]);
     }
-    let rutas = Rutas::default();
-    *rutas.foto.lock().unwrap() = a.get(1).map(PathBuf::from).filter(|p| p.is_file());
+    // Los usan el instalador y el desinstalador.
+    if a.len() == 2 && (a[1] == "--conectar-lightroom" || a[1] == "--desconectar-lightroom") {
+        let r = programa().and_then(|e| if a[1].starts_with("--c") { lightroom::conectar(&lightroom::carpeta(), &e) } else { lightroom::desconectar(&lightroom::carpeta(), &e) });
+        if let Err(e) = &r { eprintln!("{e}"); }
+        std::process::exit(r.is_err() as i32);
+    }
     let raiz = biblioteca::raiz_datos();
+    let de_lightroom = lightroom::llamado_por_lightroom();
+    let Some(aviso) = unica::primera(&raiz, &a[1..], de_lightroom) else { return };
+    if let Ok(e) = std::env::current_exe() { lightroom::al_dia(&e); }
+    let rutas = Rutas::default();
     copias::diaria(&raiz);
     // Las miniaturas dejan libre medio procesador para que la ventana siga fluida.
     let hilos = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(2));
@@ -400,6 +469,7 @@ fn main() {
         .manage(ia::Ia::default())
         .manage(Limpieza::default())
         .manage(Biblioteca::nueva(raiz.clone()))
+        .manage(Lightroom::default())
         .register_asynchronous_uri_scheme_protocol("foto", move |ctx, pide, responde| {
             let app = ctx.app_handle().clone();
             pool.spawn(move || responde.respond(servir(&app.state::<Biblioteca>(), &pide)));
@@ -407,9 +477,20 @@ fn main() {
         .setup(move |app| {
             let c = app.config().app.windows[0].clone();
             WebviewWindowBuilder::from_config(app.handle(), &c)?.data_directory(raiz.join("navegador")).build()?;
+            app.state::<Lightroom>().recibir(lightroom::entender(&a[1..], de_lightroom), &app.state::<Biblioteca>());
+            let h = app.handle().clone();
+            unica::escuchar(&raiz, aviso, move |args, lr| {
+                h.state::<Lightroom>().recibir(lightroom::entender(&args, lr), &h.state::<Biblioteca>());
+                let _ = h.emit("recibidas", ());
+                if let Some(v) = h.get_webview_window("main") {
+                    if v.is_minimized().unwrap_or(false) { let _ = v.unminimize(); }
+                    let _ = v.set_focus();
+                }
+            });
             Ok(())
         })
         .on_window_event(|v, e| {
+            if let WindowEvent::Destroyed = e { v.state::<Lightroom>().cerrar(); }
             let WindowEvent::DragDrop(e) = e else { return };
             let _ = match e {
                 DragDropEvent::Enter { .. } => v.emit("arrastre", true),
@@ -435,7 +516,8 @@ fn main() {
             };
         })
         .invoke_handler(tauri::generate_handler![
-            elegir_foto, foto_inicial, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
+            recibidas, lightroom_destino, lightroom_omitir, lightroom_xmp, lightroom_ver, lightroom_estado, lightroom_conectar,
+            elegir_foto, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
             listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, leer_datos, guardar_datos,
             copias_lista, copia_guardar, copia_recuperar,
             elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_color,

@@ -15,6 +15,7 @@ import * as almacen from './almacen.js';
 import * as nativo from './nativo.js';
 import { imagenDePrueba } from './prueba.js';
 import { avisar } from './avisos.js';
+import { xmpDerecho } from './motor/exif.js';
 import { asasDe, huecosEfectos, pintarAsas } from './efectos.js';
 import { aspecto, anadir as anadirPreajuste, borrar as borrarPreajuste, guardarLut, leerCube, leerXmp, listar as listarPreajustes, tenerLut, vestir } from './preajustes.js';
 import * as ia from './ia.js';
@@ -558,14 +559,16 @@ function anotar() {
   if (iguales(ajustes, historia[punto])) return false;
   historia = [...historia.slice(0, punto + 1), ajustes].slice(-400); punto = historia.length - 1; recordar(); return true;
 }
+/** Fotos de Lightroom cuyo archivo ya lleva el revelado puesto: recordarlo lo aplicaría dos veces. */
+const devueltas = new Set();
 function recordar() {
-  if (!archivo?.id) return;
+  if (!archivo?.id || devueltas.has(archivo.id)) return;
   almacen.ponerReceta(archivo.id, ajustes); clearTimeout(relojVista); relojVista = setTimeout(guardarVista, 1500);
 }
 /** Deja en la biblioteca una copia pequeña de cómo ha quedado la foto. */
 export async function guardarVista() {
   if (!relojVista) return; clearTimeout(relojVista); relojVista = 0;
-  if (!archivo?.id || !nativo.esPrograma || !motor.foto || motor.gl.isContextLost()) return;
+  if (!archivo?.id || devueltas.has(archivo.id) || !nativo.esPrograma || !motor.foto || motor.gl.isContextLost()) return;
   const id = archivo.id, a = ajustes; mascaras.actualizar(a);
   try { const l = await aLienzo(motor, a, { lado: LADO_VISTA, capa: capaDe(a, motor.salida(a), info()) }); pedir(); await nativo.guardarVista(id, await l.convertToBlob({ type: 'image/jpeg', quality: 0.9 })); eventos.dispatchEvent(new CustomEvent('vista', { detail: id })); } catch (e) { console.error(e); }
 }
@@ -613,7 +616,8 @@ export async function abrir(f, base) {
     if (l.reducida) avisar(`La foto supera el tamaño que admite la tarjeta gráfica. Se trabaja a ${l.img.width} × ${l.img.height}.`);
     if (otra && archivo?.id) { historias.delete(archivo.id); historias.set(archivo.id, { historia, punto }); if (historias.size > FOTOS_CON_HISTORIA) historias.delete(historias.keys().next().value); }
     archivo = f; nombre = titulo; document.body.classList.remove('vacia');
-    if (otra) { ajustes = guardada ?? { ...AJUSTES, pelicula: ajustes.pelicula, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; const h = f.id && historias.get(f.id); if (h && guardada && iguales(h.historia[h.punto], ajustes)) ({ historia, punto } = h); vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
+    if (devueltas.has(f.id)) { ajustes = { ...AJUSTES, pelicula: 'neutra' }; historia = [ajustes]; punto = 0; if (otra) { vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); } }
+    else if (otra) { ajustes = guardada ?? { ...AJUSTES, pelicula: ajustes.pelicula, lente: l.lente, ...base }; historia = [ajustes]; punto = 0; const h = f.id && historias.get(f.id); if (h && guardada && iguales(h.historia[h.punto], ajustes)) ({ historia, punto } = h); vista.entera = true; herramienta = null; textoSel = -1; reflejarHerramienta(); }
   } catch (e) {
     console.error(e); if (mio === turnoFoto) avisar(`No se pudo abrir «${titulo}». ${pesada ? e?.message ?? e : 'Puede estar dañado o tener un formato no compatible.'}`);
     return false;
@@ -682,12 +686,33 @@ function abrirMenu(si) { salida.hidden = !si; bExportar.setAttribute('aria-expan
 bExportar.onclick = () => abrirMenu(salida.hidden);
 salida.addEventListener('keydown', (e) => { if (e.key === 'Escape') { abrirMenu(false); bExportar.focus(); } });
 addEventListener('pointerdown', (e) => { if (!salida.hidden && !e.target.closest('.menu')) abrirMenu(false); });
+/** Todo lo que tiene que estar listo antes de sacar la foto a tamaño completo. */
+async function aPunto() {
+  await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes);
+  if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; });
+  mascaras.actualizar(ajustes);
+}
+/** Devuelve la foto a Lightroom. `avance(v)` va de 0 a 1. Falla con «confirmar» si sustituiría un archivo que no es una copia nueva. */
+export async function devolver({ id, formato, sobre }, { confirmado = false, avance }) {
+  if (exportando || !motor.foto || archivo?.id !== id) return false;
+  await nativo.lightroom.destino(id, confirmado); exportando = true; bExportar.disabled = $('abrir').disabled = true;
+  try {
+    await aPunto(); const perfil = formato === 'jpg' ? 'srgb' : 'adobe', x = sobre ? xmpDerecho(await nativo.lightroom.xmp(id)) : null, firma = !sobre && prefs.firma ? { autor: firmaDe.nombre, derechos: firmaDe.derechos } : {};
+    const blob = await FORMATOS[formato].hacer(motor, ajustes, { lado: 0, calidad: 100, perfil, icc: await nativo.perfilDe(perfil), capa: capaDe(ajustes, motor.salida(ajustes), info()), meta: { ...meta, ...firma, ...(x?.length ? { xmp: x } : {}) }, avance });
+    await nativo.guardar(blob);
+    if (sobre) { devueltas.add(id); historias.delete(id); await almacen.ponerReceta(id, null); await nativo.guardarVista(id, null).catch(() => {}); }
+    return true;
+  } finally { exportando = false; bExportar.disabled = $('abrir').disabled = false; bExportar.textContent = 'Exportar'; pedir(); }
+}
+/** La misma foto vuelve a llegar de Lightroom: se lee otra vez del disco. */
+export function deNuevo(id) { if (!devueltas.delete(id)) return; historias.delete(id); if (archivo?.id === id) archivo = null; }
+export const comoLa = (a) => aplicar(vestir(ajustes, { a: aspecto(a, true) }));
 export async function exportar(ext = prefs.formato) {
   if (exportando || !motor.foto) return;
   const f = FORMATOS[ext]; exportando = true;
   try {
     const blob = await nativo.guardarComo(nombreSalida(nombre, ajustes.pelicula, meta).replace(/\w+$/, ext), async () => {
-      bExportar.disabled = $('abrir').disabled = true; await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes); if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) { await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; }); } mascaras.actualizar(ajustes);      // un RAW se exporta siempre a tamaño completo
+      bExportar.disabled = $('abrir').disabled = true; await aPunto();      // un RAW se exporta siempre a tamaño completo
       return f.hacer(motor, ajustes, { ...(await salidaPara(motor, ajustes, capaDe(ajustes, motor.salida(ajustes), info()), meta)), avance: (v) => { bExportar.textContent = `${Math.round(v * 100)} %`; } });
     });
     if (blob) avisar(`Exportada en ${f.nombre} (${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB).`);

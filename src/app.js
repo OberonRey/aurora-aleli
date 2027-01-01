@@ -7,6 +7,7 @@ import { avisar } from './avisos.js';
 import { el } from './controles.js';
 import { cargarMarcas, crearMarcador, marcar, teclaMarca } from './marcas.js';
 import { abrirPreferencias } from './preferencias.js';
+import { crearVuelta } from './vuelta.js';
 
 const $ = (id) => document.getElementById(id);
 const SALAS = [['biblioteca', 'Biblioteca'], ['revelar', 'Revelar'], ['referencias', 'Referencias'], ['tablero', 'Tablero'], ['crear', 'Crear'], ['video', 'Vídeo'], ['calendario', 'Calendario']];
@@ -25,6 +26,7 @@ const acciones = {
   async revelarFoto(id) { try { const f = await nativo.deBiblioteca(id); await ir('revelar'); await revelar.abrir(f); } catch (e) { avisar(e?.message ?? String(e)); } },
 };
 /** Fotos de la biblioteca en el orden que se ve allí, para pasar de una a otra sin salir de Revelar. */
+const vuelta = crearVuelta({ ir: (s) => ir(s) });
 let orden = [], abierta = null;
 async function leerOrden() {
   if (!nativo.esPrograma) return; const v = listas.biblioteca?.vistas?.();
@@ -48,6 +50,7 @@ function soloFoto(si = !document.body.classList.contains('solo')) { if (si && do
 async function ir(id) {
   if (id === 'crear') id = ultimaCrear; if (id === actual) return; const antes = actual, p = pestana(id); actual = id; if (p === 'crear') ultimaCrear = id;
   for (const [l, q] of [[botones, p], [subs, id]]) for (const [k, b] of l) { b.setAttribute('aria-selected', k === q); b.tabIndex = k === q ? 0 : -1; }
+  vuelta.sala(id);
   for (const k of secciones) $(`sala-${k}`).hidden = k !== id; $('subsalas').hidden = p !== 'crear'; document.body.classList.toggle('con-subs', p === 'crear');
   $('barra-revelar').hidden = id !== 'revelar'; $('barra-sala').hidden = id === 'revelar'; for (const h of $('barra-sala').children) h.hidden = h.dataset.sala !== id;
   if (antes === 'revelar') revelar.mostrar(false); else listas[antes]?.mostrar?.(false);
@@ -62,6 +65,7 @@ async function ir(id) {
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && e.key >= '1' && e.key <= '7') { e.preventDefault(); return ir(SALAS[e.key - 1][0]); }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && !(e.ctrlKey && 'oe'.includes(e.key.toLowerCase()))) return;
+  if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); vuelta.guardar(); return; }
   if (e.key === 'F1') { e.preventDefault(); return abrirPreferencias('atajos', { avisar }); }
   if (actual === 'revelar' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
     const m = teclaMarca(e.key.toLowerCase()); if (m !== null && abierta && !$('vecinas').hidden && !e.repeat) return marcar([abierta], m);
@@ -90,9 +94,9 @@ if (nativo.esPrograma) nativo.alSoltar((si) => document.body.classList.toggle('s
 addEventListener('error', (e) => console.error(e.message));
 alFallar(avisar);
 
-if (new URLSearchParams(location.search).has('medir')) window.__medir = { ...revelar.medicion, acciones, abrir: revelar.abrir, ir, listas, vaciar };
+if (new URLSearchParams(location.search).has('medir')) window.__medir = { ...revelar.medicion, acciones, vuelta: vuelta.medicion, abrir: revelar.abrir, ir, listas, vaciar };
 try {
   ponerTema((await cargar('preferencias', {})).tema); await cargarMarcas(); await revelar.iniciar(); await ir('revelar');
-  const f = nativo.esPrograma ? await nativo.fotoInicial() : null; if (f) await revelar.abrir(f);
+  nativo.alRecibir(() => vuelta.recoger().catch((e) => avisar(String(e?.message ?? e)))); await vuelta.recoger();
   document.body.dataset.lista = 'si'; const r = sessionStorage.getItem('recuperada'); if (r) { sessionStorage.removeItem('recuperada'); avisar(r); }
 } catch (e) { console.error(e); avisar(`Aurora Aleli no pudo arrancar. ${e?.message ?? e}`, true); }

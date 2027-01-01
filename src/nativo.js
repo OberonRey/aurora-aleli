@@ -34,7 +34,15 @@ const archivo = (v) => (v ? new Archivo(v.nombre, v.id) : null);
 const de = async (f) => (f instanceof Archivo ? [NADA, { foto: f.id }] : [await bytes(f), {}]);
 
 export const elegirFoto = async () => archivo(await pide('elegir_foto'));
-export const fotoInicial = async () => archivo(await pide('foto_inicial'));
+/** Fotos con las que se ha abierto el programa, o que le han llegado después. Las de Lightroom traen `lightroom: true`. */
+export const recibidas = async () => (esPrograma ? (await pide('recibidas')).map((v) => ({ ...v, archivo: archivo(v) })) : []);
+export const alRecibir = (f) => { if (esPrograma) tauri.event.listen('recibidas', f); };
+export const lightroom = {
+  estado: () => pide('lightroom_estado'), conectar: (si) => pide('lightroom_conectar', { si }), ver: () => pide('lightroom_ver'),
+  /** Falla con «confirmar» si el archivo no es una copia recién hecha y nadie ha confirmado que se sustituya. */
+  destino: (id, confirmado = false) => pide('lightroom_destino', { id, confirmado }), omitir: (id) => pide('lightroom_omitir', { id }),
+  xmp: async (id) => new Uint8Array(await pide('lightroom_xmp', { id })),
+};
 export const deBiblioteca = async (id) => archivo(await pide('elegir_id', { id }));
 export const alSoltar = (arrastrar, soltar, carpeta) => {
   tauri.event.listen('arrastre', (e) => arrastrar(e.payload));
