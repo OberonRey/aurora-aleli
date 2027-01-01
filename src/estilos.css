@@ -400,10 +400,10 @@ progress::-webkit-progress-value { background: var(--texto); }
 @media (max-width: 1100px) { .ver-todo, #barra-sala .boton:disabled:not(.principal) { display: none; } }
 
 /* Efectos por apartados */
-.subs { margin: 0 calc(-1 * var(--e4)); padding: var(--e2) var(--e4) var(--e3); background: var(--panel); }
-.subs .fichas { display: grid; grid-template-columns: repeat(3, 1fr); }
-.subs .opcion { position: relative; padding: 0 4px; }
-.subs .opcion.con::after { content: ""; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #e6b455; }
+.panel .subs { margin: 0 calc(-1 * var(--e4)); padding: var(--e2) var(--e4) var(--e3); background: var(--panel); }
+.panel .subs .fichas { display: grid; grid-template-columns: repeat(3, 1fr); }
+.panel .subs .opcion { position: relative; padding: 0 4px; }
+.panel .subs .opcion.con::after { content: ""; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px; border-radius: 50%; background: #e6b455; }
 .fuera { display: none !important; }
 .etiquetas { display: flex; flex-wrap: wrap; gap: 5px; }
 .ficha-efecto { display: inline-flex; border-radius: 13px; background: var(--alto); overflow: hidden; }

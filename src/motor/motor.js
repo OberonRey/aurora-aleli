@@ -620,17 +620,17 @@ export class Motor {
     const sumar = (prog, f) => { gl.useProgram(prog.prog); f(prog.u); this.#hacia(fin); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); };
     if (a.optica === 'clasica') {
       const g = (a.haloClasica / 100) ** 1.4; if (!g) return;
-      for (const [n, s, k] of [['velo-1', 0.006, 1.5], ['velo-2', 0.03, 3.2]]) { const d = this.#destino(`${n}-0`, p.w >> 2, p.h >> 2, gl.RGBA16F); gl.useProgram(P.suma.prog); this.#textura(1, p.tex, P.suma.u.u_entra); gl.uniform2f(P.suma.u.u_pixel, 1 / d.w, 1 / d.h); gl.uniform3f(P.suma.u.u_peso, 1, 1, 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); this.#desenfocar(d, n, d.w, d.h, d.w * s); sumar(P.suma, (u) => { this.#textura(1, this.destinos[n].tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / fin.w, 1 / fin.h); gl.uniform3f(u.u_peso, ...[1.05, 0.95, 0.82].map((c) => c * g * k * ev)); }); }
+      for (const [n, s, k] of [['velo-1', 0.006, 1.3], ['velo-2', 0.02, 1.2], ['velo-3', 0.06, 1.3]]) { const d = this.#destino(`${n}-0`, p.w >> 2, p.h >> 2, gl.RGBA16F); gl.useProgram(P.suma.prog); this.#textura(1, p.tex, P.suma.u.u_entra); gl.uniform2f(P.suma.u.u_pixel, 1 / d.w, 1 / d.h); gl.uniform3f(P.suma.u.u_peso, 1, 1, 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); this.#desenfocar(d, n, d.w, d.h, d.w * s); sumar(P.suma, (u) => { this.#textura(1, this.destinos[n].tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / fin.w, 1 / fin.h); gl.uniform3f(u.u_peso, ...[1.05, 0.95, 0.82].map((c) => c * g * k * ev)); }); }
       return;
     }
     const t = TONO_ANAM[a.tonoAnam] ?? TONO_ANAM.limpio, f = (a.destello / 100) ** 1.4 * ev, { prog, u } = this.pRayo;
     if (f) {
       const x = this.#destino('rayo-1', p.w, p.h, gl.RGBA16F), y = this.#destino('rayo-2', p.w, p.h, gl.RGBA16F), largo = p.w * (0.06 + 0.30 * (a.destello / 100));
       for (const s of [1, -1]) {
-        let entra = p; gl.useProgram(prog); gl.uniform1f(u.u_caida, 0.04 ** (1 / largo));
-        for (const [salto, d] of [[1, x], [4, y], [16, x], [64, null]]) {
+        let entra = p; gl.useProgram(prog); gl.uniform1f(u.u_caida, 0.02 ** (1 / largo));
+        for (const [salto, d] of [[1, x], [4, y], [16, x], [64, y], [256, null]]) {
           const q = d ?? fin; this.#textura(1, entra.tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / q.w, 1 / q.h); gl.uniform2f(u.u_dir, (s * q.w) / p.w, 0);
-          gl.uniform1f(u.u_salto, salto); gl.uniform3f(u.u_peso, ...(d ? [1, 1, 1] : t.map((c) => c * f * 0.16)));
+          gl.uniform1f(u.u_salto, salto); gl.uniform3f(u.u_peso, ...(d ? [1, 1, 1] : t.map((c) => c * f * 0.13)));
           this.#hacia(q); if (!d) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
           gl.drawArrays(gl.TRIANGLES, 0, 3); entra = d;
         }
@@ -705,7 +705,7 @@ export class Motor {
     for (let i = 0; i < brazos; i++) {
       const t = (a.giroEstrella * Math.PI) / 180 + (i * 2 * Math.PI) / brazos, corto = sol && i % 2 ? 0.45 : 1;
       gl.uniform2f(u.u_dir, Math.cos(t), Math.sin(t));
-      gl.uniform1f(u.u_caida, 0.04 ** (1 / (largo * corto)));
+      gl.uniform1f(u.u_caida, 0.012 ** (1 / (largo * corto)));
       let entra = puntos;
       for (const [salto, d] of [[1, x], [4, y], [16, x], [64, null]]) {
         this.#textura(1, entra.tex, u.u_entra);

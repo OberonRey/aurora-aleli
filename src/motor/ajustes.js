@@ -19,7 +19,7 @@ export const AJUSTES = Object.freeze({
   piel: 0, ojos: 0, cejas: 0, labios: 0, colorLabios: '#b5485a',
   caras: null, trazos: null, manchas: null,
   marco: '', grosorMarco: 100, rotulo: '', textos: null,
-  formaSello: 'apaisado', numSellos: 1, tamSello: 60, papelSello: '#efe9dc', centroSello: null,
+  formaSello: 'apaisado', numSellos: 1, tamSello: 85, papelSello: '#efe9dc', centroSello: null,
   optica: '', desenfoque: 45, foco: null, margenFoco: 5, brilloLente: 50, formaLente: 'burbuja',
   tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
   anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,

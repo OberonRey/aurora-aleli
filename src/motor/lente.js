@@ -20,13 +20,13 @@ float abertura(vec2 u, vec2 uv) {
   if (u_tipoLente == 5) return smoothstep(1.05, 0.92, length(u * vec2(1.85, 1.0)));
   if (u_tipoLente == 8) {                                      // pétalo: punta hacia fuera
     float a = dot(u, n), b = abs(dot(u, vec2(-n.y, n.x))), t = clamp(a * 0.5 + 0.5, 0.0, 1.0);
-    float ancho = 0.50 * pow(sin(3.14159 * pow(t, 0.62)), 0.85);
+    float ancho = 0.58 * pow(sin(3.14159 * pow(t, 0.62)), 0.85);
     return smoothstep(ancho + 0.035, ancho - 0.035, b) * step(abs(a), 1.0) * (0.65 + 0.6 * t);
   }
   if (u_tipoLente == 4) {
     if (u_forma == 0) return smoothstep(1.03, 0.95, r) * (0.28 + 1.0 * smoothstep(0.70, 0.96, r) + 0.12 * smoothstep(0.5, 0.0, length(u - vec2(-0.35, -0.38))));
     if (u_forma == 3) return smoothstep(1.03, 0.95, r) * smoothstep(0.50, 0.58, r);
-    if (u_forma == 2) { float a = atan(u.x, -u.y), k = 1.2566371, q = abs(mod(a + 0.5 * k, k) - 0.5 * k); vec2 p = r * vec2(cos(q), sin(q)), e = vec2(1.0, 0.0), i = 0.42 * vec2(cos(0.6283185), sin(0.6283185)); vec2 l = i - e; float lado = l.x * (p.y - e.y) - l.y * (p.x - e.x); return smoothstep(-0.03, 0.03, -lado / length(l)); }
+    if (u_forma == 2) { float a = atan(u.x, -u.y), k = 1.2566371, q = abs(mod(a + 0.5 * k, k) - 0.5 * k); vec2 p = r * vec2(cos(q), sin(q)), e = vec2(1.0, 0.0), i = 0.42 * vec2(cos(0.6283185), sin(0.6283185)); vec2 l = i - e; float lado = l.x * (p.y - e.y) - l.y * (p.x - e.x); return smoothstep(-0.03, 0.03, lado / length(l)) * step(r, 1.05); }
     vec2 p = vec2(abs(u.x), -u.y) * 1.08 + vec2(0.0, 0.52);    // corazón
     float dist = p.y + p.x > 1.0 ? sqrt(dot(p - vec2(0.25, 0.75), p - vec2(0.25, 0.75))) - 0.35355 : sqrt(min(dot(p - vec2(0.0, 1.0), p - vec2(0.0, 1.0)), dot(p - 0.5 * max(p.x + p.y, 0.0), p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
     return smoothstep(0.03, -0.03, dist);

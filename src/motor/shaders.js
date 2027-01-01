@@ -352,8 +352,8 @@ vec3 movimiento(vec2 px, vec3 x) {
   float lado = max(u_tam.x, u_tam.y), largo = u_optica.z * lado;
   vec2 c = px - 0.5 * u_tam;
   vec2 d = u_mov.x < 0.5 ? u_mov.yz * largo : u_mov.x < 1.5 ? c * (largo / lado) * 2.0 : vec2(-c.y, c.x) * (largo / lado) * 2.0;
-  const float N = 28.0;
-  float sep = max(length(d) / N, u_paso);
+  const float N = 56.0;
+  float sep = max(length(d) / N * 0.6, u_paso);     // muestras finas: las gruesas dejaban escalones a lo ancho de la estela
   float j = float(pcg(uvec3(uvec2(px * 4.0), 11u)).x) / 4294967295.0 - 0.5;
   vec3 suma = vec3(0.0); float peso = 1e-4; bool zonas = u_local.w > 0.0 && !u_conOptica;
   for (float i = 0.0; i < N; i++) {
@@ -463,7 +463,7 @@ void main() {
       }
       x = u_silueta ? y : mix(x, y, u_optica.w);
     }
-    if (u_optica.y > 0.0) x += u_optica.y * texture(u_rayos, px / u_tam).rgb;
+    if (u_optica.y > 0.0) { vec3 r = texture(u_rayos, px / u_tam).rgb; x += u_optica.y * r / (1.0 + 0.55 * max(r.r, max(r.g, r.b))); }   // un destello se apaga poco a poco, sin cortarse de golpe
     x = ambiente(x, px);
     if (u_fuga.x > 0.0) x += fuga(px);
     if (u_halo > 0.0) {

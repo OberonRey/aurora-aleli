@@ -6,6 +6,7 @@ Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): e
 
 - **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
 - **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Capas**: hasta ocho, cada una con su película, grano, luz, color y efectos, sobre toda la foto, el sujeto o el fondo, con opacidad y modo de mezcla.
 - **Prismas**: cristal tallado, reflejo, caleidoscopio, doble, repetición y anillo delante del objetivo; el arcoíris que deja un prisma al sol y luces que se abren en colores. El color sale del espectro de la luz de día y de la dispersión del vidrio BK7, y el sujeto puede quedar sin tocar.
 - **Exportar**: JPG, PNG, WebP y TIFF de 16 bits, en sRGB, Display P3 o Adobe RGB, con marca de agua, autoría dentro del archivo y nombres a tu gusto.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
@@ -28,6 +29,8 @@ El instalador ofrece conectarlo, y también se puede en Preferencias › Lightro
 
 - **Editar en › Aurora Aleli**: Lightroom crea una copia TIFF de 16 bits con tus ajustes y Aurora Aleli guarda en ella. Conserva palabras clave, título y estrellas.
 - **Biblioteca › Extras de plugin › Revelar los originales en Aurora Aleli**: abre el RAW sin los ajustes de Lightroom. El resultado se añade al catálogo junto al original, que no se toca.
+
+Si vuelves a enviar una foto ya revelada, se abre la de partida con sus ajustes y sus capas, sin revelar encima de lo revelado. Para eso se guarda una copia de cómo llegó, con un máximo de espacio que eliges en Preferencias.
 
 `Ctrl+S` guarda la foto y pasa a la siguiente. El Lightroom de la nube no admite esta conexión.
 

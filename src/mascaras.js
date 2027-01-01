@@ -51,7 +51,13 @@ export function segmentarCara(p, [cx, cy, cw, ch]) {
   cada(0.28, 0.68, 0.72, 0.94, (i, x, y) => { const r = Math.max(0, R[i] - s.a) * Math.exp(-(((y - 0.80) / 0.075) ** 2) - (((x - 0.5) / 0.17) ** 2)); rojo.push(r); lx += r * x; ly += r * y; lw += r; });
   const q = [...rojo].sort((a, b) => b - a), techo = Math.max(0.02, q[Math.floor(q.length * 0.05)] ?? 0);
   const mx = lw ? lx / lw : 0.5, mY = lw ? ly / lw : 0.80;
-  cada(0.2, 0.62, 0.8, 1.0, (i, x, y) => { sale.labios[i] = (1 - paso(0.72, 1.08, Math.hypot((x - mx) / 0.235, (y - mY) / 0.092))) * paso(0.15, 0.52, (R[i] - s.a) / techo); });
+  // Alto de la boca: con la sonrisa abierta hay dientes entre los dos labios, así que se salta ese hueco.
+  const F = 48, suma = new Float32Array(F), veces = new Float32Array(F), fila = (y) => Math.floor(((y - 0.64) / 0.38) * F);
+  cada(mx - 0.11, 0.64, mx + 0.11, 1.02, (i, x, y) => { const k = fila(y); if (k >= 0 && k < F) { suma[k] += Math.max(0, R[i] - s.a); veces[k]++; } });
+  const roja = (k) => veces[k] > 0 && suma[k] / veces[k] > 0.34 * techo, centro = Math.min(F - 1, Math.max(0, fila(mY))), SALTO = Math.round(0.085 / 0.38 * F);
+  const borde = (d) => { let fin = centro; for (let k = centro, hueco = 0; k >= 0 && k < F && hueco <= SALTO; k += d) if (roja(k)) { fin = k; hueco = 0; } else hueco++; return fin; };
+  const y0 = 0.64 + borde(-1) / F * 0.38, y1 = 0.64 + (borde(1) + 1) / F * 0.38, medio = (y0 + y1) / 2, alto = Math.min(0.15, Math.max(0.075, (y1 - y0) / 2 + 0.03));
+  cada(0.2, 0.62, 0.8, 1.04, (i, x, y) => { sale.labios[i] = (1 - paso(0.72, 1.08, Math.hypot((x - mx) / 0.235, (y - medio) / alto))) * paso(0.15, 0.52, (R[i] - s.a) / techo); });
   return sale;
 }
 
