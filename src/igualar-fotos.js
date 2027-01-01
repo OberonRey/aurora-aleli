@@ -4,7 +4,7 @@ import { deslizador, el, opciones } from './controles.js';
 import { conFoto } from './taller.js';
 import * as nativo from './nativo.js';
 
-const LADO = 200, SIN = { grano: 0, marco: '', efecto: '', optica: '', vidrio: '', estrella: 0, niebla: 0, fuga: 0, movimiento: 0, resplandor: 0, recorte: null };
+const LADO = 200, SIN = { grano: 0, marco: '', efecto: '', optica: '', vidrio: '', arcoiris: 0, chispas: 0, estrella: 0, niebla: 0, fuga: 0, movimiento: 0, resplandor: 0, recorte: null };
 /** Momentos de una sesión: se corta donde pasan más de `min` minutos sin fotos. */
 export function momentos(fotos, min = 20) {
   const l = [...fotos].sort((a, b) => (a.meta?.fecha ?? '').localeCompare(b.meta?.fecha ?? '')), g = [];

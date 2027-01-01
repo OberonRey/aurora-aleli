@@ -3,7 +3,7 @@ import { AJUSTES } from './motor/motor.js';
 import * as almacen from './almacen.js';
 
 /** Lo que pertenece a cada foto y un preajuste no toca. */
-const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'zonas', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'pausa'];
+const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'zonas', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'centroArco', 'pausa'];
 const LUZ = ['exposicion', 'temperatura', 'tinte'];
 export const LOOK = Object.keys(AJUSTES).filter((k) => !DE_LA_FOTO.includes(k));
 /** Ajustes de la foto con el aspecto del preajuste. */

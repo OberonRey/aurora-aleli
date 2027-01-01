@@ -2,6 +2,7 @@
 import { AJUSTES, EFECTOS, conDistancia } from './motor/motor.js';
 import { hayNitidez } from './motor/locales.js';
 import { MARCOS } from './motor/marco.js';
+import { esPrisma } from './motor/prisma.js';
 
 const signo = (v, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d).replace('.', ',')}`;
 const llano = (v) => String(Math.round(v));
@@ -13,12 +14,13 @@ const lista = (id, nombre, opciones, extra) => ({ id, nombre, opciones, ...extra
 const hueco = (id) => ({ hueco: id });
 const nombres = (o, ...claves) => Object.entries(o).filter(([k]) => !claves.length || claves.includes(k)).map(([k, v]) => [k, v.nombre]);
 
+const deVidrio = (a) => !!a.vidrio && !esPrisma(a);
 /** Apartados de Efectos y los ajustes que encienden algo en cada uno. */
-export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz', 'resplandor'], vidrio: ['Vidrio', 'vidrio'], filtros: ['Filtros', 'estrella', 'niebla'], movimiento: ['Movimiento', 'movimiento'], camara: ['Cámara', 'efecto'] } };
+export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz', 'resplandor'], prisma: ['Prisma', esPrisma, 'arcoiris', 'chispas'], vidrio: ['Vidrio', deVidrio], filtros: ['Filtros', 'estrella', 'niebla'], movimiento: ['Movimiento', 'movimiento'], camara: ['Cámara', 'efecto'] } };
 
 /** Ajustes que toca cada control propio, para saber si un apartado está cambiado y poder restablecerlo. */
-const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], marcos: ['marco'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], cristal: ['corteVidrio', 'centroVidrio'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
-const NEUTROS = ['corteVidrio', 'semillaFuga', 'colorLabios', 'lut', 'centroVidrio'];
+const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], marcos: ['marco'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], prismas: ['vidrio'], talla: ['corteVidrio'], cristal: ['centroVidrio'], centroarco: ['centroArco'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
+const NEUTROS = ['corteVidrio', 'semillaFuga', 'colorLabios', 'lut', 'centroVidrio', 'semillaArco'];
 export const camposDe = (s) => [...new Set([...s.controles, ...(s.finos ?? [])].flatMap((c) => (c.hueco ? DE_HUECO[c.hueco] ?? [] : [c.id])))].filter((k) => k in AJUSTES);
 const cambiado = (a, k) => a[k] !== AJUSTES[k] && JSON.stringify(a[k]) !== JSON.stringify(AJUSTES[k]);
 
@@ -108,14 +110,40 @@ export const PESTANAS = {
     ] },
     { sub: 'lente', titulo: 'Enfoque', si: conDistancia, controles: [hueco('distancias')] },
     { sub: 'luz', titulo: 'Reiluminar', controles: [hueco('reluz')] },
-    { sub: 'vidrio', titulo: 'Vidrio delante de la foto', controles: [
-      lista('vidrio', '', [['', 'Ninguno'], ['acanalado', 'Acanalado'], ['esmerilado', 'Esmerilado'], ['cristal', 'Cristal tallado']]),
-      hueco('cristal'),
-      pct('fuerzaVidrio', 'Fuerza', 100, { si: (a) => a.vidrio }),
-      pct('anchoVidrio', 'Grosor del dibujo', 100, { si: (a) => a.vidrio && a.vidrio !== 'cristal' }),
-      { id: 'giroVidrio', nombre: 'Ángulo', min: -180, max: 180, paso: 1, texto: grados, si: (a) => a.vidrio && a.vidrio !== 'esmerilado' },
-      lista('zonaVidrio', 'Dónde', [['todo', 'Toda la foto'], ['fondo', 'Detrás del sujeto'], ['ventana', 'Con una ventana'], ['pintado', 'Pintado']], { si: (a) => a.vidrio && a.vidrio !== 'cristal' }),
-      pct('tamVidrio', 'Tamaño', 100, { min: 10, si: (a) => a.vidrio === 'cristal' || (a.vidrio && a.zonaVidrio === 'ventana') }),
+    { sub: 'prisma', titulo: 'Prisma delante del objetivo', cuando: esPrisma, controles: [
+      hueco('prismas'), hueco('talla'),
+      pct('fuerzaVidrio', 'Desplazamiento', 100, { en: 'desplaza', si: (a) => ['cristal', 'fantasma', 'repite'].includes(a.vidrio), ayuda: 'Cuánto se aparta cada copia de la foto' }),
+      pct('fuerzaVidrio', 'Fuerza', 100, { en: 'refleja', si: (a) => ['reflejo', 'caleido', 'anillo'].includes(a.vidrio) }),
+      pct('tamVidrio', 'Tamaño', 100, { en: 'tamPrisma', min: 10, si: (a) => ['cristal', 'caleido', 'repite', 'anillo'].includes(a.vidrio) }),
+      pct('arcoVidrio', 'Arcoíris', 100, { si: esPrisma, ayuda: 'Cuánto separa los colores. En 0, el cristal es limpio' }),
+      pct('bordeVidrio', 'Suavidad', 100, { si: esPrisma, ayuda: 'De un corte nítido a un borde que se funde con la foto, como un prisma pegado al objetivo' }),
+      { id: 'giroVidrio', en: 'giroPrisma', nombre: 'Giro', min: -180, max: 180, paso: 1, texto: (v) => `${signo(v)}°`, si: (a) => esPrisma(a) && a.vidrio !== 'anillo' },
+      { id: 'sujetoVidrio', casilla: 'No tocar al sujeto', si: esPrisma },
+      hueco('notaprisma'), hueco('cristal'),
+    ] },
+    { sub: 'prisma', titulo: 'Arcoíris sobre la foto', controles: [
+      pct('arcoiris', 'Cantidad', 100, { ayuda: 'La luz de colores que deja un prisma al sol' }),
+      lista('tipoArco', 'Forma', [['franja', 'Franja'], ['arco', 'Arco'], ['destellos', 'Destellos']], { si: (a) => a.arcoiris > 0 }),
+      pct('largoArco', 'Largo', 100, { si: (a) => a.arcoiris > 0 }),
+      pct('anchoArco', 'Ancho', 100, { si: (a) => a.arcoiris > 0 }),
+      { id: 'giroArco', nombre: 'Giro', min: -180, max: 180, paso: 1, texto: (v) => `${signo(v)}°`, si: (a) => a.arcoiris > 0 },
+      { id: 'arcoDetras', casilla: 'Detrás del sujeto', si: (a) => a.arcoiris > 0 },
+      hueco('centroarco'),
+      { id: 'semillaArco', boton: 'Probar otra forma', si: (a) => a.arcoiris > 0, cambia: (v) => (v % 997) + 1 },
+    ] },
+    { sub: 'prisma', titulo: 'Luces de cristal', controles: [
+      pct('chispas', 'Cantidad', 100, { ayuda: 'Cada foco de luz pequeño se abre en colores. Luce de noche, con bombillas o reflejos' }),
+      lista('brazosChispa', 'Brazos', [[2, '2'], [4, '4'], [6, '6'], [8, '8']], { si: (a) => a.chispas > 0 }),
+      pct('largoChispa', 'Alcance', 100, { si: (a) => a.chispas > 0 }),
+      pct('giroChispa', 'Giro', 90, { si: (a) => a.chispas > 0, texto: (v) => `${v}°` }),
+    ] },
+    { sub: 'vidrio', titulo: 'Vidrio delante de la foto', cuando: deVidrio, controles: [
+      lista('vidrio', '', [['', 'Ninguno'], ['acanalado', 'Acanalado'], ['esmerilado', 'Esmerilado']], { como: (v) => (['acanalado', 'esmerilado'].includes(v) ? v : '') }),
+      pct('fuerzaVidrio', 'Fuerza', 100, { si: deVidrio }),
+      pct('anchoVidrio', 'Grosor del dibujo', 100, { si: deVidrio }),
+      { id: 'giroVidrio', nombre: 'Ángulo', min: -180, max: 180, paso: 1, texto: grados, si: (a) => a.vidrio === 'acanalado' },
+      lista('zonaVidrio', 'Dónde', [['todo', 'Toda la foto'], ['fondo', 'Detrás del sujeto'], ['ventana', 'Con una ventana'], ['pintado', 'Pintado']], { si: deVidrio }),
+      pct('tamVidrio', 'Tamaño', 100, { min: 10, si: (a) => deVidrio(a) && a.zonaVidrio === 'ventana' }),
       hueco('pintavidrio'),
     ] },
     { sub: 'filtros', titulo: 'Filtros de lente', controles: [
@@ -190,12 +218,12 @@ const FLECHA = 'm7.5 5 5 5-5 5', OJO = 'M2.5 10S5.200 5 10 5s7.500 5 7.500 5-2.7
 
 /** Un control deslizante suelto. `alMover(v)` mientras se arrastra, `alSoltar()` al terminar. */
 export function deslizador(def, alMover, alSoltar) {
-  const { id, min, max, paso = 1, texto = llano, inicial = AJUSTES[id] ?? 0 } = def;
+  const { id, en, min, max, paso = 1, texto = llano, inicial = AJUSTES[id] ?? 0 } = def;
   const caja = el('div', { className: `control${def.pista ? ' color' : ''}`, title: def.ayuda ?? '' });
-  const rotulo = el('label', { htmlFor: `c-${id}`, textContent: def.nombre });
+  const rotulo = el('label', { htmlFor: `c-${en ?? id}`, textContent: def.nombre });
   const numero = el('input', { type: 'text', inputMode: 'decimal', spellcheck: false });
   numero.setAttribute('aria-label', `${def.nombre}, valor`);
-  const barra = el('input', { type: 'range', id: `c-${id}`, min, max, step: paso });
+  const barra = el('input', { type: 'range', id: `c-${en ?? id}`, min, max, step: paso });
   if (def.pista) barra.style.setProperty('--pista', def.pista);
   caja.append(rotulo, numero, barra);
   const poner = (v) => {
@@ -258,7 +286,7 @@ export function crearControles(raiz, { mover, soltar, huecos, alSub, restaurar, 
     }
     let c;
     const fijar = (v) => { mover(def.id, v, def.encuadra); soltar(); };
-    if (def.opciones) c = opciones(def.nombre, def.opciones, fijar, def.columna);
+    if (def.opciones) { let ultimo; const o = opciones(def.nombre, def.opciones, (v) => !(def.como && v === ultimo) && fijar(v), def.columna); c = { caja: o.caja, poner: (v) => o.poner(ultimo = def.como ? def.como(v) : v) }; }
     else if (def.boton) { let ultimo; const b = el('button', { type: 'button', className: 'boton borde', textContent: def.boton, onclick: () => fijar(def.cambia(ultimo)) }); c = { caja: b, poner: (v) => { ultimo = v; } }; }
     else if (def.casilla) { const q = el('input', { type: 'checkbox', onchange: () => fijar(q.checked) }); c = { caja: el('label', { className: 'casilla' }, q, def.casilla), poner: (v) => { q.checked = v; } }; }
     else if (def.colores) {
@@ -285,7 +313,7 @@ export function crearControles(raiz, { mover, soltar, huecos, alSub, restaurar, 
         fila = opciones('', Object.entries(SUBS[clave]).map(([k, [n]]) => [k, n]), (v) => subs[clave](v)); fila.caja.classList.add('subs'); hoja.append(fila.caja);
         const chips = [...fila.caja.querySelectorAll('.opcion')];
         subs[clave] = (v) => { fila.poner(v); for (const q of hoja.querySelectorAll('[data-sub]')) q.classList.toggle('fuera', q.dataset.sub !== v); alSub?.(clave, v); };
-        todos.push({ poner: (a) => Object.values(SUBS[clave]).forEach(([, ...ids], i) => chips[i].classList.toggle('con', ids.some((k) => a[k]))) });
+        todos.push({ poner: (a) => Object.values(SUBS[clave]).forEach(([, ...ids], i) => chips[i].classList.toggle('con', ids.some((k) => (k.call ? k(a) : a[k])))) });
       }
       const sec = el('section', { className: 'seccion' }), cuerpo = el('div', { className: 'cuerpo' }), campos = camposDe(s);
       if (s.titulo) {
@@ -299,7 +327,7 @@ export function crearControles(raiz, { mover, soltar, huecos, alSub, restaurar, 
           ojo.addEventListener('pointerdown', (e) => { if (e.button) return; ojo.setPointerCapture(e.pointerId); mira(true)(); }); ojo.addEventListener('lostpointercapture', mira(false)); ojo.addEventListener('blur', mira(false));
           ojo.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); mira(true)(); } }); ojo.addEventListener('keyup', mira(false));
           if (!s.sinOjo) cab.append(ojo); cab.append(quita);
-          const menores = s.controles.filter((c) => c.si).map((c) => c.id), propios = campos.filter((k) => !NEUTROS.includes(k) && !menores.includes(k)); todos.push({ poner: (a) => sec.classList.toggle('cambiada', propios.some((k) => cambiado(a, k))) });
+          const menores = s.controles.filter((c) => c.si).map((c) => c.id), propios = campos.filter((k) => !NEUTROS.includes(k) && !menores.includes(k)); todos.push({ poner: (a) => sec.classList.toggle('cambiada', s.cuando ? !!s.cuando(a) : propios.some((k) => cambiado(a, k))) });
         }
         sec.append(cab);
       }

@@ -1,4 +1,5 @@
 // Zonas de retrato y sujeto. Se guardan como cajas y trazos, no como imágenes: ocupan poco y se pueden deshacer.
+import { vidrioConSujeto } from './motor/prisma.js';
 import { AJUSTES, activos, conDistancia } from './motor/motor.js';
 import * as ia from './ia.js';
 import { TIPOS_ZONA } from './motor/locales.js';
@@ -103,7 +104,7 @@ export class Mascaras {
   async faltan(a0) {
     const a = activos(a0), hay = await ia.estado(), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
     const vivas = (a.zonas ?? []).filter((z) => !z.oculta).map((z) => z.tipo), cielo = vivas.includes('cielo');
-    const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || conDistancia(a) || a.reluz || (a.vidrio && a.vidrio !== 'cristal' && a.zonaVidrio === 'fondo');
+    const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || conDistancia(a) || a.reluz || vidrioConSujeto(a);
     return [hay.objeto && (a0.trazos ?? []).some((t) => t.o && !this.objetos.has(claveClic(t))) && 'objeto', hay.distancia && (conDistancia(a) || a.reluz || cielo) && 'distancia', hay.sujeto && fig && 'sujeto', cielo && 'cielo'].filter((k) => k && !(k in this.ia));
   }
   /** Si el clic `t` no dio con ningún objeto. */
@@ -167,7 +168,7 @@ export class Mascaras {
     const k = LADO / Math.max(foto.w, foto.h), W = Math.round(foto.w * k), H = Math.round(foto.h * k); let cambio = false;
     const de = (zs) => (a.trazos ?? []).filter((t) => zs.includes(t.z));
     if (this.mapa && this.clave.distancia !== this.mapa) { this.clave.distancia = this.mapa; cambio = true; this.motor.ponerDistancia(this.mapa.w, this.mapa.h, this.mapa.d, this.mapa.foco); }
-    const kr = JSON.stringify([a.caras, de(ZONAS)]), A = activos(a), fig = !!this.figura && !!(conDistancia(A) || A.reluz || (A.vidrio && A.zonaVidrio === 'fondo'));
+    const kr = JSON.stringify([a.caras, de(ZONAS)]), A = activos(a), fig = !!this.figura && !!(conDistancia(A) || A.reluz || vidrioConSujeto(A));
     const ks = JSON.stringify([de(['sujeto', 'vidrio']), de(['sujeto']).some((t) => t.auto) && !this.figura && a.caras, fig, !!this.figura, de(['sujeto']).filter((t) => t.o && this.objetos.has(claveClic(t))).length]);
     if (kr !== this.clave.retrato) {
       this.clave.retrato = kr; cambio = true;

@@ -1,6 +1,7 @@
 import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA, DETALLE_H, DETALLE_V, SALIDA } from './shaders.js';
 import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, hayNitidez, mideRelieve, valoresZonas } from './locales.js';
 import { cruda } from './optica.js';
+import { CENTRO_ARCO, CHISPAS, PRISMAS, TALLA, TIPOS_ARCO, largoArco, tallaCaleido } from './prisma.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELUZ, L_REUNIR, L_SUMA } from './lente.js';
 import { PERFILES } from './perfiles.js';
 import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
@@ -34,10 +35,11 @@ export const AJUSTES = Object.freeze({
   tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
   anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
   vidrio: '', anchoVidrio: 35, fuerzaVidrio: 50, giroVidrio: 0, zonaVidrio: 'todo', corteVidrio: 'hexagono', centroVidrio: null, tamVidrio: 50,
+  arcoVidrio: 30, bordeVidrio: 35, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 35, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
   reluz: null, niveles: null, lut: null, fuerzaLut: 100, ruidoIA: 0, ruidoMedio: true, pausa: null,
 });
 /** Efectos que se pueden pausar o quitar enteros: el ajuste que los enciende. */
-export const EFECTO_DE = { optica: '', vidrio: '', reluz: null, estrella: 0, niebla: 0, movimiento: 0, resplandor: 0, fuga: 0, preexp: 0, efecto: '' };
+export const EFECTO_DE = { optica: '', vidrio: '', arcoiris: 0, chispas: 0, reluz: null, estrella: 0, niebla: 0, movimiento: 0, resplandor: 0, fuga: 0, preexp: 0, efecto: '' };
 /** Los ajustes tal como se ven: sin los efectos en pausa. */
 export const activos = (a) => (a.pausa?.length ? { ...a, ...Object.fromEntries(a.pausa.map((k) => [k, EFECTO_DE[k]])) } : a);
 
@@ -46,7 +48,7 @@ export const LENTES = {
   anamorfica: { nombre: 'Anamórfica', n: 5 }, maqueta: { nombre: 'Maqueta', n: 6 }, ojo: { nombre: 'Ojo de pez', n: 7 }, petalos: { nombre: 'Pétalos', n: 8 },
 };
 export const FORMAS = ['burbuja', 'corazon', 'estrella', 'aro'];
-export const VIDRIOS = ['', 'acanalado', 'esmerilado', 'cristal'];
+export const VIDRIOS = ['', 'acanalado', 'esmerilado', ...PRISMAS];
 export const CORTES = ['cuna', 'mitades', 'triangulo', 'cuadrado', 'hexagono', 'gema'];
 const ZONAS_VIDRIO = ['todo', 'fondo', 'ventana', 'pintado'];
 const TONO_ANAM = { azul: [0.16, 0.42, 1.6], oro: [1.5, 0.78, 0.22], limpio: [0.9, 0.95, 1.0] };
@@ -113,7 +115,7 @@ export class Motor {
     this.pDesenfoque = this.#programa(DESENFOQUE);
     this.pRevelado = this.#programa(REVELADO);
     this.pEscena = this.#programa(ESCENA);
-    this.pRayo = this.#programa(RAYO);
+    this.pRayo = this.#programa(RAYO); this.pChispas = null;
     this.pCopia = this.#programa(COPIA);
     this.pPrevio = this.#programa(PREVIO);
     this.pEfecto = this.#programa(EFECTO);
@@ -410,8 +412,8 @@ export class Motor {
   }
   /** Escena con lentes, vidrios y luces, en la luz original de la foto. */
   #cruda(a, nombre, w, h, { paso, desp = [0, 0], origen = [0, 0], alto = 0 }) {
-    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), hay = this.hayLente, ojo = a.optica === 'ojo', tipo = VIDRIOS.indexOf(a.vidrio), k = `${+hay}${tipo}${+ojo}`;
-    const { prog, u } = (this.pCruda[k] ??= this.#programa(cruda({ lente: hay, vidrio: tipo, ojo }))), lado = Math.max(e.w, e.h), d = this.#destino(nombre, w, h, gl.RGBA16F);
+    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), hay = this.hayLente, ojo = a.optica === 'ojo', tipo = VIDRIOS.indexOf(a.vidrio), arco = a.arcoiris > 0, k = `${+hay}${tipo}${+ojo}${+arco}`;
+    const { prog, u } = (this.pCruda[k] ??= this.#programa(cruda({ lente: hay, vidrio: tipo, ojo, arco }))), lado = Math.max(e.w, e.h), d = this.#destino(nombre, w, h, gl.RGBA16F);
     gl.useProgram(prog); this.#comunes(u, a);
     gl.uniform2f(u.u_desp, desp[0], desp[1]); gl.uniform2f(u.u_origen, origen[0], origen[1]); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_alto, alto);
     this.#textura(13, hay ? this.destinos.lente.tex : this.vacia, u.u_capaLente);
@@ -420,8 +422,17 @@ export class Motor {
     gl.uniform4f(u.u_lenteFx, hay ? 1 : 0, lado / LADO_LENTE, ojo ? 0.15 + (a.fuerzaOjo / 100) * 1.15 : 0, a.ojoRedondo ? 1 : 0);
     gl.uniform4f(u.u_vidrio, tipo, lado * (tipo === 1 ? 0.006 + 0.075 * (a.anchoVidrio / 100) ** 1.5 : 0.004 + 0.03 * (a.anchoVidrio / 100)), a.fuerzaVidrio / 100, (a.giroVidrio * Math.PI) / 180);
     const [vx, vy] = a.centroVidrio ?? [0.5, 0.5];
-    gl.uniform4f(u.u_vidrio2, vx * e.w, vy * e.h, (a.tamVidrio / 100) * Math.min(e.w, e.h) * (tipo === 3 ? 0.85 : 0.6), tipo === 3 ? 0 : ZONAS_VIDRIO.indexOf(a.zonaVidrio));
+    gl.uniform4f(u.u_vidrio2, vx * e.w, vy * e.h, (a.tamVidrio / 100) * Math.min(e.w, e.h) * (tipo > 2 ? 0.85 : 0.6), tipo > 2 ? (a.sujetoVidrio ? 1 : 0) : ZONAS_VIDRIO.indexOf(a.zonaVidrio));
     gl.uniform1i(u.u_corteVidrio, CORTES.indexOf(a.corteVidrio));
+    if (tipo > 2) {
+      const t = tipo === 5 ? tallaCaleido(a.corteVidrio) : TALLA[a.corteVidrio] ?? TALLA.hexagono;
+      gl.uniform2f(u.u_prisma, a.arcoVidrio / 100, a.bordeVidrio / 100); gl.uniform4f(u.u_talla, t.n, t.mesa, t.borde, t.giro); gl.uniform1i(u.u_anillo, a.corteVidrio === 'gema' ? 1 : 0);
+    }
+    if (arco) {
+      const [x, y] = a.centroArco ?? CENTRO_ARCO, m = Math.min(e.w, e.h);
+      gl.uniform4f(u.u_arco, x * e.w, y * e.h, (a.giroArco * Math.PI) / 180, (a.arcoiris / 100) ** 1.3 * 1.6);
+      gl.uniform4f(u.u_arco2, m * largoArco(a.largoArco), m * (0.012 + 0.0030 * a.anchoArco), TIPOS_ARCO.indexOf(a.tipoArco), a.arcoDetras ? 1 : 0); gl.uniform1i(u.u_semillaArco, a.semillaArco);
+    }
     this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
   }
 
@@ -507,8 +518,8 @@ export class Motor {
     const { gl, foto } = this;
     const geo = this.#geometria(a);
     this.#luces(a); this.#lente(a, geo);
-    this.conOptica = this.hayLente || !!a.reluz || !!a.vidrio || a.optica === 'ojo';
-    const clave = JSON.stringify([hayLocales(a) && [claveLocales(a), this.zonas.v], a.exposicion, a.contraste, a.luces, a.sombras, a.blancos, a.negros, a.forzado, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, this.versionFoto]]);
+    this.conOptica = this.hayLente || !!a.reluz || !!a.vidrio || a.arcoiris > 0 || a.optica === 'ojo';
+    const clave = JSON.stringify([hayLocales(a) && [claveLocales(a), this.zonas.v], a.exposicion, a.contraste, a.luces, a.sombras, a.blancos, a.negros, a.forzado, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, a.arcoVidrio, a.bordeVidrio, a.sujetoVidrio, this.versionFoto], a.arcoiris && [a.arcoiris, a.tipoArco, a.centroArco, a.giroArco, a.largoArco, a.anchoArco, a.semillaArco, a.arcoDetras, this.versionFoto]]);
     if (clave !== this.claveHalo) {
       this.claveHalo = clave; this.claveOptica = '';
       const e = encuadre(a, foto.w, foto.h);
@@ -529,9 +540,9 @@ export class Motor {
       this.pasoHalo = paso;
     }
     const luces = this.hayLente && (a.optica === 'anamorfica' || a.optica === 'clasica');
-    this.hayRayos = !!a.estrella || luces;
+    this.hayRayos = !!a.estrella || a.chispas > 0 || luces;
     if (!a.niebla && !this.hayRayos) return;
-    const optica = [!!a.niebla, a.estrella, a.puntas, a.largoEstrella, a.giroEstrella, luces && [a.optica, a.destello, a.reflejo, a.tonoAnam, a.haloClasica]].join();
+    const optica = [!!a.niebla, a.estrella, a.puntas, a.largoEstrella, a.giroEstrella, a.chispas, a.brazosChispa, a.largoChispa, a.giroChispa, luces && [a.optica, a.destello, a.reflejo, a.tonoAnam, a.haloClasica]].join();
     if (optica === this.claveOptica) return;
     this.claveOptica = optica;
     const { w, h } = this.destinos.luces;
@@ -541,7 +552,9 @@ export class Motor {
     }
     if (this.hayRayos) {
       this.#hacia(this.#destino('rayos', w, h, gl.RGBA16F)); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      if (a.estrella) this.#rayos(a, this.#escena(a, 'puntos', w, h, this.pasoHalo, 1));
+      const puntos = (a.estrella || a.chispas) && this.#escena(a, 'puntos', w, h, this.pasoHalo, 1);
+      if (a.estrella) this.#rayos(a, puntos);
+      if (a.chispas) this.#chispas(a, puntos);
       if (luces) this.#destellos(a);
     }
   }
@@ -689,6 +702,13 @@ export class Motor {
     this.#hacia(d);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return d;
+  }
+  /** Luces de cristal: los focos se abren en colores. El desenfoque previo une las muestras de cada brazo. */
+  #chispas(a, puntos) {
+    const { gl } = this, { w, h } = puntos, lado = Math.max(w, h), largo = lado * (0.03 + 0.22 * (a.largoChispa / 100)), { prog, u } = (this.pChispas ??= this.#programa(CHISPAS));
+    this.#desenfocar(puntos, 'chispa', w, h, Math.max(0.8, largo * 0.016));
+    gl.useProgram(prog); this.#textura(1, this.destinos.chispa.tex, u.u_entra); gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform4f(u.u_chispa, (a.chispas / 100) ** 1.3 * 2.4, largo, (a.giroChispa * Math.PI) / 180, a.brazosChispa);
+    this.#hacia(this.destinos.rayos); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
   }
   /** Filtro de estrella: cada brazo se alarga en cuatro pasadas cortas. */
   #rayos(a, puntos) {

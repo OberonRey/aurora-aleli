@@ -304,7 +304,7 @@ function refrescarMinis(espera = 140) {
     imagen = motor.miniatura(ajustes, 256); if (ajustes.textos) { medir = analizar(imagen); pedir(); }
     grafico(); if (curva.visible?.()) curva.histograma(motor.miniatura({ ...ajustes, ...antesDeCurva() }, 160));
     if (tiraPlegada) return;
-    const SIN = { grano: 0, efecto: '', optica: '', vidrio: '', estrella: 0 };
+    const SIN = { grano: 0, efecto: '', optica: '', vidrio: '', arcoiris: 0, chispas: 0, estrella: 0 };
     if (tiraDe === 'referencias') {
       const base = motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), fuerza = await fuerzaAire();
       for (const { ref, c } of preajustes) {
@@ -535,7 +535,7 @@ function restaurar(ids) {
 /** Encuadre nuevo sin esquinas vacías. */
 function geometria(c) { ajustes = ajustarRecorte({ ...ajustes, ...c, recorte: recorteElegido() }, motor.foto.w, motor.foto.h); vista.entera = true; anotar(); reflejar(); }
 function enderezarAuto(modo) {
-  if (!motor.foto) return; const im = motor.miniatura({ ...ajustes, recorte: null, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, marco: '', efecto: '', optica: '', vidrio: '', grano: 0, movimiento: 0, niebla: 0 }, 640), r = enderezar(im, modo);
+  if (!motor.foto) return; const im = motor.miniatura({ ...ajustes, recorte: null, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, marco: '', efecto: '', optica: '', vidrio: '', arcoiris: 0, grano: 0, movimiento: 0, niebla: 0 }, 640), r = enderezar(im, modo);
   if (!r) return avisar(modo === 'horizonte' ? 'No encuentro un horizonte claro. Prueba con la regla.' : 'No encuentro líneas verticales claras. Prueba con la regla.');
   geometria(modo === 'horizonte' ? { angulo: r.angulo } : modo === 'verticales' ? { angulo: r.angulo, perspV: r.perspV } : r);
 }
@@ -789,7 +789,7 @@ lienzo.addEventListener('pointermove', (e) => {
 });
 lienzo.addEventListener('lostpointercapture', () => { lienzo.classList.remove('arrastra'); const g = gesto; gesto = null; if (g?.t === 'curva') curva.deja(); if (g?.t === 'regla') { const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1]; tomar(null); if (Math.hypot(dx, dy) > 30 * dpr()) geometria({ angulo: conRegla(ajustes.angulo, dx, dy) }); return; } if (g && g.t !== 'mover') soltar(); });
 lienzo.addEventListener('pointerleave', () => { if (cursor) { cursor = null; pedir(); } });
-lienzo.addEventListener('dblclick', (e) => { if (pestana === 'efectos') { const [x, y] = aFoto(enLienzo(e)), q = asas(mostrados(), medidas()).find((s) => s.tipo === 'rombo' && Math.hypot(s.x - x, s.y - y) < (15 * dpr()) / vista.zoom); if (q) return aplicar(sub === 'vidrio' ? { centroVidrio: null, giroVidrio: 0 } : { centroLente: null }); } if (!herramienta && pestana !== 'encuadre') vista.entera ? acercar(1, ...enLienzo(e)) : entera(); });
+lienzo.addEventListener('dblclick', (e) => { if (pestana === 'efectos') { const [x, y] = aFoto(enLienzo(e)), q = asas(mostrados(), medidas()).find((s) => s.tipo === 'rombo' && Math.hypot(s.x - x, s.y - y) < (15 * dpr()) / vista.zoom); if (q) return aplicar(q.vuelve ?? { centroLente: null }); } if (!herramienta && pestana !== 'encuadre') vista.entera ? acercar(1, ...enLienzo(e)) : entera(); });
 $('ajustar').onclick = entera; $('cien').onclick = () => acercar(1);
 
 const moverCorte = (v) => { vista.corte = Math.min(1, Math.max(0, v)); pedir(); };
