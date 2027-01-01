@@ -47,6 +47,30 @@ export function escalar({ w, h, d }, W, H) {
   }
   return s;
 }
+/** Caja [x, y, ancho, alto], de 0 a 1 y con margen, de lo que es sujeto. null si no hay o si ya llena la foto. */
+export function cajaDe({ w, h, d }, lleno = 0.6) {
+  const c = new Uint32Array(w), f = new Uint32Array(h); let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[y * w + x] > 0.5) { c[x]++; f[y]++; n++; }
+  if (n < w * h * 0.0004) return null;
+  const lim = (v, k) => { let s = 0, a = 0; while (a < v.length && (s += v[a]) <= n * k) a++; let b = v.length - 1; s = 0; while (b > a && (s += v[b]) <= n * k) b--; return [a / v.length, (b + 1) / v.length]; };
+  const [x0, x1] = lim(c, 0.001), [y0, y1] = lim(f, 0.001); if (Math.max(x1 - x0, y1 - y0) > lleno) return null;
+  const mx = Math.max(0.03, (x1 - x0) * 0.25), my = Math.max(0.03, (y1 - y0) * 0.25), X = Math.max(0, x0 - mx), Y = Math.max(0, y0 - my);
+  return [X, Y, Math.min(1, x1 + mx) - X, Math.min(1, y1 + my) - Y];
+}
+/**
+ * Pone en un mapa W × H la segunda mirada, hecha de cerca en la caja. Solo perfila lo que ya vio la primera:
+ * no añade nada lejos de ella y, si no se parecen, se descarta.
+ */
+export function juntarCerca(lejos, cerca, [cx, cy, cw, ch], W, H) {
+  const s = escalar(lejos, W, H), cerca1 = caja(s, W, H, Math.max(1, Math.round(Math.max(W, H) * 0.003))), x0 = Math.round(cx * W), y0 = Math.round(cy * H), w = Math.min(W - x0, Math.round(cw * W)), h = Math.min(H - y0, Math.round(ch * H));
+  const e = Math.max(1, Math.round(cerca.w / w / 2)), g = escalar(cerca, w * e, h * e); let y = 0, o = 0; const q = new Float32Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    let v = 0; for (let b = 0; b < e; b++) for (let a = 0; a < e; a++) v += g[(j * e + b) * w * e + i * e + a]; v /= e * e;
+    const k = (y0 + j) * W + x0 + i, p = s[k]; v *= Math.min(1, cerca1[k] * 3); q[j * w + i] = v; y += Math.min(v, p); o += Math.max(v, p);
+  }
+  if (o && y / o > 0.72) for (let j = 0; j < h; j++) s.set(q.subarray(j * w, j * w + w), (y0 + j) * W + x0);
+  return { w: W, h: H, d: s };
+}
 /** Mapas al tamaño de la foto reducida y pegados a sus bordes. */
 export function ajustar({ w, h, rgba, distancia, sujeto, objeto }) {
   const y = new Float32Array(w * h); for (let i = 0; i < y.length; i++) y[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;

@@ -123,7 +123,8 @@ export const PESTANAS = {
     ] },
     { sub: 'luz', titulo: 'Sujeto que brilla', controles: [
       pct('resplandor', 'Cantidad', 100),
-      lista('tonoResplandor', 'Luz', [['luna', 'Luna'], ['mar', 'Mar'], ['natural', 'Natural'], ['silueta', 'Silueta de luz']], { si: (a) => a.resplandor > 0 }),
+      lista('figuraLuz', 'Figura', [['iluminada', 'Iluminada'], ['luz', 'Hecha de luz']], { si: (a) => a.resplandor > 0 }),
+      lista('tonoResplandor', 'Noche', [['luna', 'Luna'], ['mar', 'Mar'], ['natural', 'Natural']], { si: (a) => a.resplandor > 0 }),
       hueco('sujeto'),
     ] },
     { sub: 'camara', titulo: 'Cámara antigua', controles: [

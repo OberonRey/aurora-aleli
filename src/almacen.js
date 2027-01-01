@@ -14,7 +14,11 @@ addEventListener('visibilitychange', () => document.hidden && vaciar());
 const iguales = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** Solo se guarda lo que cambia respecto a una foto sin tocar. */
 export const resumir = (a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => k in AJUSTES && (k === 'pelicula' || !iguales(v, AJUSTES[k]))));
-export const completar = (r) => ({ ...AJUSTES, ...r });
+export const completar = (r) => {
+  const a = { ...AJUSTES, ...r };
+  if (a.tonoResplandor === 'silueta') { a.tonoResplandor = 'luna'; a.figuraLuz = 'luz'; }      // así se guardaba hasta la 0.5.0
+  return a;
+};
 export const recetas = () => cargar('recetas', {});
 export async function receta(id) { const r = (await recetas())[id]; return r ? completar(r) : null; }
 export async function ponerReceta(id, a) { const r = await recetas(); if (a) r[id] = resumir(a); else delete r[id]; guardar('recetas'); }

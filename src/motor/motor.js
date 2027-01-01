@@ -20,7 +20,7 @@ export const AJUSTES = Object.freeze({
   curvas: null, ruedas: null, mezcla: null,
   niebla: 0, estrella: 0, puntas: 4, largoEstrella: 50, giroEstrella: 45,
   movimiento: 0, tipoMov: 'lineal', anguloMov: 0,
-  resplandor: 0, tonoResplandor: 'luna',
+  resplandor: 0, figuraLuz: 'iluminada', tonoResplandor: 'luna',
   fuga: 0, tipoFuga: 'borde', semillaFuga: 1, preexp: 0, tonoPre: 'calido',
   efecto: '', fuerzaEfecto: 100, fechaEfecto: false, modeloDigi: 2004, paleta: 'hierro',
   piel: 0, ojos: 0, cejas: 0, labios: 0, colorLabios: '#b5485a',
@@ -57,7 +57,8 @@ const linealDe = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 
 const LADO_LENTE = 1600;
 
 // Color de la luz en Rec.2020 lineal, y resolución a la que graba cada aparato.
-const LUZ_SUJETO = { luna: [0.62, 0.80, 1.35], mar: [0.35, 1.05, 0.98], natural: [1.12, 0.98, 0.80], silueta: [0.66, 0.86, 1.30] };
+const LUZ_SUJETO = { luna: [0.62, 0.80, 1.35], mar: [0.35, 1.05, 0.98], natural: [1.12, 0.98, 0.80] };
+const NOCHE = { luna: [0.115, 0.160, 0.265], mar: [0.080, 0.170, 0.205], natural: [0.165, 0.155, 0.160] };
 export const PALETAS = ['hierro', 'blanco', 'negro', 'arcoiris', 'artico', 'lava', 'nocturna'], DIGICAM = { 2001: 760, 2004: 1200, 2007: 1600 };
 const LUZ_PREVIA = { calido: [1.7, 0.85, 0.35], magenta: [1.5, 0.45, 1.1], frio: [0.35, 0.85, 1.7], neutro: [1, 1, 1] };
 const TIPOS_FUGA = ['borde', 'banda', 'destello', 'rollo'];
@@ -731,7 +732,8 @@ export class Motor {
     gl.uniform4f(u.u_optica, a.niebla / 100, this.hayRayos ? 1 : 0, (a.movimiento / 100) * 0.22, a.resplandor / 100);
     const t = (a.anguloMov * Math.PI) / 180;
     gl.uniform3f(u.u_mov, TIPOS_MOV.indexOf(a.tipoMov), Math.cos(t), -Math.sin(t));
-    gl.uniform1i(u.u_silueta, a.tonoResplandor === 'silueta' ? 1 : 0); gl.uniform3fv(u.u_tonoLuz, LUZ_SUJETO[a.tonoResplandor] ?? LUZ_SUJETO.natural);
+    // Hasta la 0.5.0 la figura de luz era un tono más, «silueta».
+    gl.uniform1i(u.u_silueta, a.figuraLuz === 'luz' || a.tonoResplandor === 'silueta' ? 1 : 0); gl.uniform3fv(u.u_tonoLuz, LUZ_SUJETO[a.tonoResplandor] ?? LUZ_SUJETO.luna); gl.uniform3fv(u.u_tonoNoche, (NOCHE[a.tonoResplandor] ?? NOCHE.luna).map((v) => v * (peli.id === 'neutra' ? 1 : 1.9)));      // el papel fotográfico hunde las sombras
     gl.uniform4f(u.u_fuga, (a.fuga / 100) ** 1.5 * 0.75, TIPOS_FUGA.indexOf(a.tipoFuga), a.semillaFuga, 0);
     this.#textura(1, destinos.luces.tex, u.u_luces);
     this.#textura(2, destinos.cerca.tex, u.u_cerca);

@@ -118,7 +118,7 @@ vec2 enArchivo(vec2 px) {
   }
   return s / u_tamF;
 }
-uniform sampler2D u_mascara;     // sujeto, resplandor, vidrio pintado
+uniform sampler2D u_mascara;     // sujeto, halo amplio, vidrio pintado, halo pegado al cuerpo
 // Con lentes, vidrios o luces añadidas, la escena llega ya calculada: aquí mismo a su tamaño, y entera en pequeño.
 uniform bool u_conOptica;
 uniform sampler2D u_cruda, u_crudaBaja;
@@ -201,6 +201,7 @@ uniform vec4 u_optica;     // niebla, rayos, movimiento, resplandor
 uniform vec3 u_mov;        // tipo, dirección
 uniform vec3 u_tonoLuz;    // color del resplandor
 uniform bool u_silueta;    // el sujeto entero se vuelve luz
+uniform vec3 u_tonoNoche;  // color de la noche a su alrededor
 uniform vec4 u_fuga;       // cantidad, tipo, semilla
 uniform float u_paso;      // píxeles de foto por píxel de salida
 uniform float u_alto;      // > 0: invierte el eje vertical (pantalla)
@@ -387,11 +388,18 @@ void main() {
     if (u_optica.z > 0.0) x = movimiento(px, x);
     if (u_optica.x > 0.0) x = mix(x, texture(u_niebla, px / u_tam).rgb, 0.30 * u_optica.x) + 0.30 * u_optica.x * max(texture(u_niebla, px / u_tam).rgb - 0.25, 0.0);
     if (u_optica.w > 0.0) {                   // el sujeto se enciende y la escena cae a la noche
-      vec2 m = texture(u_mascara, enArchivo(px)).rg;
+      vec4 m = texture(u_mascara, enArchivo(px));
       vec3 noche = dot(x, vec3(0.26, 0.68, 0.06)) * u_tonoLuz * 0.10 + x * 0.035;
       vec3 y = mix(noche + u_tonoLuz * m.g * m.g * 0.85, x * mix(vec3(1.0), u_tonoLuz, 0.25) * 1.5 + u_tonoLuz * 0.05, m.r);
-      if (u_silueta) { float s = smoothstep(0.30, 0.62, m.r); y = mix(x * vec3(0.16, 0.20, 0.30) + u_tonoLuz * (1.9 * pow(m.g, 3.0) + 0.35 * m.g * m.g), mix(u_tonoLuz * 3.0, vec3(7.0), smoothstep(0.55, 0.98, m.r)), s); }
-      x = mix(x, y, u_optica.w);
+      if (u_silueta) {                        // la luz nace dentro del cuerpo, se derrama por el borde y alumbra lo que tiene cerca
+        float l = dot(x, vec3(0.26, 0.68, 0.06)), s = smoothstep(0.0, 1.0, 0.4 * m.r + 0.6 * m.a), c = u_optica.w;
+        vec3 halo = mix(u_tonoLuz, vec3(1.05), 0.35 + 0.65 * s);
+        // La noche cae por pasos de luz: a media cantidad ya es media noche.
+        y = pow(max(x, vec3(1e-5)), vec3(1.0 - c)) * pow(max(mix(vec3(l), x, 0.55) * u_tonoNoche * (0.55 + 0.45 * smoothstep(0.0, 0.5, l)), vec3(1e-5)), vec3(c));
+        y += c * u_tonoLuz * m.g * (0.5 * x + 0.07 * m.g);
+        y = mix(y, halo * 6.0, c * pow(s, 2.3)) + c * halo * 2.3 * pow(m.a, 1.45);
+      }
+      x = u_silueta ? y : mix(x, y, u_optica.w);
     }
     if (u_optica.y > 0.0) x += u_optica.y * texture(u_rayos, px / u_tam).rgb;
     x = ambiente(x, px);

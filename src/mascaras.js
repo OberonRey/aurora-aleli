@@ -1,7 +1,7 @@
 // Zonas de retrato y sujeto. Se guardan como cajas y trazos, no como imágenes: ocupan poco y se pueden deshacer.
 import { AJUSTES, activos, conDistancia } from './motor/motor.js';
 import * as ia from './ia.js';
-import { caja, enFondo, guiar, mediana } from './mapas.js';
+import { caja, cajaDe, enFondo, guiar, juntarCerca, mediana } from './mapas.js';
 
 const LADO = 1024, ZONAS = ['piel', 'ojos', 'cejas', 'labios'];
 const paso = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -117,9 +117,16 @@ export class Mascaras {
         const r = await ia.objeto(img, b, ...t.o).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false;
         this.objetos.set(k, r && deAlfa((await enFondo({ w: b.width, h: b.height, rgba: b.data, objeto: r })).m, b.width, b.height)); alPaso?.();
       }
-      for (const k of f) { if (k === 'objeto') continue; if (!(await ia.estado())[k]) continue; const r = await ia[k](img).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); } }
+      for (const k of f) { if (k === 'objeto') continue; if (!(await ia.estado())[k]) continue; let r = await ia[k](img).catch((e) => { console.error(e); return null; }); if (r && k === 'sujeto' && this.motor.foto === foto) r = await this.#deCerca(r, b); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); } }
     } finally { avisar?.(false); }
     this.clave.distancia = this.clave.sujeto = ''; return true;
+  }
+  /** Si el sujeto sale pequeño, lo mira otra vez ampliado: así se ven los huecos entre brazos y piernas. */
+  async #deCerca(r, b) {
+    const c = cajaDe(r); if (!c) return r;
+    const g = this.motor.miniatura({ ...AJUSTES, pelicula: 'neutra' }, LADO * 2), t = new OffscreenCanvas(Math.round(c[2] * g.width), Math.round(c[3] * g.height));
+    t.getContext('2d').putImageData(g, -Math.round(c[0] * g.width), -Math.round(c[1] * g.height));
+    const q = await ia.sujeto(t).catch((e) => { console.error(e); return null; }); return q ? juntarCerca(r, q, c, b.width, b.height) : r;
   }
   /** Ajusta los mapas a los bordes de la foto, en otro hilo para no parar la ventana. */
   async #mapas(b) {
@@ -179,8 +186,9 @@ export class Mascaras {
         this.#trazos(c, 'sujeto', a, W, H);
         const b = lienzo(W / 4, H / 4), cb = b.getContext('2d'); cb.filter = `blur(${(LADO / 4) * 0.045}px)`; cb.drawImage(l, 0, 0, b.width, b.height);
         const f = lienzo(W, H), cf = f.getContext('2d'); cf.drawImage(b, 0, 0, W, H);
-        const d = c.getImageData(0, 0, W, H).data, e = cf.getImageData(0, 0, W, H).data, rgba = new Uint8Array(W * H * 4);
-        for (let i = 0; i < W * H; i++) { rgba[i * 4] = d[i * 4 + 3]; rgba[i * 4 + 1] = e[i * 4 + 3]; }
+        const p = lienzo(W, H), cp = p.getContext('2d'); cp.filter = `blur(${LADO * 0.0075}px)`; cp.drawImage(l, 0, 0);
+        const d = c.getImageData(0, 0, W, H).data, e = cf.getImageData(0, 0, W, H).data, z = cp.getImageData(0, 0, W, H).data, rgba = new Uint8Array(W * H * 4);
+        for (let i = 0; i < W * H; i++) { rgba[i * 4] = d[i * 4 + 3]; rgba[i * 4 + 1] = e[i * 4 + 3]; rgba[i * 4 + 3] = z[i * 4 + 3]; }
         if (de(['vidrio']).length) { const v = (this.lienzos.vidrio = lienzo(W, H)).getContext('2d', { willReadFrequently: true }); this.#trazos(v, 'vidrio', a, W, H); const q = v.getImageData(0, 0, W, H).data; for (let i = 0; i < W * H; i++) rgba[i * 4 + 2] = q[i * 4 + 3]; } else delete this.lienzos.vidrio;
         this.motor.ponerMascara('sujeto', W, H, rgba);
       }
