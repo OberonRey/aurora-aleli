@@ -6,10 +6,10 @@ import { indice, llano } from './buscar.js';
 const HOJAS = { pelicula: 'Película', luz: 'Luz', color: 'Color', zonas: 'Zonas', efectos: 'Efectos', encuadre: 'Encuadre', retrato: 'Retrato', marco: 'Marco' };
 const SALAS = { biblioteca: 'biblioteca', revelar: 'revelar foto', video: 'video', referencias: 'referencias', tablero: 'tablero', publicacion: 'publicacion crear', collage: 'collage crear', mockups: 'mockups crear', libro: 'libro crear', calendario: 'calendario' };
 const DUDA = 0.36, NADA = 0.17;
-const visible = (e) => e.getClientRects().length > 0 && !e.disabled;
+const visible = (e) => e.getClientRects().length > 0;
 /** El control que se ve ahora con ese texto, ese título o esa indicación. */
 function conTexto(t, raiz, que = 'button, summary, label, h2, h3, input, select, .opciones > span') {
-  const l = [...raiz.querySelectorAll(que)].filter(visible), dice = (e) => [e.textContent.trim(), e.title, e.ariaLabel, e.placeholder];
+  const l = [...raiz.querySelectorAll(que)].filter(visible), dice = (e) => [e.textContent.trim(), e.querySelector('b')?.textContent, e.title, e.ariaLabel, e.placeholder];
   return l.find((e) => dice(e).includes(t)) ?? l.find((e) => dice(e).some((x) => x?.startsWith(`${t} (`)));
 }
 
@@ -48,7 +48,7 @@ export function crearAyuda(boton, { ir, sala, llevarA, preferencias, avisar }) {
     if (ve.hoja) llevarA(ve.hoja, ve.sub, ve.seccion); if (ve.exporta && document.getElementById('salida').hidden) document.getElementById('exportar').click();
     for (const t of ve.abre ?? []) { const e = await espera(() => conTexto(t, document.body, `#sala-${ve.sala} :is(button, summary), #salida summary`)); if (e?.tagName === 'SUMMARY') e.parentNode.open = true; else e?.click(); }
     if (!ve.mira) return; const zona = () => (ve.exporta ? document.getElementById('salida') : ve.hoja && !ve.abre ? document.getElementById(`hoja-${ve.hoja}`) : document.body), busco = (t) => t && [zona(), document.body].map((z) => conTexto(t, z)).find((e) => e && !caja.contains(e));
-    const e = await espera(() => busco(ve.mira) ?? busco(ve.mira2)); if (!e) return; const q = e.closest('.control, .casilla') ?? (e.parentNode.classList.contains('opciones') ? e.parentNode : e);
+    const e = await espera(() => busco(ve.mira) ?? busco(ve.mira2)); if (!e) return avisar(ve.falta ?? 'Ese control aparece cuando hay algo elegido en esta sala.'); const q = e.closest('.control, .casilla') ?? (e.parentNode.classList.contains('opciones') ? e.parentNode : e);
     q.scrollIntoView({ block: 'center' }); aparta(q.getBoundingClientRect()); document.querySelector('.senalado')?.classList.remove('senalado'); q.classList.add('senalado'); clearTimeout(reloj); reloj = setTimeout(() => q.classList.remove('senalado'), 4200);
   }
   /** Si la burbuja tapa lo que señala, se pasa al otro lado. */
