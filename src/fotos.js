@@ -2,15 +2,24 @@
 import * as nativo from './nativo.js';
 import * as ia from './ia.js';
 import { enFondo } from './mapas.js';
-import { conFoto } from './taller.js';
+import { cerrarTaller, conFoto } from './taller.js';
+import { receta } from './almacen.js';
+import { ES_RAW } from './entrada.js';
 import { aLienzo } from './motor/exportar.js';
 
 const guardadas = new Map(), siluetas = new Map(); let version = Date.now();
 /** Olvida lo cargado: las fotos pueden haberse revelado de otra forma. */
 export function renovar() { version = Date.now(); guardadas.clear(); siluetas.clear(); }
+/** Un RAW sin tocar se enseña revelado por la app, no con la vista previa de la cámara: así la composición y el archivo final tienen el mismo color. */
+const crudas = new Map();
+async function cruda(id) {
+  if (id.startsWith('r:') || !nativo.esPrograma || await receta(id)) return null; if (crudas.has(id)) return crudas.get(id);
+  const f = await nativo.deBiblioteca(id).catch(() => null); if (!f || !ES_RAW.test(f.name)) return null;
+  const p = conFoto(id, (m, a, { capa }) => aLienzo(m, a, { lado: 1600, capa }), { rapido: true }).then(createImageBitmap); crudas.set(id, p); p.catch(() => crudas.delete(id)); cerrarTaller(); if (crudas.size > 60) crudas.delete(crudas.keys().next().value); return p;
+}
 export function imagen(id) {
   if (!guardadas.has(id)) {
-    const p = (async () => { const r = await fetch(nativo.urlFoto(id, { lado: 1600, v: version })); if (!r.ok) throw new Error('No se encuentra una de las fotos.'); return createImageBitmap(await r.blob()); })();
+    const p = (async () => { const c = await cruda(id).catch(() => null); if (c) return c; const r = await fetch(nativo.urlFoto(id, { lado: 1600, v: version })); if (!r.ok) throw new Error('No se encuentra una de las fotos.'); return createImageBitmap(await r.blob()); })();
     guardadas.set(id, p); p.then((b) => { p.lista = b; }, () => guardadas.delete(id)); if (guardadas.size > 120) guardadas.delete(guardadas.keys().next().value);
   }
   return guardadas.get(id);
