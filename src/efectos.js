@@ -126,7 +126,7 @@ export function huecosEfectos(ctx) {
       const elegir = (id) => {
         const a = ajustes(); if (id === (esPrisma(a) ? a.vidrio : '')) return;
         const movido = esPrisma(a) && a.centroVidrio && JSON.stringify(a.centroVidrio) !== JSON.stringify(sitio(a.vidrio)), p = a.pausa?.filter((k) => k !== 'vidrio');
-        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, TAM[a.vidrio]].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...((id === 'fantasma' || a.vidrio === 'fantasma') && { sujetoVidrio: id === 'fantasma' }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
+        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, ...Object.values(TAM)].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...((id === 'fantasma' || a.vidrio === 'fantasma') && { sujetoVidrio: id === 'fantasma' }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
       };
       const b = [['', 'Ninguno'], ['cristal', 'Cristal'], ['reflejo', 'Reflejo'], ['caleido', 'Caleidoscopio'], ['fantasma', 'Doble'], ['repite', 'Repetición'], ['anillo', 'Anillo']].map(([id, n]) => {
         const c = el('canvas', { width: 168, height: 112 }), q = el('button', { type: 'button', onclick: () => elegir(id) }, c, n); q.setAttribute('role', 'radio'); pintarPrisma(c.getContext('2d'), 168, 112, id); reja.append(q); return [id, q];
