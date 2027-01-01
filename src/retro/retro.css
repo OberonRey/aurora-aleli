@@ -249,9 +249,9 @@
 [data-tema="retro"] .linea-tiempo, [data-tema="retro"] .fila-pista.de-regla, [data-tema="retro"] .cabeza-pista { background: #fff; }
 [data-tema="retro"] .cabeza-pista { color: var(--texto); font-weight: 600; }
 [data-tema="retro"] .pista { background: #ffe9ef; }
-[data-tema="retro"] .pista.musica { background: #fff1c4; }
+[data-tema="retro"] .pista.canciones { background: #fff1c4; }
 [data-tema="retro"] .pista.sonidos { background: #ffe5d3; }
-[data-tema="retro"] .pista.textos, [data-tema="retro"] .pista.capas { background: #dcebff; }
+[data-tema="retro"] .pista.subs, [data-tema="retro"] .pista.textos, [data-tema="retro"] .pista.capas { background: #dcebff; }
 [data-tema="retro"] .invita { color: var(--suave); font-weight: 600; }
 [data-tema="retro"] .formas button[aria-checked="true"] { background: var(--miel); box-shadow: inset 0 0 0 1.5px var(--azul); }
 

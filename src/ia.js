@@ -2,7 +2,7 @@
 import * as nativo from './nativo.js';
 
 let hay; const relojes = {};
-/** Qué modelos están instalados: { distancia, sujeto, ruido, raw, objeto }. */
+/** Qué modelos están instalados: { distancia, sujeto, ruido, raw, objeto, subtitulos }. */
 export const estado = async () => (hay ??= nativo.esPrograma ? await nativo.iaEstado().catch(() => ({})) : {});
 // Los modelos ocupan mucha memoria gráfica: se sueltan al rato de no usarse.
 const abiertos = new Set();
@@ -25,6 +25,9 @@ export const sujeto = (img) => usar('sujeto', async () => {
   return { w, h: w, d };
 });
 export const ruido = (rgb, lado) => usar('ruido', async () => new Uint16Array(await nativo.iaMirar('ruido', new Uint8Array(rgb.buffer), lado, lado)));
+
+/** Pasa a texto hasta 30 s de sonido a 16 kHz: { frases: [{ de, a, t }], hasta, idioma }. */
+export const escuchar = (muestras, idioma = '') => usar('subtitulos', () => nativo.iaEscuchar(muestras, idioma));
 
 let mirada = null, turno = Promise.resolve();      // la foto que el modelo de objetos tiene en la memoria
 /** El objeto que hay en el punto (x, y), de 0 a 1, de un lienzo. `foto` identifica la foto: con la misma, los clics siguientes son inmediatos. */

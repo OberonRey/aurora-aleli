@@ -73,6 +73,9 @@ export const guardarVista = async (id, blob) => pide('guardar_vista', blob ? awa
 export const urlFoto = (id, { lado = 400, tipo = 'vista', v = 0 } = {}) => (id.startsWith('r:') ? `http://foto.localhost/ref/${id.slice(2)}?l=${lado}` : `http://foto.localhost/${tipo}/${id}?l=${lado}&v=${v}`);
 export const urlMedio = (id) => `http://foto.localhost/medio/${id}`;
 export const elegirMedios = (sonido = false) => pide('elegir_medios', { sonido });
+/** Guarda una grabación de voz y la devuelve como un sonido más. */
+export const guardarGrabacion = async (blob) => pide('guardar_grabacion', await bytes(blob));
+export const iaEscuchar = async (muestras, idioma) => JSON.parse(new TextDecoder().decode(await pide('ia_mirar', new Uint8Array(muestras.buffer, muestras.byteOffset, muestras.byteLength), { cual: 'subtitulos', idioma })));
 export const guardarReferencia = async (id, blob) => pide('guardar_referencia', blob ? await bytes(blob) : NADA, { id });
 
 export const leerDatos = async (nombre) => JSON.parse(esPrograma ? await pide('leer_datos', { nombre }) : localStorage.getItem(`aurora-${nombre}`) ?? 'null');

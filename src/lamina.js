@@ -22,18 +22,22 @@ export function recorrido(p, W, H) {
   const en = (d) => { let i = s.findIndex((v) => v >= d); if (i < 1) i = i === 0 ? 1 : q.length - 1; const u = (d - s[i - 1]) / Math.max(1e-6, s[i] - s[i - 1]); return [q[i - 1][0] + (q[i][0] - q[i - 1][0]) * u, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * u]; };
   return { largo: s.at(-1), en, tangente: (d, r) => { const a = en(Math.max(0, d - r)), b = en(Math.min(s.at(-1), d + r)); return Math.atan2(b[1] - a[1], b[0] - a[0]); } };
 }
-/** Pinta un texto. `parte` de 0 a 1 enseña solo el principio, para animarlo. */
-export function dibujarTexto(c, t, e, W, H, parte = 1) {
+/**
+ * Pinta un texto. `parte` de 0 a 1 enseña solo el principio, para animarlo. `o` mueve sus piezas: `letra(i, n)` da { a, dy } de cada
+ * letra, `abre` separa las letras, `tapa(i, n)` baja cada renglón tras su borde y `barre` lo descubre de izquierda a derecha.
+ */
+export function dibujarTexto(c, t, e, W, H, parte = 1, o = {}) {
   if (!t.t) return; c.save(); let px = letra(c, t, e, W); c.fillStyle = t.color || e.tinta; c.textBaseline = 'alphabetic'; c.textAlign = 'left'; const n = Math.ceil(t.t.length * parte);
   if (t.linea?.length > 1) {
     const r = recorrido(t.linea, W, H), s = t.t.replace(/\n/g, ' '); let largo = c.measureText(s).width; if (largo > r.largo) { px *= r.largo / largo; c.font = c.font.replace(/[\d.]+px/, `${px}px`); largo = c.measureText(s).width; }
     let d = t.al === 'left' ? 0 : t.al === 'right' ? r.largo - largo : (r.largo - largo) / 2; const letras = [...s]; let antes = '';
     letras.forEach((g, i) => { if (i >= n) return; const a = c.measureText(antes).width; antes += g; const w = c.measureText(antes).width - a, m = d + a + w / 2, [x, y] = r.en(m), z = r.tangente(m, px * 0.45); c.save(); c.translate(x, y); c.rotate(z); c.fillText(g, -w / 2, px * 0.3); c.restore(); });
   } else {
-    const l = renglones(c, t.t, t.ancho * W), alto = l.length * px * t.inter; c.translate(t.x * W, t.y * H); c.rotate((t.giro * Math.PI) / 180); let k = 0;
+    const l = renglones(c, t.t, t.ancho * W), alto = l.length * px * t.inter; c.translate(t.x * W, t.y * H); c.rotate((t.giro * Math.PI) / 180); let k = 0; const mueve = o.letra || o.abre, recorta = o.tapa || o.barre != null, N = t.t.length;
     l.forEach((s, i) => {
-      const w = c.measureText(s).width, x = t.al === 'left' ? (-t.ancho * W) / 2 : t.al === 'right' ? (t.ancho * W) / 2 - w : -w / 2, y = -alto / 2 + i * px * t.inter; if (t.fondo && s) { c.save(); c.fillStyle = t.fondo; c.beginPath(); c.roundRect(x - px * 0.28, y + px * 0.02, w + px * 0.56, px * t.inter + 1, px * 0.12); c.fill(); c.restore(); }
-      const ve = s.slice(0, Math.max(0, n - k)); k += s.length + 1; if (ve) c.fillText(ve, x, y + px * (0.5 + 0.36 + (t.inter - 1) / 2 - 0.02 + 0));
+      const w = c.measureText(s).width, x = t.al === 'left' ? (-t.ancho * W) / 2 : t.al === 'right' ? (t.ancho * W) / 2 - w : -w / 2, y = -alto / 2 + i * px * t.inter; if (recorta) { c.save(); c.beginPath(); c.rect(x - px * 0.3, y - px * 0.06, (w + px * 0.6) * Math.max(0, o.barre ?? 1), px * t.inter + px * 0.12); c.clip(); if (o.tapa) c.translate(0, o.tapa(i, l.length) * px * t.inter * 1.1); } if (t.fondo && s) { c.save(); c.fillStyle = t.fondo; c.beginPath(); c.roundRect(x - px * 0.28, y + px * 0.02, w + px * 0.56, px * t.inter + 1, px * 0.12); c.fill(); c.restore(); }
+      const ve = s.slice(0, Math.max(0, n - k)); const base = y + px * (0.84 + (t.inter - 1) / 2);
+      if (ve && mueve) { const g = [...ve]; let antes = ''; g.forEach((q, j) => { const a = c.measureText(antes).width, m = o.letra?.(k + j, N) ?? { a: 1, dy: 0 }; antes += q; if (m.a <= 0) return; c.save(); c.globalAlpha *= m.a; c.fillText(q, x + a + (j - (g.length - 1) / 2) * (o.abre ?? 0) * px, base + m.dy * px); c.restore(); }); } else if (ve) c.fillText(ve, x, base); if (recorta) c.restore(); k += s.length + 1;
     });
   }
   c.restore();

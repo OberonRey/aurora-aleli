@@ -395,6 +395,7 @@ progress::-webkit-progress-value { background: var(--texto); }
 .pliegos span { display: block; }
 .nota.ojo { color: #ff9a8f; }
 .lateral > * { flex-shrink: 0; }
+#barra-sala .sala-info { flex: none; }
 #barra-sala .nota { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @media (max-width: 1100px) { .ver-todo, #barra-sala .boton:disabled:not(.principal) { display: none; } }
 
@@ -596,7 +597,11 @@ body.con-subs .sala { grid-row: 3; }
 .pista { position: relative; flex: none; min-width: calc(100% - 112px); border-radius: 4px; background: #232323; }
 .bloque { position: absolute; top: 0; height: 22px; border-radius: 4px; overflow: hidden; background: #565c66; color: #fff; font: 11.5px/22px var(--ui); cursor: grab; }
 .pista.clips .bloque { height: 62px; background: #3a3a3a; }
-.pista.musica .bloque { height: 34px; background: #35463c; cursor: pointer; }
+.pista.canciones .bloque { height: 34px; background: #35463c; }
+.pista.subs .bloque { background: #4c5470; }
+.sonidos-propios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sonidos-propios .boton { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boton.grabando { border-color: #d6453d; background: #d6453d; color: #fff; }
 .pista.capas .bloque { background: #6a5a48; }
 .pista.sonidos .bloque { background: #46603f; }
 .bloque canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -609,7 +614,6 @@ body.con-subs .sala { grid-row: 3; }
 .tirador.ini { left: 0; right: auto; }
 .bloque:hover .tirador, .bloque.elegido .tirador { background: rgba(255, 255, 255, .5); }
 .invita { position: sticky; left: 118px; height: 100%; max-height: 24px; padding: 0 8px; border: 0; background: none; color: #8a8a8a; font: 12px/1 var(--ui); cursor: pointer; }
-.pista.musica .invita { max-height: none; }
 .invita:hover { color: var(--texto); }
 .aguja { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--luz); pointer-events: none; z-index: 4; }
 .aguja::before { content: ""; position: sticky; top: 0; display: block; left: 0; width: 10px; height: 10px; margin-left: -4px; border-radius: 2px 2px 5px 5px; background: var(--luz); }

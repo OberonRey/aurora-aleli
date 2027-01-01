@@ -303,6 +303,16 @@ impl Biblioteca {
         escribir(&p, &serde_json::to_vec(&m).unwrap())?;
         Ok(sale)
     }
+    pub fn guardar_grabacion(&self, d: &[u8]) -> Result<Vec<Value>, String> {
+        if d.is_empty() {
+            return Err("No se ha grabado nada.".into());
+        }
+        let c = self.raiz.join("grabaciones");
+        fs::create_dir_all(&c).map_err(|e| e.to_string())?;
+        let p = (1..).map(|n| c.join(format!("Voz {n}.webm"))).find(|p| !p.exists()).unwrap();
+        escribir(&p, d)?;
+        self.anotar_medios(&[p])
+    }
     pub fn medios(&self) -> HashMap<String, PathBuf> {
         fs::read(self.raiz.join("medios.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }

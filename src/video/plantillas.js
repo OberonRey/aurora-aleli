@@ -7,15 +7,24 @@ const medida = (im) => ({ width: im.videoWidth || im.width, height: im.videoHeig
 const fondos = new WeakMap();
 /** Versión pequeña y desenfocada, para rellenar detrás de una foto que se ve entera. */
 function borrosa(im) { const v = im instanceof Object && ('videoWidth' in im || im.vivo), y = !v && fondos.get(im); if (y) return y; const m = medida(im), k = 40 / Math.max(m.width, m.height), l = new OffscreenCanvas(Math.max(2, Math.round(m.width * k)), Math.max(2, Math.round(m.height * k))), g = l.getContext('2d'); g.imageSmoothingQuality = 'high'; g.filter = 'blur(2px)'; g.drawImage(im, -2, -2, l.width + 4, l.height + 4); if (!v) fondos.set(im, l); return l; }
+/**
+ * Trozo del clip que se ve en una caja. Con `q.f2` viaja del encuadre `q.f` al `q.f2` según `u`, de 0 a 1, con un acercamiento
+ * uniforme; con `q.centro` el cuadro sigue a ese punto.
+ */
+export function encuadre(m, w, h, q, u) {
+  const de = (f) => ventana(m, w, h, { ...f, z: f.z ?? 1 }); let v = de(q.f);
+  if (q.f2 && u != null) { const b = de(q.f2), s = suave(u), r = b[2] / v[2], k = Math.abs(r - 1) < 1e-3 ? s : (1 - r ** s) / (1 - r); v = v.map((a, j) => a + (b[j] - a) * k); }
+  if (q.centro) { const en = (t, a, l) => Math.min(t - l, Math.max(0, a * t - l / 2)); v = [en(m.width, q.centro[0], v[2]), en(m.height, q.centro[1], v[3]), v[2], v[3]]; } return v;
+}
 /** Pinta el clip `q` en una caja: la llena o se ve entero, con un acercamiento extra. */
-function llena(c, q, x, y, w, h, { z = 1, dx = 0, dy = 0, solo } = {}) {
+function llena(c, q, x, y, w, h, { z = 1, dx = 0, dy = 0, solo, u } = {}) {
   const im = solo ?? q?.im; if (!im) { c.fillStyle = '#2a2a2a'; c.fillRect(x, y, w, h); return; }
   const m = medida(im);
   if (q.f.entera) {
-    const k = Math.min(w / m.width, h / m.height) * z * (q.f.z ?? 1), a = m.width * k, b = m.height * k; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); if (!solo) { if (q.f.entera === 'desenfoque') { const l = borrosa(q.im), e = Math.max(w / l.width, h / l.height) * 1.15; c.drawImage(l, x + (w - l.width * e) / 2, y + (h - l.height * e) / 2, l.width * e, l.height * e); c.fillStyle = 'rgba(0,0,0,.22)'; } else c.fillStyle = q.f.entera; c.fillRect(x, y, w, h); }
+    const z0 = q.f.z ?? 1, zf = q.f2 && u != null ? z0 * ((q.f2.z ?? 1) / z0) ** suave(u) : z0, k = Math.min(w / m.width, h / m.height) * z * zf, a = m.width * k, b = m.height * k; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); if (!solo) { if (q.f.entera === 'desenfoque') { const l = borrosa(q.im), e = Math.max(w / l.width, h / l.height) * 1.15; c.drawImage(l, x + (w - l.width * e) / 2, y + (h - l.height * e) / 2, l.width * e, l.height * e); c.fillStyle = 'rgba(0,0,0,.22)'; } else c.fillStyle = q.f.entera; c.fillRect(x, y, w, h); }
     c.drawImage(im, x + (w - a) / 2 - dx * (z - 1) * a, y + (h - b) / 2 - dy * (z - 1) * b, a, b); return c.restore();
   }
-  const v = ventana(m, w, h, { ...q.f, z: q.f.z ?? 1 }), a = v[2] / z, b = v[3] / z, sx = Math.min(m.width - a, Math.max(0, v[0] + (v[2] - a) * (0.5 + dx))), sy = Math.min(m.height - b, Math.max(0, v[1] + (v[3] - b) * (0.5 + dy))); c.drawImage(im, sx, sy, a, b, x, y, w, h);
+  const v = encuadre(m, w, h, q, u), a = v[2] / z, b = v[3] / z, sx = Math.min(m.width - a, Math.max(0, v[0] + (v[2] - a) * (0.5 + dx))), sy = Math.min(m.height - b, Math.max(0, v[1] + (v[3] - b) * (0.5 + dy))); c.drawImage(im, sx, sy, a, b, x, y, w, h);
 }
 /** Copia en papel con borde blanco, centrada en (cx, cy). */
 function copia(c, q, cx, cy, lado, giro, esc = 1) {
@@ -40,6 +49,16 @@ export const PLANTILLAS = {
   rafaga: { grupo: 'moda', nombre: 'Ráfaga', nota: 'Diez fotos por segundo', corte: 'corte', dur: 0.1, mov: 'quieta' },
   movil: { grupo: 'moda', nombre: 'Galería', nota: 'Las miniaturas corren sobre la foto', dur: 1.25, tr: 0.3, zoom: 1.05, cerca: 6, ajustes: [['tam', 'Tamaño de las miniaturas', 5, 20, 10, ' %'], ['sitio', 'Posición', [['centro', 'Centro'], ['abajo', 'Abajo']], 'centro']], pinta(c, k) {
     const { W, H, i, n, local, tr, d, aj } = k, a = Math.max(W, H * 0.7) * (aj.tam / 100), hueco = a * 0.09, y = aj.sitio === 'abajo' ? H * 0.86 : H / 2, av = i - (i ? 1 - frena(local / Math.min(tr, d[i] * 0.7)) : 0); llena(c, k.q(i), 0, 0, W, H); c.save(); sombra(c, a * 0.25, a * 0.06, 0.45); for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) { const x = W / 2 + (j - av) * (a + hueco); if (x < -a || x > W + a) continue; const s = a * (1 + 0.28 * Math.max(0, 1 - Math.abs(j - av))); llena(c, k.q(j), x - s / 2, y - s / 2, s, s); if (j === i) { c.save(); c.shadowColor = 'transparent'; c.strokeStyle = '#fff'; c.lineWidth = a * 0.035; c.strokeRect(x - s / 2, y - s / 2, s, s); c.restore(); } } c.restore();
+  } },
+  pulso: { grupo: 'moda', nombre: 'Al golpe', nota: 'Las fotos cambian y laten con el ritmo de tu música', corte: 'golpe', dur: 1, zoom: 1.2, late: true, ajustes: [['fuerza', 'Fuerza del latido', 0, 100, 50, ' %']] },
+  prisma: { grupo: 'moda', nombre: 'Prisma', nota: 'El cristal separa los colores en cada cambio', corte: 'prisma', mov: 'leve', dur: 1.6 },
+  caleidoscopio: { grupo: 'moda', nombre: 'Caleidoscopio', nota: 'La imagen se multiplica y gira al cambiar', corte: 'caleidoscopio', mov: 'leve', dur: 1.9 },
+  arcoiris: { grupo: 'limpio', nombre: 'Arcoíris', nota: 'Una franja de luz trae la foto nueva', corte: 'arcoiris', mov: 'leve', dur: 1.9 },
+  antes: { grupo: 'limpio', nombre: 'Antes y después', nota: 'Cada foto sin revelar y, luego, revelada', dur: 2.6, tr: 0.35, sin: true, zoom: 1.06, ajustes: [['modo', 'Cambio', [['barrido', 'Barrido'], ['golpe', 'De golpe'], ['mitad', 'Mitades']], 'barrido'], ['rotulos', 'Rótulos', [[true, 'Sí'], [false, 'No']], true]], pinta(c, k) {
+    const { W, H, i, local, tr, d, aj, e } = k, una = (j, u) => {
+      const q = k.q(j), p = aj.modo === 'mitad' ? 0.5 : aj.modo === 'golpe' ? (u < 0.42 ? 0 : 1) : ambos((u - 0.26) / 0.44), x = W * p, z = { z: 1 + 0.04 * u }; llena(c, q, 0, 0, W, H, z); if (p < 1) { c.save(); c.beginPath(); c.rect(x, 0, W - x, H); c.clip(); llena(c, q && { ...q, im: q.sin ?? q.im }, 0, 0, W, H, z); c.restore(); } if (p > 0 && p < 1) { c.fillStyle = '#fff'; c.fillRect(x - W * 0.0025, 0, W * 0.005, H); }
+      if (aj.rotulos) for (const [t, a, izq] of [['Antes', lim((1 - p) * 4), false], ['Después', lim(p * 4), true]]) conAlfa(c, a, () => { const px = Math.min(W, H) * 0.036; c.font = `600 ${px}px "${e.fuente ?? 'Segoe UI'}", "Segoe UI", sans-serif`; c.textBaseline = 'middle'; const w = c.measureText(t).width + px * 1.3, m = Math.min(W, H) * 0.05, cx = izq ? m : W - m - w; c.fillStyle = 'rgba(12,10,8,.5)'; c.beginPath(); c.roundRect(cx, H - m - px * 1.9, w, px * 1.9, px * 0.95); c.fill(); c.fillStyle = '#fff'; c.fillText(t, cx + px * 0.65, H - m - px * 0.92); });
+    }; if (i && local < tr) { una(i - 1, 1); conAlfa(c, suave(local / tr), () => una(i, 0)); } else una(i, lim((local - (i ? tr : 0)) / (d[i] - (i ? tr : 0))));
   } },
   lento: { grupo: 'limpio', nombre: 'Movimiento lento', nota: 'Paneo suave con fundidos', corte: 'fundido', mov: 'auto', dur: 3.2, zoom: 1.2 },
   golpe: { grupo: 'limpio', nombre: 'Cortes', nota: 'Cambios secos con un pequeño golpe', corte: 'golpe', dur: 0.6, zoom: 1.12 },
@@ -79,30 +98,61 @@ export const GRUPOS = [['moda', 'De moda'], ['limpio', 'Limpias'], ['pelicula', 
 /** Clips que hacen falta para pintar el clip `i`. */
 export const vecinos = (p, i, n) => { const a = p.corte ? 3 : p.antes ?? p.cerca ?? 1, b = p.despues ?? p.cerca ?? 1; return Array.from({ length: a + b + 1 }, (_, j) => i - a + j).filter((j) => j >= 0 && j < n); };
 /** ¿Hace falta el sujeto recortado del clip `j`? */
-export const conSujeto = (V, j) => { const p = PLANTILLAS[V.plantilla]; return !!(p?.ia && !p.corte) || (!!p?.corte && !!CORTES[V.clips[j]?.corte ?? p.corte]?.ia && j > 0); };
+export const conSujeto = (V, j) => { const p = PLANTILLAS[V.plantilla]; if (p?.corte && V.textos?.some((x) => x.detras) && !V.oculto?.textos) { const { S } = tiempos(V.clips), fin = S[j] + V.clips[j].dur + 1.2; if (V.textos.some((x) => x.detras && x.de < fin && x.a > S[j])) return true; } return !!(p?.ia && !p.corte) || (!!p?.corte && !!CORTES[V.clips[j]?.corte ?? p.corte]?.ia && j > 0); };
 const HONDO = 3, guardados = new Map();
 /** Pinta el clip `i` de una plantilla a pantalla completa, con su transición. */
 function aPantalla(c, k, i, local, hondo) {
-  const { V, W, H, d, p: P } = k, q = V.clips[i], foto = (x = 0, y = 0, w = W, h = H, o = {}) => llena(c, k.q(i), x, y, w, h, { ...movimiento(q.mov || P.mov || 'quieta', lim(local / d[i]), i), ...o });
+  const { V, W, H, d, p: P } = k, q = V.clips[i], Q = k.q(i), foto = (x = 0, y = 0, w = W, h = H, o = {}) => {
+    const u = lim(local / d[i]), m = { ...movimiento(q.mov || P.mov || 'quieta', u, i), u: Q?.fijo ?? u, ...o }; if (P.late) m.z = (m.z ?? 1) * (1 + 0.16 * (k.aj.fuerza / 100) * k.latido); llena(c, Q, x, y, w, h, m); if (o.solo || !k.tras) return;
+    // Los textos que van detrás de la persona viajan con la foto, y encima se vuelve a pintar el sujeto.
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); c.scale(w / W, h / H); k.tras.pinta(c); c.restore(); const s = k.sil?.(i); if (s) llena(c, Q, x, y, w, h, { ...m, solo: s.solo });
+  };
   const id = i ? (CORTES[q.corte] ? q.corte : P.corte) : 'corte', T = CORTES[id], tr = Math.min(T.tr, d[i] * 0.72); if (!i || !tr || (local >= tr && !T.queda) || hondo >= HONDO) return foto();
   T.pinta(c, { ...k, i, local, tr, p: lim(local / tr), aj: valores(T.ajustes, V.aj?.[id]), B: foto, A: (x = 0, y = 0, w = W, h = H) => { const l = final(c, k, i - 1, hondo + 1); c.drawImage(l, x, y, w, h); }, silueta: () => k.sil(i),
     sitio: (R, enAnterior) => k.hueco?.(enAnterior ? i - 1 : i, R) ?? [i % 2 ? 0.09 : 0.91 - R, 0.12] });
 }
 /** Cómo queda el clip `j` justo al terminar, en un lienzo aparte. Se guarda mientras nada cambie. */
 function final(c, k, j, hondo) {
-  const s = Math.abs(c.getTransform().a) || 1, w = Math.max(2, Math.round(k.W * s)), h = Math.max(2, Math.round(k.H * s)), clave = `${k.V.id} ${hondo} ${j % 4} ${w}`, usa = []; for (let g = j; g >= Math.max(0, j - HONDO + hondo); g--) { const im = k.q(g)?.im; usa.push(k.V.clips[g], im ? `${im.videoWidth || im.width} ${im.currentTime ?? ''}` : 0, k.sil && k.V.clips[g + 1]?.corte === 'alejar' ? 1 : 0, k.hueco?.(g, 0.2)); } const firma = JSON.stringify([j, w, h, k.V.plantilla, k.V.aj, usa]);
+  const s = Math.abs(c.getTransform().a) || 1, w = Math.max(2, Math.round(k.W * s)), h = Math.max(2, Math.round(k.H * s)), clave = `${k.V.id} ${hondo} ${j % 4} ${w}`, usa = []; for (let g = j; g >= Math.max(0, j - HONDO + hondo); g--) { const im = k.q(g)?.im; usa.push(k.V.clips[g], im ? `${im.videoWidth || im.width} ${im.currentTime ?? ''}` : 0, k.sil && k.V.clips[g + 1]?.corte === 'alejar' ? 1 : 0, k.hueco?.(g, 0.2)); } const firma = JSON.stringify([j, w, h, k.V.plantilla, k.V.aj, usa, k.tras?.firma, k.p.late ? Math.round(k.latido * 60) : 0]);
   let x = guardados.get(clave); if (x?.firma === firma) return x.l; if (!x) { x = { l: new OffscreenCanvas(w, h) }; guardados.set(clave, x); if (guardados.size > 10) guardados.delete(guardados.keys().next().value); } if (x.l.width !== w || x.l.height !== h) { x.l.width = w; x.l.height = h; } x.firma = firma; const g = x.l.getContext('2d', { alpha: false }); g.setTransform(w / k.W, 0, 0, h / k.H, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.fillStyle = k.V.e.fondo; g.fillRect(0, 0, k.W, k.H); aPantalla(g, k, j, k.d[j], hondo); return x.l;
 }
 /** Suelta los lienzos guardados. */
 export const olvidarFinales = () => guardados.clear();
-/** Pinta el instante `t`. `trae.clip(j)` da { im, f } y `trae.sil(j)`, la silueta o null. */
+/** Cuánto late la imagen en el instante `t`: 1 justo en un golpe y enseguida menos. Sin música, dos golpes por segundo. */
+export function latido(golpes, t) { let a = -1; if (golpes?.length) { for (const g of golpes) { if (g > t) break; a = g; } } else a = Math.floor(t * 2) / 2; return a < 0 ? 0 : Math.exp(-7 * (t - a)); }
+/**
+ * Pinta el instante `t`. `trae.clip(j)` da { im, f } y, si los hay, `f2`, `centro`, `fijo` y `sin`, la foto sin revelar; `trae.sil(j)`, la
+ * silueta o null; `trae.tras`, los textos que van detrás de la persona, y `trae.golpes`, los de la música.
+ */
 export function pintarCuadro(c, V, t, W, H, trae) {
   c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.fillStyle = V.e.fondo; c.fillRect(0, 0, W, H); const n = V.clips.length; if (!n) return; const { S, total } = tiempos(V.clips), T = Math.min(Math.max(0, t), total - 1e-4); let i = S.findIndex((s, j) => T >= s && T < s + V.clips[j].dur); if (i < 0) i = n - 1; const id = PLANTILLAS[V.plantilla] ? V.plantilla : 'lento', p = PLANTILLAS[id], d = V.clips.map((q) => q.dur), local = T - S[i];
-  const k = { V, p, t: T, i, n, u: local / d[i], local, tr: Math.min(p.tr ?? 0, d[i] * 0.7), S, d, W, H, e: V.e, aj: valores(p.ajustes, V.aj?.[id]), q: (j) => (j >= 0 && j < n ? trae.clip(j) : null), sil: trae.sil, hueco: trae.hueco };
+  const k = { V, p, t: T, i, n, u: local / d[i], local, tr: Math.min(p.tr ?? 0, d[i] * 0.7), S, d, W, H, e: V.e, aj: valores(p.ajustes, V.aj?.[id]), q: (j) => (j >= 0 && j < n ? trae.clip(j) : null), sil: trae.sil, hueco: trae.hueco, tras: trae.tras, latido: p.late ? latido(trae.golpes, T) : 0 };
   c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip(); if (p.corte) aPantalla(c, k, i, local, 0); else p.pinta(c, k); c.restore(); trae.efectos?.(c, T);
   const fin = V.fundido ? suave((T - total + V.fundido) / V.fundido) : 0, ini = V.fundido ? 1 - suave(T / Math.min(0.4, V.fundido)) : 0, a = Math.max(fin, ini); if (a > 0) { c.fillStyle = `rgba(0,0,0,${a})`; c.fillRect(0, 0, W, H); }
 }
 /** Parte del texto que deja ver las palabras enteras que tocan. */
 function porPalabras(t, p) { const l = [...t.matchAll(/\S+/g)], n = Math.min(l.length, 1 + Math.floor(lim(p) * l.length)); return n ? (l[n - 1].index + l[n - 1][0].length - 0.5) / t.length : 1; }
-/** Cómo se ve un texto o una pieza en el instante `t`: opacidad, desplazamiento y parte escrita. */
-export function animar(x, t) { const v = t - x.de, r = x.a - t; if (v < 0 || r < 0) return null; const L = x.a - x.de, D = Math.min(0.5, L / 3), a = lim(v / Math.max(0.001, Math.min(x.en ?? D, L))), z = lim(r / Math.max(0.001, Math.min(x.sal ?? D, L))), m = x.anima ?? 'aparece'; return m === 'nada' ? { alfa: 1, dy: 0, parte: 1, esc: 1 } : m === 'escribe' ? { alfa: z, dy: 0, parte: lim(v / Math.max(0.3, Math.min(2.2, (x.a - x.de) * 0.55))), esc: 1 } : m === 'sube' ? { alfa: Math.min(suave(a), suave(z)), dy: (1 - frena(a)) * 0.045 - (1 - frena(z)) * 0.03, parte: 1, esc: 1 } : m === 'salta' ? { alfa: Math.min(lim(a * 2.5), suave(z)), dy: 0, parte: 1, esc: 0.7 + 0.3 * frena(a) + 0.06 * Math.sin(a * Math.PI) } : m === 'palabras' ? { alfa: z, dy: 0, parte: porPalabras(x.t, v / Math.max(0.4, (x.a - x.de) * 0.75)), esc: 1 } : { alfa: Math.min(suave(a), suave(z)), dy: 0, parte: 1, esc: 1 }; }
+/** Entradas que se reparten entre letras o renglones: necesitan más tiempo. */
+const REPARTIDAS = ['letras', 'mascara', 'espacio', 'barrido'];
+/** Segundos que tarda en entrar si el usuario no ha elegido otros. */
+export const entradaDe = (x) => { const L = x.a - x.de; return REPARTIDAS.includes(x.anima) ? Math.min(1, L * 0.45) : Math.min(0.5, L / 3); };
+/**
+ * Cómo se ve un texto o una pieza en el instante `t`: opacidad, desplazamiento, escala y parte escrita. Los títulos animados añaden
+ * `foco` (desenfoque, de 0 a 1) o lo que entiende `dibujarTexto`: `letra`, `abre`, `tapa` y `barre`.
+ */
+export function animar(x, t) {
+  const v = t - x.de, r = x.a - t; if (v < 0 || r < 0) return null; const L = x.a - x.de, E = Math.max(0.001, Math.min(x.en ?? entradaDe(x), L)), a = lim(v / E), z = lim(r / Math.max(0.001, Math.min(x.sal ?? Math.min(0.5, L / 3), L))), q = { alfa: 1, dy: 0, parte: 1, esc: 1 }, sale = suave(z), ambas = Math.min(suave(a), sale);
+  switch (x.anima ?? 'aparece') {
+    case 'nada': return q;
+    case 'escribe': return { ...q, alfa: z, parte: lim(v / Math.max(0.3, Math.min(2.2, L * 0.55))) };
+    case 'sube': return { ...q, alfa: ambas, dy: (1 - frena(a)) * 0.045 - (1 - frena(z)) * 0.03 };
+    case 'salta': return { ...q, alfa: Math.min(lim(a * 2.5), sale), esc: 0.7 + 0.3 * frena(a) + 0.06 * Math.sin(a * Math.PI) };
+    case 'palabras': return { ...q, alfa: z, parte: porPalabras(x.t ?? '', v / Math.max(0.4, L * 0.75)) };
+    case 'letras': return { ...q, alfa: sale, letra: (i, n) => { const p = frena((a - (i / Math.max(1, n)) * 0.6) / 0.4); return { a: p, dy: (1 - p) * 0.55 }; } };
+    case 'mascara': return { ...q, alfa: lim(z * 3), tapa: (i, n) => { const s = n > 1 ? (i / (n - 1)) * 0.4 : 0; return 1 - frena((a - s) / (n > 1 ? 0.6 : 1)) - (1 - frena(z)); } };
+    case 'foco': return { ...q, alfa: ambas, foco: 1 - ambas, esc: 1 + 0.05 * (1 - frena(a)) };
+    case 'espacio': return { ...q, alfa: ambas, abre: 0.55 * (1 - frena(a)) + 0.1 };
+    case 'barrido': return { ...q, barre: Math.min(ambos(a), ambos(z)) };
+    default: return { ...q, alfa: ambas };
+  }
+}

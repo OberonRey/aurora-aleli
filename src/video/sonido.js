@@ -38,8 +38,16 @@ export function aRitmo(b, id, ini, dur, vel) {
   if (!b) return null; const k = `${id} ${ini} ${dur} ${vel}`; let s = estirados.get(k); if (s) return s; const hz = b.sampleRate, a = Math.round(ini * hz), l = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).slice(a, a + Math.ceil(dur * vel * hz))); if (!l[0].length) return null;
   const e = estirar(l, vel, hz); s = new AudioBuffer({ length: e[0].length, numberOfChannels: e.length, sampleRate: hz }); e.forEach((c, i) => s.copyToChannel(c, i)); estirados.set(k, s); if (estirados.size > 12) estirados.delete(estirados.keys().next().value); return s;
 }
-/** Conecta las piezas de sonido a un contexto. `piezas`: { buffer, en, desde, dur, vol, entra, sale }. */
+const ABRE = 0.25, CIERRA = 0.6;
+/** Puntos [segundo, nivel] de una música que baja a `nivel` mientras se habla. */
+const puntosDe = (tramos, nivel) => tramos.flatMap(([a, z]) => [[a - ABRE, 1], [a, nivel], [z, nivel], [z + CIERRA, 1]]);
+/** Nivel que le toca a la música en el segundo `t`. */
+export function nivelEn(tramos, nivel, t) { const p = puntosDe(tramos, nivel); let i = p.findIndex((x) => x[0] > t); if (i <= 0) return 1; const [a, b] = [p[i - 1], p[i]]; return a[1] + ((b[1] - a[1]) * (t - a[0])) / Math.max(1e-6, b[0] - a[0]); }
+/**
+ * Conecta las piezas de sonido a un contexto. `piezas`: { buffer, en, desde, dur, vol, entra, sale } y, en la música que baja al hablar,
+ * `habla` con los tramos de voz y `nivel`, de 0 a 1.
+ */
 export function conectar(ctx, piezas, t0 = 0, cuando = ctx.currentTime) {
   const nodos = []; for (const p of piezas) { const fin = p.en + p.dur; if (fin <= t0 || !p.buffer) continue; const s = ctx.createBufferSource(), g = ctx.createGain(), salto = Math.max(0, t0 - p.en), a = cuando + Math.max(0, p.en - t0), queda = p.dur - salto; s.buffer = p.buffer; s.loop = !!p.bucle; const vol = (t) => p.vol * Math.min(1, p.entra ? t / p.entra : 1, p.sale ? Math.max(0, p.dur - t) / p.sale : 1);
-    g.gain.setValueAtTime(vol(salto), a); if (p.entra && salto < p.entra) g.gain.linearRampToValueAtTime(p.vol, a + p.entra - salto); if (p.sale) { const i = Math.max(salto, p.dur - p.sale); g.gain.setValueAtTime(vol(i), a + i - salto); g.gain.linearRampToValueAtTime(0, a + queda); } s.connect(g).connect(ctx.destination); s.start(a, (p.desde + salto) % (p.bucle ? p.buffer.duration : Infinity), queda); nodos.push(s); } return nodos;
+    g.gain.setValueAtTime(vol(salto), a); if (p.entra && salto < p.entra) g.gain.linearRampToValueAtTime(p.vol, a + p.entra - salto); if (p.sale) { const i = Math.max(salto, p.dur - p.sale); g.gain.setValueAtTime(vol(i), a + i - salto); g.gain.linearRampToValueAtTime(0, a + queda); } let va = s.connect(g); if (p.habla?.length) { const d = ctx.createGain(), t1 = t0 + Math.max(0, p.en - t0); d.gain.setValueAtTime(nivelEn(p.habla, p.nivel, t1), a); for (const [t, n] of puntosDe(p.habla, p.nivel)) if (t > t1) d.gain.linearRampToValueAtTime(n, cuando + t - t0); va = va.connect(d); } va.connect(ctx.destination); s.start(a, (p.desde + salto) % (p.bucle ? p.buffer.duration : Infinity), queda); nodos.push(s); } return nodos;
 }

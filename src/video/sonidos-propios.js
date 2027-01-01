@@ -1,0 +1,27 @@
+// Sonidos incluidos: se calculan aquí mismo, así no dependen de ningún archivo. Cada uno devuelve su señal en `hz` muestras por segundo.
+import { azar } from '../capa.js';
+
+const PI2 = Math.PI * 2, crea = (hz, s) => new Float32Array(Math.round(hz * s));
+/** Ruido que pasa por un filtro de dos polos. `f(t)` da la frecuencia central; `q`, lo estrecho que es. */
+function soplo(x, hz, r, de, dura, f, q, vol) { let a = 0, b = 0; const i0 = Math.round(de * hz), n = Math.min(x.length - i0, Math.round(dura * hz)); for (let i = 0; i < n; i++) { const t = i / hz, w = 2 * Math.sin((Math.PI * Math.min(f(t), hz / 7)) / hz), e = r() * 2 - 1, alto = e - b - q * a; a += w * alto; b += w * a; x[i0 + i] += a * vol(t); } }
+/** Golpecito metálico o de madera: un tono que se apaga con algo de ruido. */
+function golpecito(x, hz, r, de, f, cae, vol, ruido = 0.5) { const i0 = Math.round(de * hz); for (let i = 0; i < hz * cae * 7 && i0 + i < x.length; i++) { const t = i / hz, e = Math.exp(-t / cae); x[i0 + i] += vol * e * (Math.sin(PI2 * f * t) * (1 - ruido) + (r() * 2 - 1) * ruido * Math.exp(-t / (cae * 0.4))); } }
+
+export const SONIDOS = {
+  obturador: ['Obturador', (hz) => { const x = crea(hz, 0.34), r = azar(3); golpecito(x, hz, r, 0.004, 1900, 0.006, 0.7, 0.7); golpecito(x, hz, r, 0.03, 520, 0.014, 0.55, 0.55); soplo(x, hz, r, 0.03, 0.06, () => 3200, 0.7, (t) => 0.16 * Math.exp(-t / 0.02)); golpecito(x, hz, r, 0.118, 1500, 0.006, 0.6, 0.7); golpecito(x, hz, r, 0.126, 380, 0.018, 0.6, 0.5); return x; }],
+  carrete: ['Pasar el carrete', (hz) => { const x = crea(hz, 0.95), r = azar(8); for (let k = 0; k < 17; k++) golpecito(x, hz, r, 0.02 + k * 0.042 + r() * 0.006, 1500 + r() * 700, 0.005, 0.3 + 0.2 * r(), 0.6); soplo(x, hz, r, 0, 0.8, (t) => 900 + 700 * t, 0.9, (t) => 0.05 * Math.sin(Math.min(1, t / 0.8) * Math.PI)); golpecito(x, hz, r, 0.82, 420, 0.02, 0.7, 0.5); return x; }],
+  flash: ['Flash', (hz) => { const x = crea(hz, 1.3), r = azar(5); golpecito(x, hz, r, 0.01, 190, 0.02, 0.8, 0.75); soplo(x, hz, r, 0.01, 0.09, () => 5200, 0.8, (t) => 0.3 * Math.exp(-t / 0.018)); let f = 0; for (let i = Math.round(0.12 * hz); i < x.length; i++) { const t = i / hz - 0.12; f += (2600 + 6200 * (1 - Math.exp(-t / 0.55))) / hz; x[i] += 0.045 * Math.sin(PI2 * f) * Math.min(1, t / 0.1) * Math.min(1, (1.18 - t) / 0.25); } return x; }],
+  paso: ['Paso rápido', (hz) => { const x = crea(hz, 0.6), r = azar(11); soplo(x, hz, r, 0, 0.6, (t) => 350 + 3000 * Math.sin((Math.min(1, t / 0.6)) * Math.PI) ** 2, 0.55, (t) => 0.34 * Math.sin(Math.min(1, t / 0.6) * Math.PI) ** 2.4); return x; }],
+  papel: ['Papel', (hz) => { const x = crea(hz, 0.55), r = azar(21); for (let k = 0; k < 9; k++) { const de = r() * 0.38, a = 0.1 + r() * 0.16; soplo(x, hz, r, de, 0.12, () => 2200 + r() * 40, 1.1, (t) => a * Math.sin(Math.min(1, t / 0.12) * Math.PI) * (0.5 + 0.5 * r())); } return x; }],
+  clic: ['Clic', (hz) => { const x = crea(hz, 0.09), r = azar(2); golpecito(x, hz, r, 0.002, 2400, 0.004, 0.7, 0.4); golpecito(x, hz, r, 0.006, 900, 0.008, 0.3, 0.2); return x; }],
+  golpe: ['Golpe grave', (hz) => { const x = crea(hz, 1.3), r = azar(4); let f = 0; for (let i = 0; i < x.length; i++) { const t = i / hz; f += (42 + 95 * Math.exp(-t / 0.045)) / hz; x[i] = 0.9 * Math.sin(PI2 * f) * Math.exp(-t / 0.32) * Math.min(1, t / 0.002); } golpecito(x, hz, r, 0, 240, 0.014, 0.35, 0.85); return x; }],
+  subida: ['Subida', (hz) => { const x = crea(hz, 2), r = azar(9); soplo(x, hz, r, 0, 2, (t) => 260 * 18 ** (t / 2), 0.5, (t) => 0.32 * (t / 2) ** 2.2 * Math.min(1, (2 - t) / 0.03)); let f = 0; for (let i = 0; i < x.length; i++) { const t = i / hz; f += (130 * 4 ** (t / 2)) / hz; x[i] += 0.08 * (t / 2) ** 2 * Math.sin(PI2 * f) * Math.min(1, (2 - t) / 0.03); } return x; }],
+  brillo: ['Brillo', (hz) => { const x = crea(hz, 1.6), r = azar(14); for (let k = 0; k < 11; k++) { const f = [1568, 2093, 2637, 3136, 4186][Math.floor(r() * 5)], de = k * 0.055 + r() * 0.03, i0 = Math.round(de * hz); for (let i = 0; i0 + i < x.length; i++) { const t = i / hz; x[i0 + i] += 0.07 * Math.exp(-t / 0.28) * Math.min(1, t / 0.002) * (Math.sin(PI2 * f * t) + 0.3 * Math.sin(PI2 * f * 2.76 * t) * Math.exp(-t / 0.08)); } } return x; }],
+  proyector: ['Proyector', (hz) => { const x = crea(hz, 4), r = azar(17); for (let k = 0; k < 72; k++) { golpecito(x, hz, r, k / 18 + 0.002, 900 + r() * 260, 0.006, 0.2 + 0.05 * r(), 0.75); golpecito(x, hz, r, k / 18 + 0.026, 300, 0.008, 0.12, 0.6); } soplo(x, hz, r, 0, 4, () => 420, 1, () => 0.05); return x; }],
+  vinilo: ['Vinilo', (hz) => { const x = crea(hz, 4), r = azar(23); soplo(x, hz, r, 0, 4, () => 2600, 1.2, () => 0.014); for (let k = 0; k < 90; k++) golpecito(x, hz, r, r() * 3.96, 1400 + r() * 3200, 0.0016, 0.06 + 0.26 * r() ** 4, 0.7); return x; }],
+};
+/** Los que duran lo que haga falta: se repiten. */
+export const DE_FONDO = ['proyector', 'vinilo'];
+const hechos = new Map();
+/** El sonido incluido `k`, listo para reproducir. */
+export function propio(k) { let b = hechos.get(k); if (!b && SONIDOS[k]) { const hz = 48000, x = SONIDOS[k][1](hz); let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); const g = m > 0.95 ? 0.95 / m : 1, n = Math.round(hz * 0.004); for (let i = 0; i < x.length; i++) x[i] *= g * Math.min(1, (x.length - 1 - i) / n); b = new AudioBuffer({ length: x.length, numberOfChannels: 1, sampleRate: hz }); b.copyToChannel(x, 0); hechos.set(k, b); } return b ?? null; }

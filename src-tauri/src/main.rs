@@ -11,6 +11,7 @@ mod foto;
 mod ia;
 mod lightroom;
 mod meta;
+mod oido;
 mod raw;
 mod tif;
 mod unica;
@@ -169,6 +170,7 @@ fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, Stri
         "ruido" => m.ruido(d, w, h),
         "escena" => m.escena(d),
         "objeto" => { let n = |k| cabecera(&request, k).parse::<f32>().unwrap_or(0.0); m.objeto(n("x"), n("y"), n("talla") as u8) }
+        "subtitulos" => m.escuchar(d, &cabecera(&request, "idioma")),
         _ => Err("Modelo desconocido.".into()),
     }.map(Response::new)
 }
@@ -221,6 +223,11 @@ fn elegir_medios(sonido: bool, b: State<'_, Biblioteca>) -> Result<Vec<Value>, S
     let d = rfd::FileDialog::new().set_title(t).add_filter(n, e);
     let l = if sonido { d.pick_file().map(|p| vec![p]) } else { d.pick_files() };
     b.anotar_medios(&l.unwrap_or_default())
+}
+/// Guarda lo grabado con el micrófono junto a los datos del usuario y lo anota como un sonido más.
+#[tauri::command(async)]
+fn guardar_grabacion(request: Request<'_>, b: State<'_, Biblioteca>) -> Result<Vec<Value>, String> {
+    b.guardar_grabacion(cuerpo(&request)?)
 }
 #[tauri::command(async)]
 fn leer_datos(nombre: String, b: State<'_, Biblioteca>) -> Result<String, String> {
@@ -518,7 +525,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             recibidas, lightroom_destino, lightroom_omitir, lightroom_xmp, lightroom_ver, lightroom_estado, lightroom_conectar,
             elegir_foto, elegir_id, leer_foto, abrir_raw, completar_raw, limpiar_raw, cancelar_raw, abrir_tiff, buscar_caras,
-            listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, leer_datos, guardar_datos,
+            listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, guardar_grabacion, leer_datos, guardar_datos,
             copias_lista, copia_guardar, copia_recuperar,
             elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_color,
             ia_estado, ia_mirar, ia_soltar

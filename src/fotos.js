@@ -3,7 +3,7 @@ import * as nativo from './nativo.js';
 import * as ia from './ia.js';
 import { enFondo } from './mapas.js';
 import { cerrarTaller, conFoto } from './taller.js';
-import { receta } from './almacen.js';
+import { completar, receta } from './almacen.js';
 import { ES_RAW } from './entrada.js';
 import { aLienzo } from './motor/exportar.js';
 
@@ -37,5 +37,8 @@ export function silueta(id) {
   return siluetas.get(id);
 }
 export function yaSilueta(id, luego) { const p = silueta(id); if ('lista' in p) return p.lista; p.then(luego, () => {}); return null; }
+const DE_FORMA = ['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente'];
+/** La foto antes de revelarla: el mismo recorte y la misma lente, sin película, luz ni color. Null si está sin revelar. */
+export async function sinRevelar(id, lado = 1600) { const r = await receta(id); if (!r) return null; return conFoto(id, (m, a) => aLienzo(m, a, { lado }), { rapido: true, ajustes: completar({ pelicula: 'neutra', grano: 0, halo: 0, ...Object.fromEntries(DE_FORMA.map((k) => [k, r[k]])) }) }); }
 /** Copia revelada con el lado largo de `lado` píxeles, para exportar. */
 export async function grande(id, lado, { rapido = false } = {}) { const im = await imagen(id); if (id.startsWith('r:') || lado <= Math.max(im.width, im.height) * 1.04) return im; return conFoto(id, (m, a, { capa }) => aLienzo(m, a, { lado, capa }), { final: !rapido, rapido }); }

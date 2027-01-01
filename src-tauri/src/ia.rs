@@ -9,12 +9,13 @@ use rayon::prelude::*;
 use windows::{core::HSTRING, Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}};
 
 /// Modelos y archivos que necesita cada uno.
-const MODELOS: [(&str, &[&str]); 5] = [
+const MODELOS: [(&str, &[&str]); 6] = [
     ("distancia", &["distancia.onnx"]),
     ("sujeto", &["sujeto.onnx"]),
     ("ruido", &["ruido.onnx", "scunet_color_real_psnr.onnx.data"]),
     ("raw", &["raw.onnx"]),
     ("objeto", &["objeto.onnx", "objeto-clic.onnx"]),
+    ("subtitulos", &["subtitulos-oido.onnx", "subtitulos-texto.onnx", "subtitulos-palabras.json", "subtitulos-ajustes.json"]),
 ];
 /// Lado al que se entrenó el modelo de sujeto.
 pub const LADO_SUJETO: usize = 1024;
@@ -46,7 +47,7 @@ fn entorno() -> Result<&'static Environment, String> {
 /// Una sesión por modelo, preparada para una medida concreta: así la tarjeta gráfica lo resuelve de una vez.
 type Abierta = Option<((usize, usize), Session)>;
 #[derive(Default)]
-pub struct Ia([Mutex<Abierta>; 5], Mutex<Option<Escena>>);
+pub struct Ia([Mutex<Abierta>; 6], Mutex<Option<Escena>>, Mutex<Option<crate::oido::Oido>>);
 /// Lo que el modelo de objetos ya sabe de una foto: cada clic se responde a partir de aquí, sin volver a mirarla.
 struct Escena {
     mapas: Vec<(String, Vec<usize>, Vec<f32>)>,
@@ -331,7 +332,19 @@ impl Ia {
         Ok(())
     }
     /// Libera la memoria de la tarjeta gráfica de un modelo.
+    /// Pasa a texto hasta 30 segundos de sonido: muestras de 32 bits a 16 kHz. `idioma` vacío lo adivina.
+    pub fn escuchar(&self, d: &[u8], idioma: &str) -> Result<Vec<u8>, String> {
+        let x: Vec<f32> = d.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let mut o = self.2.lock().unwrap_or_else(|e| e.into_inner());
+        if o.is_none() {
+            *o = Some(crate::oido::Oido::abrir(&carpeta(), |f| preparar(f, 1, 1, false))?);   // comprimido a 8 bits, el procesador lo lleva mejor
+        }
+        o.as_mut().unwrap().escuchar(&x, idioma).map(|v| v.to_string().into_bytes())
+    }
     pub fn soltar(&self, cual: &str) {
+        if cual == "subtitulos" {
+            *self.2.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         if let Some(i) = MODELOS.iter().position(|m| m.0 == cual) {
             *self.0[i].lock().unwrap_or_else(|e| e.into_inner()) = None;
             // Los mapas de la foto se conservan: el siguiente clic no tiene que volver a mirarla.
