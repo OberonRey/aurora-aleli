@@ -126,7 +126,7 @@ export function huecosEfectos(ctx) {
       const elegir = (id) => {
         const a = ajustes(); if (id === (esPrisma(a) ? a.vidrio : '')) return;
         const movido = esPrisma(a) && a.centroVidrio && JSON.stringify(a.centroVidrio) !== JSON.stringify(sitio(a.vidrio)), p = a.pausa?.filter((k) => k !== 'vidrio');
-        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, TAM[a.vidrio]].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
+        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, TAM[a.vidrio]].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...((id === 'fantasma' || a.vidrio === 'fantasma') && { sujetoVidrio: id === 'fantasma' }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
       };
       const b = [['', 'Ninguno'], ['cristal', 'Cristal'], ['reflejo', 'Reflejo'], ['caleido', 'Caleidoscopio'], ['fantasma', 'Doble'], ['repite', 'Repetición'], ['anillo', 'Anillo']].map(([id, n]) => {
         const c = el('canvas', { width: 168, height: 112 }), q = el('button', { type: 'button', onclick: () => elegir(id) }, c, n); q.setAttribute('role', 'radio'); pintarPrisma(c.getContext('2d'), 168, 112, id); reja.append(q); return [id, q];
@@ -268,7 +268,7 @@ export function asasDe(a, sub, m, { luzElegida = 0, aFotoDe, aArchivoDe }) {
     const cuadro = (x0, y0, k) => ({ x: x0, y: y0, tipo: 'cuadro', mueve: (x, y) => ({ tamVidrio: Math.round(lim(Math.hypot(x - X, y - Y) / k / K, 0.1, 1) * 100) }) });
     if (a.vidrio === 'anillo') l.push({ circulo: [X, Y, R * ANILLO[0]] }, { circulo: [X, Y, R * ANILLO[1]] }, cuadro(X + R, Y, 1));
     else if (a.vidrio === 'fantasma') { const g = en(1, 0, menor * 0.44 * Math.max(0.15, a.fuerzaVidrio / 100)); l.push({ linea: [X, Y, ...g] }, { x: g[0], y: g[1], tipo: 'giro', mueve: (x, y) => ({ giroVidrio: giroEn(X, Y)(x, y), fuerzaVidrio: Math.round(lim(Math.hypot(x - X, y - Y) / menor / 0.44) * 100) }) }); }
-    else if (a.vidrio === 'repite') { const L = Math.hypot(m.w, m.h), s = en(ANCHO_REPITE, 0), g = en(0, -1, menor * 0.16); l.push({ linea: [...en(0, -1, L), ...en(0, 1, L)] }, cuadro(s[0], s[1], ANCHO_REPITE), { x: g[0], y: g[1], tipo: 'giro', mueve: (x, y) => ({ giroVidrio: giroEn(X, Y, 90)(x, y) }) }); }
+    else if (a.vidrio === 'repite') { const L = Math.hypot(m.w, m.h), s = en(ANCHO_REPITE, 0), g = en(0, -1, menor * 0.16); for (const q of a.dosLados ? [-0.5, 0.5] : [0]) { const [dx, dy] = [en(q * ANCHO_REPITE, 0)[0] - X, en(q * ANCHO_REPITE, 0)[1] - Y], i = en(0, -1, L), f = en(0, 1, L); l.push({ linea: [i[0] + dx, i[1] + dy, f[0] + dx, f[1] + dy] }); } l.push(cuadro(s[0], s[1], ANCHO_REPITE), { x: g[0], y: g[1], tipo: 'giro', mueve: (x, y) => ({ giroVidrio: giroEn(X, Y, 90)(x, y) }) }); }
     else if (a.vidrio === 'reflejo') { const L = Math.hypot(m.w, m.h), g = en(1, 0, menor * 0.16); l.push({ linea: [...en(0, -1, L), ...en(0, 1, L)] }, { x: g[0], y: g[1], tipo: 'giro', mueve: (x, y) => ({ giroVidrio: giroEn(X, Y)(x, y) }) }); }
     else {
       if (a.vidrio === 'caleido') l.push({ poligono: caleido(a.corteVidrio).at(-1).map(([x, y]) => en(x, y)) }); else if (a.corteVidrio === 'cuna') l.push({ linea: [...en(0, -4), ...en(0, 4)] }); else for (const p of facetas(a.corteVidrio)) l.push({ poligono: p.map(([x, y]) => en(x, y)) });

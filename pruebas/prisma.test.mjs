@@ -27,7 +27,7 @@ test('cada prisma y cada arcoíris se pausan, se quitan y tienen nombre', () => 
 });
 test('todo lo que tiene ajustes de prisma se puede restablecer desde su apartado', () => {
   const campos = new Set(PESTANAS.efectos.filter((s) => s.sub === 'prisma').flatMap(camposDe));
-  for (const k of Object.keys(AJUSTES).filter((q) => /Arco$|arcoiris|[cC]hispa|arcoVidrio|bordeVidrio|sujetoVidrio|arcoDetras/.test(q))) assert.ok(campos.has(k), k);
+  for (const k of Object.keys(AJUSTES).filter((q) => /Arco$|arcoiris|[cC]hispa|arcoVidrio|bordeVidrio|sujetoVidrio|transpVidrio|dosLados|arcoDetras/.test(q))) assert.ok(campos.has(k), k);
   assert.ok(SUBS.efectos.prisma.slice(1).some((k) => k.call?.(null, { vidrio: 'anillo' }))); assert.ok(!SUBS.efectos.vidrio[1]({ vidrio: 'anillo' }));
 });
 test('mover un asa deja el prisma donde se suelta', () => {
@@ -54,7 +54,7 @@ test('el caleidoscopio siempre acaba dentro de su centro', () => {
 });
 test('el motor solo lleva el código del efecto que se usa', () => {
   const s = (vidrio, arco) => cruda({ lente: false, vidrio, ojo: false, arco });
-  assert.doesNotMatch(s(0, false), /espectro/); assert.match(s(0, true), /conArco\(x, px\)/);
+  assert.doesNotMatch(s(0, false), /espectro/); assert.match(s(0, true), /conArco\(x, px, paso\)/);
   for (let v = 3; v < VIDRIOS.length; v++) for (const arco of [false, true]) assert.equal(s(v, arco).match(/vec3 espectro\(/g).length, 1);
   assert.ok(TALLA.gema.n === 8);
 });

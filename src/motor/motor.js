@@ -35,7 +35,7 @@ export const AJUSTES = Object.freeze({
   tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
   anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
   vidrio: '', anchoVidrio: 35, fuerzaVidrio: 50, giroVidrio: 0, zonaVidrio: 'todo', corteVidrio: 'hexagono', centroVidrio: null, tamVidrio: 50,
-  arcoVidrio: 30, bordeVidrio: 35, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 35, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
+  arcoVidrio: 25, bordeVidrio: 45, transpVidrio: 0, dosLados: false, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 30, colorArco: 40, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
   reluz: null, niveles: null, lut: null, fuerzaLut: 100, ruidoIA: 0, ruidoMedio: true, pausa: null,
 });
 /** Efectos que se pueden pausar o quitar enteros: el ajuste que los enciende. */
@@ -107,6 +107,7 @@ export class Motor {
 
   iniciar() {
     const { gl } = this;
+    gl.getExtension('KHR_parallel_shader_compile');
     if (!gl.getExtension('EXT_color_buffer_float')) {
       throw new Error('La tarjeta gráfica no admite la precisión de color necesaria.');
     }
@@ -279,19 +280,15 @@ export class Motor {
     return t;
   }
 
-  #programa(fragmento, vertice = VERTICE) {
-    const { gl } = this;
-    const prog = gl.createProgram();
-    for (const [tipo, texto] of [[gl.VERTEX_SHADER, vertice], [gl.FRAGMENT_SHADER, fragmento]]) {
-      const s = gl.createShader(tipo);
-      gl.shaderSource(s, texto);
-      gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
-      gl.attachShader(prog, s);
-      gl.deleteShader(s);
-    }
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(prog));
+  /** Manda compilar sin esperar: la tarjeta lo hace por detrás y `#programa` recoge el resultado. */
+  #lanzar(fragmento, vertice = VERTICE) {
+    const { gl } = this, prog = gl.createProgram(), partes = [[gl.VERTEX_SHADER, vertice], [gl.FRAGMENT_SHADER, fragmento]].map(([tipo, texto]) => { const s = gl.createShader(tipo); gl.shaderSource(s, texto); gl.compileShader(s); gl.attachShader(prog, s); return s; });
+    gl.linkProgram(prog); return { prog, partes };
+  }
+  #programa(fragmento, vertice, lanzado = this.#lanzar(fragmento, vertice)) {
+    const { gl } = this, { prog, partes } = lanzado;
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(partes.map((s) => gl.getShaderInfoLog(s)).join('') || gl.getProgramInfoLog(prog));
+    for (const s of partes) gl.deleteShader(s);
     const u = {};
     const n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS) ?? 0;
     for (let i = 0; i < n; i++) {
@@ -410,10 +407,20 @@ export class Motor {
     this.#textura(13, (this.conOptica && exacta?.tex) || this.vacia, u.u_cruda);
     this.#textura(14, this.conOptica ? this.destinos['cruda-baja'].tex : this.vacia, u.u_crudaBaja);
   }
+  #pasoCruda(q, esperar = true) {
+    const k = [+q.lente, q.vidrio, +q.ojo, +q.arco].join('-'); if (this.pCruda[k]?.u) return this.pCruda[k];
+    const lanzado = this.pCruda[k] ?? this.#lanzar(cruda(q)); return (this.pCruda[k] = esperar ? this.#programa(null, null, lanzado) : lanzado);
+  }
+  /** Al abrir el apartado de prismas se preparan todos, para que elegir uno no dé un tirón. */
+  prepararPrismas(a) {
+    const q = { lente: !!this.hayLente, ojo: a.optica === 'ojo' }, arco = a.arcoiris > 0; if (this.gl.isContextLost()) return;
+    for (const v of PRISMAS) this.#pasoCruda({ ...q, vidrio: VIDRIOS.indexOf(v), arco }, false);
+    this.#pasoCruda({ ...q, vidrio: Math.max(0, VIDRIOS.indexOf(a.vidrio)), arco: true }, false);
+  }
   /** Escena con lentes, vidrios y luces, en la luz original de la foto. */
   #cruda(a, nombre, w, h, { paso, desp = [0, 0], origen = [0, 0], alto = 0 }) {
-    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), hay = this.hayLente, ojo = a.optica === 'ojo', tipo = VIDRIOS.indexOf(a.vidrio), arco = a.arcoiris > 0, k = `${+hay}${tipo}${+ojo}${+arco}`;
-    const { prog, u } = (this.pCruda[k] ??= this.#programa(cruda({ lente: hay, vidrio: tipo, ojo, arco }))), lado = Math.max(e.w, e.h), d = this.#destino(nombre, w, h, gl.RGBA16F);
+    const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), hay = this.hayLente, ojo = a.optica === 'ojo', tipo = VIDRIOS.indexOf(a.vidrio), arco = a.arcoiris > 0;
+    const { prog, u } = this.#pasoCruda({ lente: hay, vidrio: tipo, ojo, arco }), lado = Math.max(e.w, e.h), d = this.#destino(nombre, w, h, gl.RGBA16F);
     gl.useProgram(prog); this.#comunes(u, a);
     gl.uniform2f(u.u_desp, desp[0], desp[1]); gl.uniform2f(u.u_origen, origen[0], origen[1]); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_alto, alto);
     this.#textura(13, hay ? this.destinos.lente.tex : this.vacia, u.u_capaLente);
@@ -426,12 +433,12 @@ export class Motor {
     gl.uniform1i(u.u_corteVidrio, CORTES.indexOf(a.corteVidrio));
     if (tipo > 2) {
       const t = tipo === 5 ? tallaCaleido(a.corteVidrio) : TALLA[a.corteVidrio] ?? TALLA.hexagono;
-      gl.uniform2f(u.u_prisma, a.arcoVidrio / 100, a.bordeVidrio / 100); gl.uniform4f(u.u_talla, t.n, t.mesa, t.borde, t.giro); gl.uniform1i(u.u_anillo, a.corteVidrio === 'gema' ? 1 : 0);
+      gl.uniform4f(u.u_prisma, a.arcoVidrio / 100, a.bordeVidrio / 100, a.transpVidrio / 100, a.dosLados ? 1 : 0); gl.uniform4f(u.u_talla, t.n, t.mesa, t.borde, t.giro); gl.uniform1i(u.u_anillo, a.corteVidrio === 'gema' ? 1 : 0);
     }
     if (arco) {
       const [x, y] = a.centroArco ?? CENTRO_ARCO, m = Math.min(e.w, e.h);
-      gl.uniform4f(u.u_arco, x * e.w, y * e.h, (a.giroArco * Math.PI) / 180, (a.arcoiris / 100) ** 1.3 * 1.6);
-      gl.uniform4f(u.u_arco2, m * largoArco(a.largoArco), m * (0.012 + 0.0030 * a.anchoArco), TIPOS_ARCO.indexOf(a.tipoArco), a.arcoDetras ? 1 : 0); gl.uniform1i(u.u_semillaArco, a.semillaArco);
+      gl.uniform4f(u.u_arco, x * e.w, y * e.h, (a.giroArco * Math.PI) / 180, (a.arcoiris / 100) ** 1.3 * 4.2);
+      gl.uniform4f(u.u_arco2, m * largoArco(a.largoArco), m * (0.012 + 0.0030 * a.anchoArco), TIPOS_ARCO.indexOf(a.tipoArco), a.arcoDetras ? 1 : 0); gl.uniform1i(u.u_semillaArco, a.semillaArco); gl.uniform1f(u.u_colorArco, a.colorArco / 100);
     }
     this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
   }
@@ -519,7 +526,7 @@ export class Motor {
     const geo = this.#geometria(a);
     this.#luces(a); this.#lente(a, geo);
     this.conOptica = this.hayLente || !!a.reluz || !!a.vidrio || a.arcoiris > 0 || a.optica === 'ojo';
-    const clave = JSON.stringify([hayLocales(a) && [claveLocales(a), this.zonas.v], a.exposicion, a.contraste, a.luces, a.sombras, a.blancos, a.negros, a.forzado, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, a.arcoVidrio, a.bordeVidrio, a.sujetoVidrio, this.versionFoto], a.arcoiris && [a.arcoiris, a.tipoArco, a.centroArco, a.giroArco, a.largoArco, a.anchoArco, a.semillaArco, a.arcoDetras, this.versionFoto]]);
+    const clave = JSON.stringify([hayLocales(a) && [claveLocales(a), this.zonas.v], a.exposicion, a.contraste, a.luces, a.sombras, a.blancos, a.negros, a.forzado, a.temperatura, a.tinte, a.radioHalo, !!porId(a.pelicula).datos, geo, this.claveLente, this.claveReluz, a.optica === 'ojo' && [a.fuerzaOjo, a.ojoRedondo], a.vidrio && [a.vidrio, a.anchoVidrio, a.fuerzaVidrio, a.giroVidrio, a.zonaVidrio, a.corteVidrio, a.centroVidrio, a.tamVidrio, a.arcoVidrio, a.bordeVidrio, a.transpVidrio, a.dosLados, a.sujetoVidrio, this.versionFoto], a.arcoiris && [a.arcoiris, a.tipoArco, a.centroArco, a.giroArco, a.largoArco, a.anchoArco, a.colorArco, a.semillaArco, a.arcoDetras, this.versionFoto]]);
     if (clave !== this.claveHalo) {
       this.claveHalo = clave; this.claveOptica = '';
       const e = encuadre(a, foto.w, foto.h);

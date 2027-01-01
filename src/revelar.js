@@ -552,7 +552,7 @@ function muestra(im, p) {
   const s = [0, 0, 0]; let n = 0; for (let j = Math.max(0, Y - 1); j <= Math.min(im.height - 1, Y + 1); j++) for (let i = Math.max(0, X - 1); i <= Math.min(im.width - 1, X + 1); i++) { n++; for (let k = 0; k < 3; k++) s[k] += im.data[(j * im.width + i) * 4 + k]; }
   return s.map((v) => v / n);
 }
-const { poner: ponerControles, sub: irASub, plegar } = crearControles($('controles'), { mover, soltar, huecos, restaurar, ver: (ids) => { vista.sin = ids; pedir(); }, alPlegar: (t, si) => { almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {})[t] = si; almacen.guardar('preferencias'); }); refrescarMinis(0); }, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (motor.foto) reflejar(); } });
+const { poner: ponerControles, sub: irASub, plegar } = crearControles($('controles'), { mover, soltar, huecos, restaurar, ver: (ids) => { vista.sin = ids; pedir(); }, alPlegar: (t, si) => { almacen.cargar('preferencias', {}).then((p) => { (p.apartados ??= {})[t] = si; almacen.guardar('preferencias'); }); refrescarMinis(0); }, alSub: (_, v) => { sub = v; if (herramienta) tomar(null); claveSobre = ''; if (!motor.foto) return; reflejar(); if (v === 'prisma') setTimeout(() => motor.foto && motor.prepararPrismas(ajustes), 60); } });
 const iguales = (a, b) => a === b || JSON.stringify(almacen.resumir(a)) === JSON.stringify(almacen.resumir(b));
 let relojVista;
 function anotar() {
