@@ -137,6 +137,7 @@
 [data-tema="retro"] .riel button[data-id="pelicula"] svg { background-image: url(pelicula.svg), var(--miel); }
 [data-tema="retro"] .riel button[data-id="luz"] svg { background-image: url(luz.svg), var(--miel); }
 [data-tema="retro"] .riel button[data-id="color"] svg { background-image: url(color.svg), var(--miel); }
+[data-tema="retro"] .riel button[data-id="zonas"] svg { background-image: url(zonas.svg), var(--miel); }
 [data-tema="retro"] .riel button[data-id="efectos"] svg { background-image: url(efectos.svg), var(--miel); }
 [data-tema="retro"] .riel button[data-id="encuadre"] svg { background-image: url(encuadre.svg), var(--miel); }
 [data-tema="retro"] .riel button[data-id="retrato"] svg { background-image: url(retrato.svg), var(--miel); }
@@ -273,3 +274,11 @@
 }
 @media (max-height: 760px) { [data-tema="retro"] .riel { gap: 4px; } [data-tema="retro"] .riel button svg { width: 38px; height: 38px; background-size: 27px, auto; } }
 @media (max-height: 700px) { [data-tema="retro"] .bienvenida::after { width: 300px; } }
+
+/* Zonas de la foto */
+[data-tema="retro"] .reja-zonas button { background: #fff; border-radius: 7px; box-shadow: inset 0 0 0 1.5px #7fa8ea; font-weight: 600; }
+[data-tema="retro"] .reja-zonas button svg { color: var(--azul); }
+[data-tema="retro"] .reja-zonas button:hover:not(:disabled) { background: var(--alto); color: var(--texto); }
+[data-tema="retro"] .fila-zona { border-radius: 7px; }
+[data-tema="retro"] .fila-zona:has(.nombre-zona[aria-pressed="true"]) { background: var(--miel); color: var(--vivo); }
+[data-tema="retro"] .fila-zona:has(.nombre-zona[aria-pressed="true"]) :is(small, .accion-zona) { color: inherit; }

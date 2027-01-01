@@ -5,7 +5,7 @@ Revelado de fotos con película, para Windows. No se conecta a Internet: las fot
 Para usarlo, abre `Aurora Aleli.exe`. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
-- **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
 - **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
@@ -55,6 +55,7 @@ Comandos:
 - `src/motor/geometria.js`, `tono.js`, `marco.js`, `exif.js`, `exportar.js`: recorte y lente, curvas y color, bordes, datos de cámara y archivos de salida.
 - `src/app.js`: cambio de sala. `src/revelar.js`: sala de revelado. `src/salas`: las demás.
 - `src/controles.js`, `src/laboratorio.js`, `src/mascaras.js`, `src/capa.js`: controles, color y medidores, zonas de la cara y del sujeto, y lo que se dibuja encima.
+- `src/motor/locales.js`, `src/zonas.js`: ajustes por zonas, claridad, textura y neblina.
 - `src/motor/lente.js`, `src/motor/optica.js`: lentes, cristales y luces. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
 - `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
 - `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
@@ -78,7 +79,7 @@ La carpeta `herramientas` guarda eso y las librerías para compilar. `Aurora Ale
 El código de Aurora Aleli tiene licencia [MIT](LICENSE). Lo siguiente es de terceros y conserva la suya:
 
 - Tablas de `src/peliculas`: derivadas de spektrafilm, CC BY-SA 4.0. Atribución y cambios en esa misma carpeta.
-- `src/lentes/lentes.json`: derivado de la base de [Lensfun](https://lensfun.github.io), CC BY-SA 3.0, versión del 27 de diciembre de 2026. Se rehace con `herramientas/generar_lentes.py`.
+- `src/lentes/lentes.json`: derivado de la base de [Lensfun](https://lensfun.github.io), CC BY-SA 3.0, versión del 27 de diciembre de 2026. Se rehace con `herramientas/generar_lentes.py`. La corrección que guardan los RAW de Sony se lee según las medidas publicadas por [LightCraft](https://github.com/storytold/lightcraft); solo se usa directamente en los modelos comprobados (A7 III, A7R IV y A7R IVA).
 - LibRaw: LGPL 2.1 o CDDL 1.0.
 - Modelos de IA y motor de Microsoft: ver la tabla de «Funciones con IA».
 - Los nombres de películas reales son marcas de sus dueños y solo indican el origen de los datos.

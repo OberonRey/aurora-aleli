@@ -19,6 +19,7 @@ import { asasDe, huecosEfectos, pintarAsas } from './efectos.js';
 import { aspecto, anadir as anadirPreajuste, borrar as borrarPreajuste, guardarLut, leerCube, leerXmp, listar as listarPreajustes, tenerLut, vestir } from './preajustes.js';
 import * as ia from './ia.js';
 import { autoRevelar, copiarAire, grises, mediaDe, neutralizar, oklab } from './igualar.js';
+import { asasZona, panelZonas } from './zonas.js';
 import { conRegla, enderezar } from './enderezar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -38,6 +39,7 @@ const TABS = [
   ['pelicula', 'Película', 'M4 4h12v12H4zM4 7h12M4 13h12M7 4v3M10 4v3M13 4v3M7 13v3M10 13v3M13 13v3'],
   ['luz', 'Luz', 'M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M10 1.800v1.700M10 16.500v1.700M18.200 10h-1.700M3.500 10H1.800M15.800 4.200l-1.200 1.200M5.400 14.600l-1.200 1.200M15.800 15.800l-1.200-1.200M5.400 5.400 4.200 4.200'],
   ['color', 'Color', 'M10 2.500S4.800 8.300 4.800 12.200a5.200 5.200 0 0 0 10.400 0C15.200 8.300 10 2.500 10 2.500M7.400 12.600a2.600 2.600 0 0 0 2.400 2.400'],
+  ['zonas', 'Zonas', 'M3 4h14v12H3zM9 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6M14 6.500v.01M14.500 9.500v.01M14 13v.01'],
   ['efectos', 'Efectos', 'M8.500 3.500 10 8l4.500 1.500L10 11l-1.500 4.500L7 11 2.500 9.500 7 8zM15 13l.7 1.800 1.800.7-1.800.7L15 18l-.7-1.800-1.800-.7 1.800-.7zM15.500 2.500v3M14 4h3'],
   ['encuadre', 'Encuadre', 'M6 2v12h12M2 6h12v12'],
   ['retrato', 'Retrato', 'M10 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3.5 17.5c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.500 5'],
@@ -91,7 +93,7 @@ function dibujar() {
   mascaras.actualizar(ajustes);
   origen = [Math.round(vista.x * vista.zoom - lienzo.width / 2), Math.round(vista.y * vista.zoom - lienzo.height / 2)];
   const cx = Math.round(vista.corte * lienzo.width);
-  motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes });
+  motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes, verZona: zonaVista() });
   pintarSobre(a, m, cx);
   corte.hidden = !vista.dividir || vista.antes;
   corte.style.left = `${lienzo.offsetLeft + vista.corte * lienzo.clientWidth}px`; corte.setAttribute('aria-valuenow', Math.round(vista.corte * 100));
@@ -137,8 +139,10 @@ const pincel = () => herramienta?.tipo === 'pincel' || herramienta?.tipo === 'ma
 function asas(a, m) {
   if (!motor.foto) return []; const suelto = pestana === 'marco' && a.marco === 'sellos' && a.numSellos === 1;
   if (suelto) { const [q] = colocarSellos(a, m.w, m.h); return [{ x: q.x, y: q.y, tipo: 'rombo', mueve: (x, y) => ({ centroSello: [x / m.w, y / m.h].map((v) => +Math.min(1, Math.max(0, v)).toFixed(4)) }) }]; }
-  if (pestana !== 'efectos') return [];
-  const { w, h } = motor.foto, e = encuadre(a, w, h), L = lente(perfil, a, w, h), l = asasDe({ ...a, reluz: a.reluz && { cuarto: {}, fondo: {}, ...a.reluz } }, sub, m, { luzElegida: ctxE.luzViva, aFotoDe: (x, y) => { const [u, v] = aPantalla(a, m, x, y); return [(u + origen[0]) / vista.zoom - m.x, (v + origen[1]) / vista.zoom - m.y]; }, aArchivoDe: (x, y) => aFuente(e, L, w, h, x, y) });
+  if (pestana !== 'efectos' && pestana !== 'zonas') return [];
+  const { w, h } = motor.foto, e = encuadre(a, w, h), L = lente(perfil, a, w, h), aFotoDe = (x, y) => { const [u, v] = aPantalla(a, m, x, y); return [(u + origen[0]) / vista.zoom - m.x, (v + origen[1]) / vista.zoom - m.y]; };
+  if (pestana === 'zonas') return asasZona(a, ctxZ.elegida, { aFotoDe, aArchivoDe: (x, y) => aFuente(e, L, w, h, x, y), tam: { w, h } });
+  const l = asasDe({ ...a, reluz: a.reluz && { cuarto: {}, fondo: {}, ...a.reluz } }, sub, m, { luzElegida: ctxE.luzViva, aFotoDe, aArchivoDe: (x, y) => aFuente(e, L, w, h, x, y) });
   for (const q of l) if (q.tipo === 'luz') q.largoPx = Math.max(m.w, m.h); return l;
 }
 let tinte;
@@ -309,8 +313,9 @@ function grafico() {
 }
 
 // ---- Herramientas del panel ----
-let relojGiro, girando = false, tamPincel = 30;
-const radioPincel = () => 0.004 * 2 ** (tamPincel / 16);
+let relojGiro, girando = false, tamPincel = 30, tamZona = 62;      // en las zonas se pintan partes grandes
+const tamAhora = () => (pestana === 'zonas' ? tamZona : tamPincel), ponTam = (v) => { if (pestana === 'zonas') tamZona = v; else tamPincel = v; };
+const radioPincel = () => 0.004 * 2 ** (tamAhora() / 16);
 const tomar = (h) => { herramienta = herramienta && h && herramienta.tipo === h.tipo && herramienta.zona === h.zona && herramienta.borra === h.borra ? null : h; reflejarHerramienta(); pedir(); };
 const boton = (t, f, clase = 'boton borde') => el('button', { type: 'button', className: clase, textContent: t, onclick: f });
 const botonesTool = [];
@@ -319,7 +324,7 @@ function reflejarHerramienta() {
   for (const [b, h] of botonesTool) b.setAttribute('aria-pressed', !!herramienta && herramienta.tipo === h.tipo && herramienta.zona === h.zona && !!herramienta.borra === !!h.borra);
   mesa.classList.toggle('pinta', pincel()); mesa.classList.toggle('apunta', !!herramienta && !pincel()); mesa.classList.toggle('encuadra', pestana === 'encuadre'); if (!herramienta) cursor = null; if (pestana !== 'marco') textoSel = -1; claveSobre = '';
 }
-const pincelTam = () => deslizador({ id: `pincel-${Math.random().toString(36).slice(2, 6)}`, nombre: 'Tamaño', min: 1, max: 100, inicial: 30 }, (v) => { tamPincel = v; pedir(); }, () => {});
+const pincelTam = () => deslizador({ id: `pincel-${Math.random().toString(36).slice(2, 6)}`, nombre: 'Tamaño', min: 1, max: 100, inicial: 30 }, (v) => { ponTam(v); pedir(); }, () => {});
 
 let buscando = false;
 async function detectarCaras(callar) {
@@ -337,8 +342,8 @@ async function detectarSujeto() {
 }
 let tallaClic = 0;
 /** Suma al sujeto el objeto que hay en ese punto, o lo quita. */
-async function clicObjeto(x, y, borra) {
-  const f = archivo, t = { z: 'sujeto', o: [+x.toFixed(4), +y.toFixed(4), tallaClic], ...(borra ? { b: 1 } : {}) };
+async function clicObjeto(x, y, borra, zona = 'sujeto') {
+  const f = archivo, t = { z: zona, o: [+x.toFixed(4), +y.toFixed(4), tallaClic], ...(borra ? { b: 1 } : {}) };
   aplicar({ trazos: [...(ajustes.trazos ?? []), t] }); await mascaras.preparar(ajustes, (si) => ocupado(si ? 'Buscando el objeto…' : ''), pedir).catch(() => {}); pedir();
   if (f !== archivo || !mascaras.fallido(t) || !ajustes.trazos?.includes(t)) return;
   const q = ajustes.trazos.filter((v) => v !== t); aplicar({ trazos: q.length ? q : null }); avisar('Ahí no encontré ningún objeto. Prueba en otro punto.');
@@ -375,7 +380,19 @@ async function limpiarRuido(avance) {
   } finally { progreso = null; ver(); }
 }
 
+// ---- Zonas ----
+let verZona = true;
+const ctxZ = {
+  elegida: '', ajustes: () => ajustes, mover, soltar, aplicar, tomar: (h) => (h ? (tomar(h), herramienta && ctxZ.ver(true)) : (herramienta = null, reflejarHerramienta(), pedir())), herramienta: () => herramienta, pincelTam, tam: () => tamZona, motor, avisar, puede: (k) => !!modelos[k],
+  boton, viendo: () => verZona, refrescar: () => { claveSobre = ''; if (motor.foto) reflejar(); },
+  async trasAnadir(tipo) { if (tipo !== 'cielo') return; const f = archivo; await prepararIa(); while (f === archivo && !('cielo' in mascaras.ia) && (ajustes.zonas ?? []).some((z) => z.tipo === 'cielo' && !z.oculta)) await new Promise((r) => setTimeout(r, 120)); if (f === archivo && 'cielo' in mascaras.ia && !mascaras.cielo) avisar('No encuentro cielo en esta foto. Puedes pintarlo.'); },
+  ver(si) { verZona = si; claveSobre = ''; pedir(); if (motor.foto) ponerControles(ajustes, !porId(ajustes.pelicula).neutra); },
+};
+/** La zona que se tiñe de rojo, o -1. Se apaga sola al mover un ajuste, para ver el resultado. */
+const zonaVista = () => { if (pestana !== 'zonas' || !verZona || vista.antes) return -1; return (ajustes.zonas ?? []).findIndex((z) => z.id === ctxZ.elegida && !z.oculta); };
+
 const huecos = {
+  locales: (caja) => panelZonas(caja, ctxZ),
   marcos(caja) {
     const reja = el('div', { className: 'reja-lentes' }); reja.setAttribute('role', 'radiogroup'); reja.setAttribute('aria-label', 'Marco'); caja.append(reja);
     const b = Object.entries(MARCOS).map(([id, m]) => { const c = el('canvas', { width: 168, height: 128 }), q = el('button', { type: 'button', title: m.nota ?? '', onclick: () => { mover('marco', id); soltar(); } }, c, m.corto ?? m.nombre); q.setAttribute('role', 'radio'); q.setAttribute('aria-label', m.nombre); dibujarMarco(c.getContext('2d'), 168, 128, id); reja.append(q); return [id, q]; });
@@ -614,7 +631,7 @@ export async function exportar(ext = prefs.formato) {
 // ---- Ratón ----
 const enLienzo = (e) => { const r = lienzo.getBoundingClientRect(); return [(e.clientX - r.left) * dpr(), (e.clientY - r.top) * dpr()]; };
 let gesto = null;
-lienzo.addEventListener('wheel', (e) => { e.preventDefault(); if (herramienta && e.shiftKey) { tamPincel = Math.min(100, Math.max(1, tamPincel - Math.sign(e.deltaY || e.deltaX) * 3)); return pedir(); } acercar(vista.zoom * 2 ** (-e.deltaY / 400), ...enLienzo(e)); }, { passive: false });
+lienzo.addEventListener('wheel', (e) => { e.preventDefault(); if (herramienta && e.shiftKey) { ponTam(Math.min(100, Math.max(1, tamAhora() - Math.sign(e.deltaY || e.deltaX) * 3))); if (pestana === 'zonas') ctxZ.refrescar(); return pedir(); } acercar(vista.zoom * 2 ** (-e.deltaY / 400), ...enLienzo(e)); }, { passive: false });
 lienzo.addEventListener('pointerdown', (e) => {
   if (!motor.foto || (e.button !== 0 && e.button !== 1)) return;
   const p = enLienzo(e), m = medidas(); lienzo.setPointerCapture(e.pointerId);
@@ -634,6 +651,11 @@ lienzo.addEventListener('pointerdown', (e) => {
       const asa = ASAS.find(([a, b]) => (a === 0.5 ? u > 0.1 && u < 0.9 : Math.abs(u - a) < tx) && (b === 0.5 ? v > 0.1 && v < 0.9 : Math.abs(v - b) < ty));
       if (asa || (u > 0 && v > 0 && u < 1 && v < 1)) { gesto = { t: 'recorte', asa, ini: r, x, y, m }; return; }
     }
+    if (herramienta?.tipo === 'zona-punto') {
+      const [x, y] = aArchivo(p), z = (ajustes.zonas ?? []).find((q) => q.id === ctxZ.elegida); if (!z || x < 0 || y < 0 || x > 1 || y > 1) return; const q = motor.mirarPunto(ajustes, x, y), v = Math.round(q.luz * 100); tomar(null);
+      if (z.tipo === 'color' && Math.hypot(...q.tinte) < 0.012) avisar('Ese punto casi no tiene color: entrará también lo gris.');
+      return aplicar({ zonas: ajustes.zonas.map((s) => (s === z ? { ...s, ...(z.tipo === 'color' ? { ref: q.tinte.map((t) => +t.toFixed(4)) } : { rango: [Math.max(0, v - 12), Math.min(100, v + 12), z.rango?.[2] ?? 30] }) } : s)) });
+    }
     if (herramienta?.tipo === 'foco') {
       const [x, y] = aArchivo(p), q = mascaras.mapa; if (!q) return avisar('Espera a que termine el análisis de distancias.'); const u = Math.round(Math.min(1, Math.max(0, x)) * (q.w - 1)), v = Math.round(Math.min(1, Math.max(0, y)) * (q.h - 1)); tomar(null); return aplicar({ foco: +q.d[v * q.w + u].toFixed(3) });
     }
@@ -643,11 +665,11 @@ lienzo.addEventListener('pointerdown', (e) => {
       const nv = {}; ['r', 'g', 'b'].forEach((k, i) => { const q = [...(ajustes.niveles?.[k] ?? [0, 1, 1, 0, 1])], v = +(s[i] / n).toFixed(4); if (t === 'negro') q[0] = Math.min(v, q[2] - 0.05); else q[2] = Math.max(v, q[0] + 0.05); nv[k] = q; }); tomar(null);
       return aplicar({ niveles: { ...ajustes.niveles, ...nv } });
     }
-    if (!herramienta && (pestana === 'efectos' || pestana === 'marco')) {
+    if (!herramienta && ['efectos', 'marco', 'zonas'].includes(pestana)) {
       const [x, y] = aFoto(p, m), l = asas(mostrados(), m), R = (15 * dpr()) / vista.zoom, q = l.filter((s) => s.mueve && Math.hypot(s.x - x, s.y - y) < R).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
       if (q) { if (q.luz != null) ctxE.elegirLuz(q.luz); gesto = { t: 'asa', q, dx: q.x - x, dy: q.y - y, m, i: l.indexOf(q) }; return; }
     }
-    if (herramienta?.tipo === 'objeto') { const [x, y] = aArchivo(p); if (x >= 0 && y >= 0 && x <= 1 && y <= 1) clicObjeto(x, y, herramienta.borra !== e.altKey); return; }
+    if (herramienta?.tipo === 'objeto') { const [x, y] = aArchivo(p); if (x >= 0 && y >= 0 && x <= 1 && y <= 1) clicObjeto(x, y, herramienta.borra !== e.altKey, herramienta.zona); return; }
     if (herramienta?.tipo === 'pincel') { const [x, y] = aArchivo(p); gesto = { t: 'trazo', q: { z: herramienta.zona, r: +radioPincel().toFixed(5), ...(herramienta.borra ? { b: 1 } : {}), p: [+x.toFixed(4), +y.toFixed(4)] }, antes: ajustes.trazos ?? [] }; cambiar({ trazos: [...gesto.antes, gesto.q] }); return pedir(); }
     if (herramienta?.tipo === 'mancha') {
       const [x, y] = aArchivo(p), { w, h } = motor.foto, L = Math.max(w, h), l = ajustes.manchas ?? [], i = l.findIndex(([a, b, r]) => Math.hypot((a - x) * w, (b - y) * h) < r * L);
@@ -709,7 +731,7 @@ export function tecla(e) {
   if (!motor.foto || e.altKey) return;
   if (k === ' ' && e.target === lienzo) { e.preventDefault(); espacio = true; }
   if (e.repeat) return;
-  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 'j') alternarAvisos(); if (k === '0') entera(); if (k === '1') acercar(1);
+  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 'j') alternarAvisos(); if (k === 'o' && pestana === 'zonas') ctxZ.ver(!verZona); if (k === '0') entera(); if (k === '1') acercar(1);
   if (k === 'escape' && herramienta) tomar(null);
 }
 addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'a') verAntes(false); if (e.key === ' ') espacio = false; });

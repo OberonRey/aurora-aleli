@@ -1,3 +1,5 @@
+import { LOCALES } from './locales.js';
+
 export const VERTICE = `#version 300 es
 void main() {
   vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
@@ -30,6 +32,7 @@ precision highp int;
 ${UTIL}
 const float GRIS = 0.18;
 const float W2 = 16.0;
+const mat3 TRABAJO_A_SRGB = mat3(1.6604910, -0.1245505, -0.0181508, -0.5876411, 1.1328999, -0.1005789, -0.0728499, -0.0083494, 1.1187297);
 
 uniform sampler2D u_foto;
 uniform vec2 u_tam;        // tamaño de la foto encuadrada, en píxeles
@@ -131,9 +134,15 @@ vec3 ajustada(vec3 x) {
   }
   return u_contraste == 1.0 ? x : GRIS * pow(x / GRIS, vec3(u_contraste));
 }
+${LOCALES}
+// Luz de la foto sin ajustes; con lentes o vidrios ya trae los de las zonas.
+vec3 bruta(vec2 px, float paso) {
+  if (u_conOptica) return texture(u_crudaBaja, px / u_tam).rgb;
+  vec3 x = aEscena(leer(px, paso)); return x * g_luz;
+}
 vec3 escena(vec2 px, float paso) {
-  if (u_conOptica) return ajustada(texture(u_crudaBaja, px / u_tam).rgb);
-  vec3 x = aEscena(leer(px, paso)); return ajustada(x * g_luz);
+  vec3 x = bruta(px, paso);
+  return ajustada(u_conOptica ? x : locales(x, g_sitio / u_tamF));
 }
 // Luz que llega a toda la película por igual o según la posición.
 vec3 ambiente(vec3 x, vec2 px) {
@@ -193,6 +202,7 @@ uniform vec2 u_vibra;      // vibranza, tinte de sombras
 uniform vec4 u_piel;       // tono, saturación, luz, igualar
 uniform vec2 u_pielRef;    // tono y croma de la piel de referencia
 uniform mat3 u_primarios;
+uniform int u_verZona;     // zona que se enseña teñida, o -1
 uniform int u_avisos;      // 1: señala lo quemado y lo negro del todo
 uniform vec3 u_mezcla[8];  // por familia de color: tono, saturación y luz
 // Óptica: ocurre antes de la película
@@ -228,7 +238,6 @@ uniform float u_halo;
 uniform vec3 u_grano;      // cantidad, tamaño en píxeles de foto, independencia de color
 out vec4 sale;
 
-const mat3 TRABAJO_A_SRGB = mat3(1.6604910, -0.1245505, -0.0181508, -0.5876411, 1.1328999, -0.1005789, -0.0728499, -0.0083494, 1.1187297);
 // De luz de escena a pantalla, sin película.
 vec3 aPantalla(vec3 x) { return u_curvaASrgb * curva(max(u_trabajoACurva * x, 0.0)); }
 
@@ -302,16 +311,17 @@ vec3 movimiento(vec2 px, vec3 x) {
   const float N = 28.0;
   float sep = max(length(d) / N, u_paso);
   float j = float(pcg(uvec3(uvec2(px * 4.0), 11u)).x) / 4294967295.0 - 0.5;
-  vec3 suma = vec3(0.0); float peso = 1e-4;
+  vec3 suma = vec3(0.0); float peso = 1e-4; bool zonas = u_local.w > 0.0 && !u_conOptica;
   for (float i = 0.0; i < N; i++) {
     float t = (i + 0.5 + j) / N - 0.5;
     vec2 q = px + d * t;
     if (u_mov.x > 1.5) { float g = (largo / lado) * 2.0 * t; q = 0.5 * u_tam + mat2(cos(g), sin(g), -sin(g), cos(g)) * c; }
     q = clamp(q, vec2(0.5), u_tam - 0.5);
     float w = 1.02 - texture(u_mascara, enArchivo(q)).r;     // el sujeto no deja estela
-    suma += w * escena(q, sep); peso += w;
+    vec3 y = bruta(q, sep); suma += w * (zonas ? y : ajustada(y)); peso += w;
   }
-  return mix(suma / peso, x, texture(u_mascara, enArchivo(px)).r);
+  suma /= peso; if (zonas) suma = ajustada(locales(suma, enArchivo(px)));
+  return mix(suma, x, texture(u_mascara, enArchivo(px)).r);
 }
 // Luz que entra por el chasis. Se suma antes de la película, así que satura como en una foto velada.
 vec3 fuga(vec2 px) {
@@ -436,7 +446,26 @@ void main() {
     float a = max(y.r, max(y.g, y.b));
     if (a > 0.9965) y = vec3(1.0, 0.24, 0.16); else if (a < 0.0045) y = vec3(0.20, 0.42, 1.0);
   }
+  if (u_verZona >= 0 && f.x >= u_corte) {
+    vec2 s = enArchivo(px); vec3 x = bruta(px, u_paso); vec4 b = textureLod(u_locales, vec3(s, 0.0), 0.0); float l = dot(x, LUMA);
+    float m = enZona(u_verZona, s, textureLod(u_locales, vec3(s, u_verZona < 4 ? 1.0 : 2.0), 0.0)[u_verZona % 4], luzDe(l), b.w - b.x, tinteDe(x, l));
+    y = mix(y, vec3(0.96, 0.16, 0.20) * (0.35 + 0.65 * dot(y, vec3(0.2126, 0.7152, 0.0722))), 0.72 * m);
+  }
   sale = vec4(y * (1.0 - capa.a) + capa.rgb, 1.0);
+}`;
+
+// ---- Zonas: luz, su cuadrado y el canal más oscuro, a tamaño de rejilla. También sirve de cuentagotas ----
+export const REJILLA = `${COMUN}
+uniform vec2 u_rejilla, u_punto;
+uniform int u_modo;        // 0: rejilla; 1: color reducido; 2: luz y tinte de un punto
+out vec4 sale;
+void main() {
+  vec2 uv = u_modo == 2 ? u_punto : gl_FragCoord.xy / u_rejilla, a = 0.25 / u_rejilla; float lod = max(0.0, log2(u_tamF.x / u_rejilla.x) - 1.0);
+  vec3 x = aEscena(0.25 * (textureLod(u_foto, uv + a, lod).rgb + textureLod(u_foto, uv - a, lod).rgb + textureLod(u_foto, uv + vec2(a.x, -a.y), lod).rgb + textureLod(u_foto, uv + vec2(-a.x, a.y), lod).rgb));
+  float l = dot(x, LUMA), v = luzDe(l);
+  if (u_modo == 1) sale = vec4(x, 1.0);
+  else if (u_modo == 2) sale = vec4(v, tinteDe(x, l), 1.0);
+  else { vec3 q = x / u_aire; sale = vec4(v, v * v, clamp(min(q.r, min(q.g, q.b)), 0.0, 1.0), 1.0); }
 }`;
 
 // ---- Óptica: luz de escena reducida, puntos brillantes y rayos ----

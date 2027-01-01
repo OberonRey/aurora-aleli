@@ -55,6 +55,10 @@ export const PESTANAS = {
       bi('blancos', 'Blancos', { ayuda: 'Hasta dónde llega lo más claro' }), bi('negros', 'Negros', { ayuda: 'Hasta dónde llega lo más oscuro' }),
       bi('vineta', 'Viñeta', { ayuda: 'Negativo oscurece las esquinas; positivo las aclara' }),
     ] },
+    { titulo: 'Presencia', controles: [
+      bi('textura', 'Textura', { ayuda: 'El detalle mediano: piel, tela, corteza. Negativo lo suaviza' }), bi('claridad', 'Claridad', { ayuda: 'Da volumen a los tonos medios sin halos. Negativo crea un aire suave' }),
+      bi('neblina', 'Quitar neblina', { ayuda: 'Limpia la bruma y recupera color. Negativo la añade' }),
+    ] },
     { titulo: 'Curvas', controles: [hueco('curvas')] },
     { titulo: 'Niveles', cerrada: true, controles: [hueco('niveles')] },
     { titulo: 'Detalle y ruido', cerrada: true, controles: [
@@ -79,6 +83,7 @@ export const PESTANAS = {
     ] },
     { titulo: 'Primarios', cerrada: true, controles: [hueco('primarios')] },
   ],
+  zonas: [{ titulo: '', controles: [hueco('locales')] }],
   efectos: [
     { titulo: '', controles: [hueco('etiquetas')] },
     { sub: 'lente', titulo: 'Lente', controles: [
@@ -151,7 +156,7 @@ export const PESTANAS = {
     ] },
   ],
   retrato: [
-    { titulo: 'Zonas', controles: [hueco('zonas')] },
+    { titulo: 'Zonas de la cara', controles: [hueco('zonas')] },
     { titulo: 'Retoque', controles: [
       pct('piel', 'Limpiar piel', 100, { ayuda: 'Atenúa manchas y rojeces. Conserva poros y volumen' }),
       pct('ojos', 'Aclarar ojos', 100), pct('cejas', 'Definir cejas', 100), pct('labios', 'Color de labios', 100),

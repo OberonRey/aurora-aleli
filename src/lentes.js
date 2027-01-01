@@ -48,9 +48,15 @@ function ajustarPolinomio(xs, ys, es) {
  *
  * Con la compensación de sombreado activada, el RAW ya trae aclarada la mitad de la caída de luz, en pasos: se ve
  * en que el ruido de las esquinas crece justo eso. Entonces aquí solo se corrige la otra mitad.
+ *
+ * La primera medida es el centro exacto y la última, la esquina del encuadre de la cámara, que es un poco más
+ * pequeño que el RAW. LightCraft lo comprobó contra el programa de Sony: docs/sony-lens-corrections.md.
  */
+/** La unidad de la tabla cambia de un cuerpo a otro: solo en estos está comprobada. */
+export const cuerpoComprobado = (modelo = '') => /^ILCE-7(RM4A?|M3)$/i.test(modelo.trim());
+const ENCUADRE_SONY = 0.9933;
 export function perfilDeCamara({ distorsion, aberracion, vineteo, vineteoHecho }, w, h, nombre = '') {
-  const R = Math.hypot(w, h) / Math.min(w, h), xs = distorsion.map((_, i) => (i + 0.5) / (distorsion.length - 1));
+  const R = Math.hypot(w, h) / Math.min(w, h), xs = distorsion.map((_, i) => (i / (distorsion.length - 1)) * ENCUADRE_SONY);
   const corto = (c, e) => c.map((v, i) => v / R ** e[i]);      // de media diagonal a medio lado corto
   const [d, c, b, a, e] = corto(ajustarPolinomio(xs, distorsion.map((v) => 1 + v / 2 ** 14), [0, 1, 2, 3, 4]), [0, 1, 2, 3, 4]);
   const tca = (l) => corto(ajustarPolinomio(xs, l.map((v) => 1 + v / 2 ** 21), [0, 1, 2]), [0, 1, 2]);

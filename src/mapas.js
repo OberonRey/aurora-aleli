@@ -71,10 +71,39 @@ export function juntarCerca(lejos, cerca, [cx, cy, cw, ch], W, H) {
   if (o && y / o > 0.72) for (let j = 0; j < h; j++) s.set(q.subarray(j * w, j * w + w), (y0 + j) * W + x0);
   return { w: W, h: H, d: s };
 }
+/**
+ * Cielo: lo lejano, liso y unido al borde de arriba. `y` es la luz (0 a 1); `d`, la cercanía si se conoce.
+ * En el cielo la cercanía vale justo cero; una fachada, por lejos que esté, queda algo por encima.
+ * Las ramas finas las resuelve después el filtro guiado. null si no hay cielo.
+ */
+export function cieloDe({ w, h, rgba, y, d, arriba = 0 }) {
+  const n = w * h, r = Math.max(1, Math.round(Math.max(w, h) * 0.003)), m = caja(y, w, h, r), q = caja(y.map((v) => v * v), w, h, r), pasa = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const R = rgba[i * 4] / 255, G = rgba[i * 4 + 1] / 255, B = rgba[i * 4 + 2] / 255, liso = Math.sqrt(Math.max(0, q[i] - m[i] * m[i])) < 0.045, verde = d ? G > B * 1.25 && G > R * 1.12 : G > B * 1.06 && G > R * 1.02;
+    // Azul, o claro y poco teñido. Con la distancia basta con que no sea verde: así entran los atardeceres.
+    pasa[i] = liso && !verde && (d ? d[i] < 0.01 : B > R * 1.05 ? y[i] > 0.18 : y[i] > 0.62 && Math.max(R, G, B) - Math.min(R, G, B) < 0.16) ? 1 : 0;
+  }
+  // Empieza en el borde que queda arriba al mirar la foto y avanza por lo que pasa el examen sin saltos de luz.
+  const cola = new Int32Array(n), dentro = new Uint8Array(n); let fin = 0;
+  const mete = (i) => { if (pasa[i] && !dentro[i]) { dentro[i] = 1; cola[fin++] = i; } };
+  if (arriba % 2 === 0) for (let x = 0; x < w; x++) mete(arriba ? (h - 1) * w + x : x); else for (let k = 0; k < h; k++) mete(arriba === 1 ? k * w : k * w + w - 1);
+  for (let k = 0; k < fin; k++) { const i = cola[k], x = i % w; for (const j of [x ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && Math.abs(m[j] - m[i]) < 0.035) mete(j); }
+  if (fin < n * 0.012) return null;
+  const f = Float32Array.from(dentro);
+  // Las nubes con mucho borde y los huecos junto a una roca también son cielo: están lejos, los rodea y no son más oscuros que él.
+  if (d) for (let k = 0, R = Math.max(3, Math.round(Math.max(w, h) * 0.018)); k < 4; k++) {
+    const p = caja(f, w, h, R), l = caja(f.map((v, i) => v * y[i]), w, h, R); let n1 = 0;
+    for (let i = 0; i < n; i++) if (!f[i] && d[i] < 0.035 && p[i] > 0.34 && y[i] > l[i] / p[i] - 0.10 && !(rgba[i * 4 + 1] > rgba[i * 4 + 2] * 1.25 && rgba[i * 4 + 1] > rgba[i * 4] * 1.12)) { f[i] = 1; n1++; }
+    if (!n1) break;
+  }
+  const g = guiar(caja(f, w, h, 1), y, w, h, Math.max(4, Math.round(Math.max(w, h) * 0.010)), 0.0006);
+  return g.map((v) => Math.min(1, Math.max(0, (v - 0.22) / 0.56)));
+}
 /** Mapas al tamaño de la foto reducida y pegados a sus bordes. */
-export function ajustar({ w, h, rgba, distancia, sujeto, objeto }) {
+export function ajustar({ w, h, rgba, distancia, sujeto, objeto, cielo, arriba }) {
   const y = new Float32Array(w * h); for (let i = 0; i < y.length; i++) y[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
   if (objeto) return { m: guiar(escalar(objeto, w, h), y, w, h, 3, 0.0008).map((v) => Math.min(1, Math.max(0, (v - 0.12) / 0.76))) };
+  if (cielo) return { m: cieloDe({ w, h, rgba, y, d: distancia ? escalar(distancia, w, h) : null, arriba }) };
   const m = sujeto ? escalar(sujeto, w, h) : null; let d = distancia ? escalar(distancia, w, h) : null;
   if (d) { d = guiar(d, y, w, h, 6, 0.0009); if (m) d = afinarDistancia(d, m, w, h); }
   return { d, m, foco: d ? focoDe(d, m, w, h) : null };

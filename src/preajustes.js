@@ -3,7 +3,7 @@ import { AJUSTES } from './motor/motor.js';
 import * as almacen from './almacen.js';
 
 /** Lo que pertenece a cada foto y un preajuste no toca. */
-const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'pausa'];
+const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'zonas', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'pausa'];
 const LUZ = ['exposicion', 'temperatura', 'tinte'];
 export const LOOK = Object.keys(AJUSTES).filter((k) => !DE_LA_FOTO.includes(k));
 /** Ajustes de la foto con el aspecto del preajuste. */
@@ -55,7 +55,7 @@ export function leerXmp(texto) {
   const bn = /true/i.test(v.ConvertToGrayscale ?? '') || v.Treatment === 'Black & White';
   const a = {
     pelicula: 'neutra', contraste: lim(n('Contrast2012') * 0.7), luces: lim(n('Highlights2012')), sombras: lim(n('Shadows2012')), blancos: lim(n('Whites2012')), negros: lim(n('Blacks2012')), saturacion: bn ? -100 : lim(n('Saturation')), vibranza: bn ? 0 : lim(n('Vibrance')),
-    vineta: lim(n('PostCropVignetteAmount')), nitidez: lim(n('Sharpness') * 0.5, 0, 100), exposicion: +Math.min(3, Math.max(-3, n('Exposure2012'))).toFixed(2),
+    vineta: lim(n('PostCropVignetteAmount')), nitidez: lim(n('Sharpness') * 0.5, 0, 100), claridad: lim(n('Clarity2012')), textura: lim(n('Texture')), neblina: lim(n('Dehaze')), exposicion: +Math.min(3, Math.max(-3, n('Exposure2012'))).toFixed(2),
     ...(Object.keys(c).length ? { curvas: c } : {}), ...(Object.values(r).some((q) => q[0] || q[1]) ? { ruedas: r } : {}),
   };
   const nombre = [...(D.getElementsByTagNameNS('*', 'Name')[0]?.getElementsByTagNameNS('*', 'li') ?? [])][0]?.textContent?.trim(); return { nombre, a: Object.fromEntries(Object.entries(a).filter(([k, q]) => k === 'pelicula' || q)) };

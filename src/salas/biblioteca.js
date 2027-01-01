@@ -1,4 +1,5 @@
 // Biblioteca: tus carpetas de fotos, con estrellas, filtros y trabajo por lotes. Los originales no se tocan.
+import { juntarZonas } from '../zonas.js';
 import * as nativo from '../nativo.js';
 import * as almacen from '../almacen.js';
 import { el, opciones } from '../controles.js';
@@ -120,7 +121,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
       await cargarPeliculas();
       for (const id of ids) {
         const x = datos.fotos.find((q) => q.id === id), v = que(), propia = recetas[id] ?? { ...(x.raw ? { lente: true } : {}) };
-        if (!v) { await almacen.ponerReceta(id, null); await nativo.guardarVista(id, null); } else { const mia = suma ? propia : Object.fromEntries(Object.entries(propia).filter(([k]) => PROPIOS.includes(k))); await almacen.ponerReceta(id, almacen.completar({ ...mia, ...v })); if (fotoAbierta()?.id === id) ponerAjustes(almacen.completar(recetas[id])); await vistaDe(id); }
+        if (!v) { await almacen.ponerReceta(id, null); await nativo.guardarVista(id, null); } else { const mia = suma ? propia : Object.fromEntries(Object.entries(propia).filter(([k]) => PROPIOS.includes(k))); await almacen.ponerReceta(id, almacen.completar({ ...mia, ...v, ...(suma ? {} : { zonas: juntarZonas(propia.zonas, v.zonas) }) })); if (fotoAbierta()?.id === id) ponerAjustes(almacen.completar(recetas[id])); await vistaDe(id); }
         renovar(id); if (ids.length > 1) avisar(`${++n} de ${ids.length}`, true);
       }
       avisar(ids.length > 1 ? 'Hecho.' : '');

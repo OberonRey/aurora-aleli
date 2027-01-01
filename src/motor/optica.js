@@ -127,7 +127,7 @@ vec3 cruda(vec2 px, float paso) {
     x = w > 0.002 ? porVidrio(px, paso, w) : conLente(px, paso);
   }
 #endif
-  return x * sombra;
+  return locales(x, enArchivo(px)) * sombra;
 }
 uniform vec2 u_desp, u_origen;
 uniform float u_paso, u_alto;
