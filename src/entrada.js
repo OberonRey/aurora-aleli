@@ -1,6 +1,6 @@
 // Lectura de fotos: decide cómo se interpreta el color de cada archivo.
 import { decodificar, deCamara, leerMedia } from './motor/curva.js';
-import { buscarPerfil } from './lentes.js';
+import { buscarPerfil, perfilDeCamara } from './lentes.js';
 import * as nativo from './nativo.js';
 
 export const ES_RAW = /\.(cr2|cr3|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|dng|pef|srw|3fr|iiq|x3f|erf|mrw|kdc|dcr|mos|rwl)$/i;
@@ -50,10 +50,11 @@ export async function exposicionBase({ datos, vista }) {
 export async function leerFoto(motor, fuente, { completo = false } = {}) {
   const titulo = fuente.name ?? '', id = fuente.id;
   const meta = id && nativo.esPrograma ? (await nativo.metadatos([id]))[id] : {};
-  const perfil = meta?.focal ? await buscarPerfil(meta).catch(() => null) : null;
+  let perfil = meta?.focal ? await buscarPerfil(meta).catch(() => null) : null;
   const con = (x) => ({ ...x, meta, perfil, lente: !!perfil && ES_RAW.test(titulo) });
   if (ES_RAW.test(titulo)) {
     const f = await nativo.abrirRaw(fuente, completo);
+    if (f.correccion) perfil = perfilDeCamara(f.correccion, f.w, f.h, meta?.objetivo ?? f.objetivo);
     return con({ img: f, color: { espacio: 'rec2020', curva: 'srgb', lineal: true, base: await exposicionBase(f) }, rapida: completo !== true });
   }
   if (ES_TIFF.test(titulo)) {

@@ -16,6 +16,8 @@ pub struct Foto {
     pub obturacion: f32,
     pub apertura: f32,
     pub focal: f32,
+    /// Corrección de la lente que guardó la cámara.
+    pub correccion: Option<crate::correccion::Correccion>,
     /// JPG incrustado, para igualar la exposición.
     pub vista: Vec<u8>,
     /// RGBA en Rec.2020 lineal.
@@ -42,7 +44,7 @@ impl Foto {
             "w": self.ancho, "h": self.alto, "lineal": self.lineal, "curva": self.curva,
             "camara": self.camara, "objetivo": self.objetivo, "iso": self.iso,
             "obturacion": self.obturacion, "apertura": self.apertura, "focal": self.focal,
-            "vista": self.vista.len(), "pixeles": self.pixeles.len(),
+            "correccion": self.correccion, "vista": self.vista.len(), "pixeles": self.pixeles.len(),
         })
     }
 }

@@ -146,6 +146,7 @@ fn revelar(datos: &[u8], rapido: bool, paso: Option<Paso>) -> Result<Foto, Strin
             obturacion: f.obturacion,
             apertura: f.apertura,
             focal: f.focal,
+            correccion: if texto(&f.marca).eq_ignore_ascii_case("sony") { crate::correccion::leer(datos) } else { None },
             vista,
             pixeles: a_medios(&rgb),
         })

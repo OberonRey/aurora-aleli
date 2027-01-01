@@ -3,6 +3,7 @@
 use libz_sys as _; // LibRaw la necesita para los DNG comprimidos
 
 mod biblioteca;
+mod correccion;
 mod caras;
 mod compartir;
 mod foto;

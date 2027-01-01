@@ -1,12 +1,12 @@
 """Convierte la base de Lensfun (CC BY-SA 3.0) en un JSON ligero para la app.
 
-Uso:  entorno/Scripts/python generar_lentes.py
+Uso:  python generar_lentes.py CARPETA_DB VERSION
+CARPETA_DB es la carpeta data/db del repositorio lensfun/lensfun, y VERSION su fecha y commit.
 """
-import json, xml.etree.ElementTree as ET
+import json, sys, xml.etree.ElementTree as ET
 from pathlib import Path
-import lensfunpy
 
-DB = Path(lensfunpy.__file__).parent / "db_files"
+DB, VERSION = Path(sys.argv[1]), sys.argv[2]
 SALIDA = Path(__file__).resolve().parent.parent / "src" / "lentes"
 f = lambda e, k, d=0.0: float(e.get(k, d))
 r = lambda x: round(x, 7)
@@ -44,9 +44,10 @@ for x in sorted(DB.glob("*.xml")):
 SALIDA.mkdir(exist_ok=True)
 (SALIDA / "lentes.json").write_text(json.dumps({"camaras": camaras, "lentes": lentes}, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 (SALIDA / "LICENCIA.txt").write_text("""Perfiles de lentes derivados de la base de datos de Lensfun (https://lensfun.github.io), de sus autores y colaboradores.
+Versión: %s
 Licencia: Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/licenses/by-sa/3.0/).
 
 Cambios: convertidos a JSON; solo lentes rectilíneas; de cada viñeteo se guarda la medida a mayor distancia.
 Este archivo conserva la misma licencia. Se genera con herramientas/generar_lentes.py.
-""", encoding="utf-8")
+""" % VERSION, encoding="utf-8")
 print(len(camaras), "cámaras,", len(lentes), "lentes,", round((SALIDA / "lentes.json").stat().st_size / 1e6, 2), "MB")

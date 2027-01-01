@@ -90,6 +90,7 @@ pub fn abrir(datos: &[u8]) -> Result<Foto, String> {
         curva: if como_srgb(&perfil) { "srgb" } else { "p3" },
         camara: String::new(),
         objetivo: String::new(),
+        correccion: None,
         iso: 0.0,
         obturacion: 0.0,
         apertura: 0.0,
