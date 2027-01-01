@@ -6,6 +6,7 @@ Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): e
 
 - **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
 - **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Prismas**: cristal tallado, reflejo, caleidoscopio, doble, repetición y anillo delante del objetivo; el arcoíris que deja un prisma al sol y luces que se abren en colores. El color sale del espectro de la luz de día y de la dispersión del vidrio BK7, y el sujeto puede quedar sin tocar.
 - **Exportar**: JPG, PNG, WebP y TIFF de 16 bits, en sRGB, Display P3 o Adobe RGB, con marca de agua, autoría dentro del archivo y nombres a tu gusto.
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
@@ -69,7 +70,7 @@ Comandos:
 - `src/app.js`: cambio de sala. `src/revelar.js`: sala de revelado. `src/salas`: las demás.
 - `src/controles.js`, `src/laboratorio.js`, `src/mascaras.js`, `src/capa.js`: controles, color y medidores, zonas de la cara y del sujeto, y lo que se dibuja encima.
 - `src/motor/locales.js`, `src/zonas.js`: ajustes por zonas, claridad, textura y neblina.
-- `src/motor/lente.js`, `src/motor/optica.js`: lentes, cristales y luces. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
+- `src/motor/lente.js`, `src/motor/optica.js`, `src/motor/prisma.js`: lentes, vidrios, prismas y luces. `herramientas/espectro.py` calcula los colores del prisma. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
 - `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
 - `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
 - `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
