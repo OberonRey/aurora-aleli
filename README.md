@@ -11,7 +11,7 @@ Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): e
 - **Referencias**: imágenes que guardas para inspirarte, con su paleta, y su ambiente aplicado a tu foto.
 - **Tablero**: moodboard con fotos, notas y paletas de color.
 - **Crear**: publicaciones de Instagram de hasta 20 láminas vistas en un teléfono, collages, mockups y libros en PDF para imprenta.
-- **Vídeo**: fotos y clips en una línea de tiempo con pistas, 23 plantillas, un cambio distinto en cada corte si quieres, textos, música, sonidos y efectos de película. Sale en MP4, hasta 4K, en nueve formatos.
+- **Vídeo**: fotos y clips en una línea de tiempo con pistas, 28 plantillas y un cambio distinto en cada corte si quieres. Los clips admiten cámara lenta y rápida, imagen congelada y las mismas películas que las fotos; el cuadro puede moverse a tu gusto o seguir a la persona. Varias canciones, tu voz grabada, sonidos incluidos y música que baja al hablar; títulos animados, texto detrás de la persona y subtítulos automáticos o en SRT. Sale en MP4, hasta 4K, en nueve formatos.
 - **Calendario**: sesiones y entregas, con archivo `.ics` y hoja de sesión.
 
 El botón de la burbuja, arriba a la derecha, abre la ayuda: pregúntale con tus palabras cómo se hace algo, te da los pasos y te lleva al control. Funciona sin Internet.
@@ -33,7 +33,7 @@ El instalador ofrece conectarlo, y también se puede en Preferencias › Lightro
 
 ## Funciones con IA
 
-El desenfoque por distancia, las luces, el recorte del sujeto, la selección de objetos con un clic y la reducción de ruido usan modelos que funcionan en la tarjeta gráfica del PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
+El desenfoque por distancia, las luces, el recorte del sujeto, la selección de objetos con un clic, la reducción de ruido y los subtítulos usan modelos que funcionan en tu PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
 
 | Archivo en `modelos` | Origen | Licencia |
 |---|---|---|
@@ -42,6 +42,7 @@ El desenfoque por distancia, las luces, el recorte del sujeto, la selección de 
 | `ruido.onnx`, `scunet_color_real_psnr.onnx.data` | [SCUNet](https://github.com/cszn/SCUNet), convertido por [Heliosoph](https://huggingface.co/Heliosoph/scunet-onnx) | Apache 2.0 |
 | `raw.onnx` | [Okeinla](https://github.com/darktable-org/darktable-ai/tree/master/models/rawdenoise-okeinla), del proyecto de modelos de darktable. Limpia los RAW con sensor Bayer | GPL 3.0 |
 | `objeto.onnx`, `objeto-clic.onnx` | [SAM 2.1 Small](https://github.com/darktable-org/darktable-ai/tree/master/models/mask-object-sam21-small), de Meta | Apache 2.0 |
+| `subtitulos-*` | [Whisper small](https://huggingface.co/onnx-community/whisper-small), de OpenAI, convertido por onnx-community | Apache 2.0 |
 | `onnxruntime.dll`, `DirectML.dll` | ONNX Runtime 1.24.4 y DirectML, de Microsoft | MIT y licencia de Microsoft |
 
 Los modelos son archivos independientes que el programa abre si los encuentra: cada uno conserva su licencia.
@@ -74,7 +75,7 @@ Comandos:
 - `src/motor/locales.js`, `src/zonas.js`: ajustes por zonas, claridad, textura y neblina.
 - `src/motor/lente.js`, `src/motor/optica.js`, `src/motor/prisma.js`: lentes, vidrios, prismas y luces. `herramientas/espectro.py` calcula los colores del prisma. `src/ia.js` y `src-tauri/src/ia.rs`: modelos de IA.
 - `src/lamina.js`, `src/editor-lamina.js`: láminas de publicaciones, collages y vídeo.
-- `src/video`: plantillas, cambios entre fotos, sonido y archivo MP4.
+- `src/video`: plantillas, cambios entre fotos, velocidad, color, títulos, sonido, voz, subtítulos y archivo MP4. `src-tauri/src/oido.rs`: el modelo que escribe los subtítulos.
 - `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
 - `lightroom`, `src-tauri/src/lightroom.rs`, `src/vuelta.js`: complemento de Lightroom Classic, encargos y cola de fotos. `src-tauri/src/unica.rs`: una sola ventana por biblioteca. `instalador`: guion de Inno Setup.
 - `src/ayuda`: la burbuja de ayuda. `respuestas.js` tiene las preguntas y los pasos, y `buscar.js` entiende lo que se escribe. Si cambias el nombre de un botón, cámbialo también ahí.

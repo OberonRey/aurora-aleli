@@ -157,8 +157,9 @@ export async function montar(raiz, barra, { avisar }) {
   // ---- Añadir ----
   const caben = (n) => { const q = MAX - V().clips.length; if (n > q) avisar(`Un vídeo admite ${MAX} fotos y clips.`); return Math.max(0, Math.min(n, q)); };
   const enTope = () => { const t = total(); if (t <= TOPE + 0.01) return; const k = TOPE / t; for (const q of V().clips) q.dur = +(q.dur * k).toFixed(3); avisar('El vídeo dura como máximo 3 minutos: he acortado los clips para que quepan.'); };
-  const donde = () => (sel?.t === 'clips' ? sel.i + 1 : V().clips.length);
-  function mete(l) { const i = donde(); V().clips.splice(i, 0, ...l); enTope(); sel = { t: 'clips', i }; T = tiempos(V().clips).S[i] + 0.001; guarda(); todo(); }
+  // Lo nuevo va detrás de lo elegido; si es lo último que se añadió y nadie ha tocado nada, detrás de todo ello.
+  let metido = null; const donde = () => { const l = V().clips; if (sel?.t !== 'clips') return l.length; const j = metido && l[sel.i]?.k === metido[0] ? l.findIndex((q) => q.k === metido[1]) : -1; return Math.max(j, sel.i) + 1; };
+  function mete(l) { const i = donde(); V().clips.splice(i, 0, ...l); metido = [l[0].k, l.at(-1).k]; enTope(); sel = { t: 'clips', i }; T = tiempos(V().clips).S[i] + 0.001; guarda(); todo(); }
   async function anadeFotos(l) { l ??= await elegirFotos({ titulo: 'Fotos del vídeo, en orden' }); l = l.slice(0, caben(l.length)); if (!l.length) return; mete(l.map((x) => ({ k: clave(), id: x.id, tipo: 'foto', nombre: x.nombre, dur: PLANTILLAS[V().plantilla].dur, f: {} }))); }
   /** Pone otra foto u otro clip en el mismo sitio, con la misma duración y los mismos efectos. */
   async function cambiaFoto() {
@@ -222,7 +223,7 @@ export async function montar(raiz, barra, { avisar }) {
   function pausa() { if (!suena) return; for (const n of suena.nodos) try { n.stop(); } catch { /* ya terminó */ } suena = null; tocar.classList.remove('suena'); tocar.title = 'Reproducir (Espacio)'; for (const v of M.videos.values()) v.pause(); conVideos(false); ed.pintar(); grabando?.acaba?.(); }
   /** Pone cada clip de vídeo a la vista en su momento. */
   function conVideos(anda) { const v = V(), { S } = tiempos(v.clips), i = actual(), ve = new Set(vecinos(PLANTILLAS[v.plantilla], i, v.clips.length)); v.clips.forEach((q, j) => { if (q.tipo !== 'video' || !ve.has(j)) return; const x = M.video(q), t = momento(q, T, S[j]), v = paso(q), corre = anda && v > 0 && T >= S[j] && T < S[j] + q.dur; if (x.readyState < 1) return; if (corre) { if (x.playbackRate !== v) x.playbackRate = v; if (Math.abs(x.currentTime - t) > 0.18 * Math.max(1, v)) x.currentTime = t; if (x.paused) x.play().catch(() => {}); } else { if (!x.paused) x.pause(); if (Math.abs(x.currentTime - t) > 0.03 && !x.seeking) x.currentTime = Math.min(t, (x.duration || 1) - 0.04); } }); }
-  function va(t) { const s = !!suena; extremo = ''; if (s) pausa(); T = lim(t, 0, Math.max(0, total() - 0.001)); conVideos(false); ed.pintar(); mueveAguja(); if (sel?.t === 'clips' || !sel) { sel = V().clips.length ? { t: 'clips', i: actual() } : null; marca(); lado(); } }
+  function va(t) { metido = null; const s = !!suena; extremo = ''; if (s) pausa(); T = lim(t, 0, Math.max(0, total() - 0.001)); conVideos(false); ed.pintar(); mueveAguja(); if (sel?.t === 'clips' || !sel) { sel = V().clips.length ? { t: 'clips', i: actual() } : null; marca(); lado(); } }
 
   // ---- Línea de tiempo ----
   const CAB = 112; let ppx = 40; const X = (t) => t * ppx, bloques = new Map(); let pend = 0; const pideFilas = () => { pend ||= setTimeout(() => { pend = 0; pintaBloques(); miniaturas(); }, 120); };
@@ -266,7 +267,7 @@ export async function montar(raiz, barra, { avisar }) {
   /** Lleva el panel al apartado de lo que se ha elegido. */
   const apartadoDe = () => { if (sel) irApartado({ clips: 'clip', capas: 'clip', textos: 'texto', subs: 'texto', canciones: 'sonido', sonidos: 'sonido' }[sel.t], false); };
   function anadeTexto() { if (!total()) return avisar('Añade antes una foto o un color.'); if (V().oculto?.textos) V().oculto = { ...V().oculto, textos: false }; ed.anadirTexto(); sel = { t: 'textos', i: V().textos.length - 1 }; apartadoDe(); filas(); lado(); }
-  function toma(t, i) { if (sel?.t !== t || sel.i !== i) extremo = ''; sel = { t, i }; apartadoDe(); if (t === 'textos') { ed.elegir({ t: 'texto', i }); sel = { t, i }; } const q = V()[t]?.[i]; if (q && t !== 'clips' && t !== 'canciones' && (T < q.de || T > q.a)) { T = Math.min(q.a - 0.01, q.de + Math.min(0.6, (q.a - q.de) / 2)); conVideos(false); mueveAguja(); } marca(); lado(); ed.pintar(); }
+  function toma(t, i) { metido = null; if (sel?.t !== t || sel.i !== i) extremo = ''; sel = { t, i }; apartadoDe(); if (t === 'textos') { ed.elegir({ t: 'texto', i }); sel = { t, i }; } const q = V()[t]?.[i]; if (q && t !== 'clips' && t !== 'canciones' && (T < q.de || T > q.a)) { T = Math.min(q.a - 0.01, q.de + Math.min(0.6, (q.a - q.de) / 2)); conVideos(false); mueveAguja(); } marca(); lado(); ed.pintar(); }
   let g = null; linea.addEventListener('pointerdown', (e) => {
     if (e.button || ocupado || e.target.closest('.union')) return; const n = e.target.closest('.bloque'), r = pista.getBoundingClientRect(), t = (e.clientX - r.left - CAB) / ppx; if (e.target === linea || e.target.closest('.cabeza-pista, .invita')) return; linea.setPointerCapture(e.pointerId); if (suena) pausa(); if (!n) { va(t); g = { t: 'aguja' }; return; } const q = { t: n.dataset.t, i: +n.dataset.i }; const o = V()[q.t]?.[q.i]; if (q.t === 'clips') { T = lim(t, 0, total() - 0.001); conVideos(false); mueveAguja(); } toma(q.t, q.i); g = { t: e.target.classList.contains('ini') ? 'ini' : e.target.classList.contains('tirador') ? 'fin' : 'mover', q, o, x: e.clientX, dur: o.dur, de: o.de, a: o.a, desde: o.desde, o0: { ...o }, n };
   });
