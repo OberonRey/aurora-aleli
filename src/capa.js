@@ -1,4 +1,5 @@
 // Marcos, rótulos y textos. Se dibujan con vectores: nítidos a cualquier tamaño, en pantalla y al exportar.
+import { peliculaDe } from './motor/capas.js';
 import { MARCOS } from './motor/marco.js';
 import { porId } from './motor/peliculas.js';
 
@@ -128,7 +129,7 @@ function tira(c, m, a, info) {
   for (let i = 0; i < n; i++) for (const y of [2.0 * k + 0.35 * k, A - 2.0 * k - 0.35 * k - 1.98 * k + 0.35 * k]) {
     c.beginPath(); c.roundRect(ini + i * 4.75 * k - 1.4 * k, y, 2.8 * k, 1.98 * k, 0.5 * k); c.fill();
   }
-  const p = porId(a.pelicula), num = (a.semillaFuga * 7) % 36 + 1;
+  const p = porId(peliculaDe(a)), num = (a.semillaFuga * 7) % 36 + 1;
   c.fillStyle = '#e9973c'; c.font = `600 ${1.35 * k}px Bahnschrift, sans-serif`; c.textBaseline = 'middle'; c.letterSpacing = `${0.12 * k}px`;
   const rotulo = (a.rotulo || `AURORA ${p.nombre} ${p.iso}`).toLocaleUpperCase('es');
   c.textAlign = 'left'; c.fillText(rotulo, 3 * k, 1.12 * k); const trasRotulo = Math.max(L * 0.56, 3 * k + c.measureText(rotulo).width + 2 * k); if (trasRotulo < L - 5 * k) c.fillText(`▸ ${num}`, trasRotulo, 1.12 * k);
@@ -140,7 +141,7 @@ function tira(c, m, a, info) {
 function medio(c, m, a) {
   const r = azar(a.semillaFuga + 3), k = Math.min(m.w, m.h) / 56, ancho = m.w >= m.h;
   c.fillStyle = '#0a0908'; anillo(c, m, () => irregular(c, m, r, 0.28 * k, 1.4 * k));
-  const L = ancho ? m.W : m.H, A = ancho ? m.H : m.W, p = porId(a.pelicula), num = (a.semillaFuga % 12) + 1;
+  const L = ancho ? m.W : m.H, A = ancho ? m.H : m.W, p = porId(peliculaDe(a)), num = (a.semillaFuga % 12) + 1;
   c.save(); if (!ancho) { c.translate(m.W, 0); c.rotate(Math.PI / 2); }
   c.fillStyle = '#e6a04c'; c.font = `600 ${2.0 * k}px Bahnschrift, sans-serif`; c.textBaseline = 'middle'; c.letterSpacing = `${0.25 * k}px`;
   const rotulo = (a.rotulo || `AURORA ${p.nombre} ${p.iso}`).toLocaleUpperCase('es'), fin = 6 * k + c.measureText(rotulo).width + 3 * k; c.fillText(rotulo, 6 * k, 1.9 * k);

@@ -15,7 +15,7 @@ vec3 nitida(vec2 px, float paso) {
 vec3 suave(vec2 px, float paso) {
   vec2 s = enArchivo(px); float v = 1.0;
   if (u_lente) { vec2 c = (s - 0.5) * u_tamF; float r = dot(c, c) * u_radios.y * u_radios.y; v = 1.0 / max(1.0 + r * (u_vin.x + r * (u_vin.y + r * u_vin.z)), 0.1); }
-  float lod = max(0.0, log2(paso) - 1.0); vec2 a = paso * vec2(0.125, 0.375) / u_tamF, b = paso * vec2(0.375, -0.125) / u_tamF;
+  float lod = max(0.0, log2(paso * finura()) - 1.0); vec2 a = paso * vec2(0.125, 0.375) / u_tamF, b = paso * vec2(0.375, -0.125) / u_tamF;
   vec4 m = 0.25 * (textureLod(u_foto, s + a, lod) + textureLod(u_foto, s - a, lod) + textureLod(u_foto, s + b, lod) + textureLod(u_foto, s - b, lod));
   vec3 x = aEscena(m.rgb) * v; g_det = m.a;
   return u_conReluz ? x * texture(u_reluz, s).rgb : x;

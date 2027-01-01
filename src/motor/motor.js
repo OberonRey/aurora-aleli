@@ -1,4 +1,4 @@
-import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA, DETALLE_H, DETALLE_V, SALIDA } from './shaders.js';
+import { VERTICE, LUCES, DESENFOQUE, REVELADO, ESCENA, RAYO, PREVIO, COPIA, EFECTO, TROZO, PEGAR, REJILLA, DETALLE_H, DETALLE_V, SALIDA, MASCARA } from './shaders.js';
 import { BORROSA, LADO_LOCAL, MINIMO, PASAR, RECTA, RELIEVE, aireDe, claveLocales, hayLocales, hayNitidez, mideRelieve, valoresZonas } from './locales.js';
 import { cruda } from './optica.js';
 import { CENTRO_ARCO, CHISPAS, PRISMAS, TALLA, TIPOS_ARCO, largoArco, tallaCaleido } from './prisma.js';
@@ -9,39 +9,10 @@ import { PELICULAS, porId } from './peliculas.js';
 import { encuadre, lente } from './geometria.js';
 import { medidas } from './marco.js';
 import { N_TONO, deprimarios, tablaTono } from './tono.js';
+import { AJUSTES, EFECTO_DE, activos } from './ajustes.js';
+import { MODOS, ZONAS_CAPA, pila } from './capas.js';
 
-export const AJUSTES = Object.freeze({
-  pelicula: 'jara', intensidad: 100,
-  exposicion: 0, contraste: 0, copia: 0, negativo: 0, forzado: 0, blancos: 0, negros: 0,
-  temperatura: 0, tinte: 0, saturacion: 0, vibranza: 0,
-  pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, pielRef: null, primarios: null,
-  grano: 100, tamGrano: 100, halo: 100, radioHalo: 100,
-  luces: 0, sombras: 0, vineta: 0,
-  ruidoLuz: 0, ruidoColor: 0, nitidez: 0, radioNitidez: 1, lisasNitidez: 25,
-  claridad: 0, textura: 0, neblina: 0, zonas: null,
-  giro: 0, voltear: false, angulo: 0, perspV: 0, perspH: 0, aspecto: 0, recorte: null, proporcion: '',
-  lente: false, distorsion: 0, aberracion: 0, vinLente: 0,
-  curvas: null, ruedas: null, mezcla: null,
-  niebla: 0, estrella: 0, puntas: 4, largoEstrella: 50, giroEstrella: 45,
-  movimiento: 0, tipoMov: 'lineal', anguloMov: 0,
-  resplandor: 0, figuraLuz: 'iluminada', tonoResplandor: 'luna',
-  fuga: 0, tipoFuga: 'borde', semillaFuga: 1, preexp: 0, tonoPre: 'calido',
-  efecto: '', fuerzaEfecto: 100, fechaEfecto: false, modeloDigi: 2004, paleta: 'hierro',
-  piel: 0, ojos: 0, cejas: 0, labios: 0, colorLabios: '#b5485a',
-  caras: null, trazos: null, manchas: null,
-  marco: '', grosorMarco: 100, rotulo: '', textos: null,
-  formaSello: 'apaisado', numSellos: 1, tamSello: 60, papelSello: '#efe9dc', centroSello: null,
-  optica: '', desenfoque: 45, foco: null, margenFoco: 5, brilloLente: 50, formaLente: 'burbuja',
-  tonoAnam: 'azul', destello: 50, reflejo: 25, haloClasica: 45, centroLente: null, radioPetalo: 22,
-  anchoMaqueta: 16, giroMaqueta: 0, fuerzaOjo: 60, ojoRedondo: false,
-  vidrio: '', anchoVidrio: 35, fuerzaVidrio: 50, giroVidrio: 0, zonaVidrio: 'todo', corteVidrio: 'hexagono', centroVidrio: null, tamVidrio: 50,
-  arcoVidrio: 25, bordeVidrio: 45, transpVidrio: 0, dosLados: false, sujetoVidrio: false, arcoiris: 0, tipoArco: 'franja', centroArco: null, giroArco: -25, largoArco: 50, anchoArco: 30, colorArco: 40, semillaArco: 1, arcoDetras: false, chispas: 0, brazosChispa: 6, largoChispa: 40, giroChispa: 15,
-  reluz: null, niveles: null, lut: null, fuerzaLut: 100, ruidoIA: 0, ruidoMedio: true, pausa: null,
-});
-/** Efectos que se pueden pausar o quitar enteros: el ajuste que los enciende. */
-export const EFECTO_DE = { optica: '', vidrio: '', arcoiris: 0, chispas: 0, reluz: null, estrella: 0, niebla: 0, movimiento: 0, resplandor: 0, fuga: 0, preexp: 0, efecto: '' };
-/** Los ajustes tal como se ven: sin los efectos en pausa. */
-export const activos = (a) => (a.pausa?.length ? { ...a, ...Object.fromEntries(a.pausa.map((k) => [k, EFECTO_DE[k]])) } : a);
+export { AJUSTES, EFECTO_DE, activos };
 
 export const LENTES = {
   '': { nombre: 'Ninguna' }, moderna: { nombre: 'Moderna', n: 1 }, clasica: { nombre: 'Clásica', n: 2 }, remolino: { nombre: 'Remolino', n: 3 }, formas: { nombre: 'Formas', n: 4 },
@@ -73,6 +44,10 @@ export const EFECTOS = {
   digicam: { nombre: 'Digicam', tipo: 3, corto: 1200 }, termica: { nombre: 'Térmica', tipo: 4, corto: 300 },
 };
 
+/** Lo que cambia al pasar de una capa a otra. */
+const DE_CADA_CAPA = ['foto', 'mascaras', 'destinos', 'zonas', 'focoAuto', 'versionFoto', 'claveHalo', 'claveOptica', 'clavePrevia', 'claveNitidez', 'claveLente', 'claveReluz', 'claveTono', 'hayLente', 'conOptica', 'hayRayos', 'hayTono', 'pasoHalo'];
+const SIN_CALCULAR = { claveHalo: '', claveOptica: '', clavePrevia: '', claveNitidez: '', claveLente: '', claveReluz: '', claveTono: '', hayLente: false, conOptica: false, hayRayos: false, hayTono: false, pasoHalo: 1 };
+const MEMORIA_CAPAS = 1.5e9;
 const LADO_HALO = 1280;   // el halo se calcula siempre a este tamaño: vista y exportación coinciden
 const FONDO = [0.09, 0.09, 0.09];
 /** Gris que rodea la foto en pantalla; siempre sin tinte. */
@@ -128,7 +103,7 @@ export class Motor {
     this.fbo = gl.createFramebuffer();
     this.destinos = {};
     this.tablas = new Map();
-    this.foto = null;
+    this.foto = null; this.enCapas = new Map(); this.sellos = 0; this.encuadradas = null; this.pMascara = null;
     this.claveHalo = this.claveOptica = this.clavePrevia = this.claveTono = this.claveLente = this.claveReluz = '';
     this.versionFoto = 0;
     this.perfil = null;          // corrección de la lente con la que se hizo la foto
@@ -202,7 +177,7 @@ export class Motor {
   /** Luz (0 a 1) y tinte de un punto del archivo, en las mismas unidades que usan las zonas. */
   mirarPunto(a, x, y) {
     const { gl, foto } = this, { prog, u } = this.#programasZona().rejilla, k = 300 / Math.max(foto.w, foto.h), d = this.#destino('punto', 1, 1, gl.RGBA32F), s = new Float32Array(4);
-    this.#previo(activos(a)); gl.useProgram(prog); this.#comunes(u, a); gl.uniform2f(u.u_rejilla, foto.w * k, foto.h * k); gl.uniform2f(u.u_punto, x, y); gl.uniform1i(u.u_modo, 2);
+    a = pila(a)[0].a; this.#previo(a); gl.useProgram(prog); this.#comunes(u, a); gl.uniform2f(u.u_rejilla, foto.w * k, foto.h * k); gl.uniform2f(u.u_punto, x, y); gl.uniform1i(u.u_modo, 2);
     this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, s); return { luz: s[0], tinte: [s[1], s[2]] };
   }
 
@@ -363,7 +338,7 @@ export class Motor {
       fotoACurva: mulM(aCurva, A_TRABAJO[espacio]),
       curvaASrgb: mulM(inversa(A_TRABAJO.srgb), desdeCurva),
     };
-    this.claveHalo = this.claveOptica = this.clavePrevia = ''; this.versionFoto++;
+    this.claveHalo = this.claveOptica = this.clavePrevia = ''; this.versionFoto++; this.olvidarCapas();
   }
 
   /** Suelta la foto y los lienzos grandes, pero conserva los programas ya compilados: volver a empezar es inmediato. */
@@ -541,7 +516,7 @@ export class Motor {
       this.#hacia(luces);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-      const sigma = (Math.max(foto.w, foto.h) / paso * 0.0030 * a.radioHalo) / 100;
+      const sigma = ((foto.lado ?? Math.max(foto.w, foto.h)) / paso * 0.0030 * a.radioHalo) / 100;
       this.#desenfocar(luces, 'cerca', w, h, sigma);
       this.#desenfocar(this.destinos.cerca, 'lejos', w4, h4, (sigma * 3.6) / 4);
       this.pasoHalo = paso;
@@ -576,7 +551,7 @@ export class Motor {
     gl.useProgram(prog);
     this.#textura(0, foto.tex, u.u_foto); this.#textura(1, this.mascaras.distancia?.tex ?? this.vacia, u.u_distancia); this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara);
     gl.uniform2f(u.u_pixel, 1 / w, 1 / h); gl.uniform2f(u.u_medida, foto.w / L, foto.h / L); gl.uniform1i(u.u_hayMapa, this.mascaras.distancia ? 1 : 0);
-    gl.uniform1f(u.u_lodLuz, Math.log2(L / 40)); gl.uniform1f(u.u_escala, foto.lineal ? foto.base : 0.5);
+    gl.uniform1f(u.u_lodLuz, Math.max(0, Math.log2(((foto.ancho ?? foto.w) / foto.w) * (L / 40)))); gl.uniform1f(u.u_escala, foto.lineal ? foto.base : 0.5);
     const col = (c) => { const v = linealDe(c), y = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], t = v.map((x) => x / Math.max(y, 0.08)), S = A_TRABAJO.srgb; return [0, 3, 6].map((i) => S[i] * t[0] + S[i + 1] * t[1] + S[i + 2] * t[2]); };
     gl.uniform4f(u.u_cuarto, ...col(q.cuarto?.c ?? '#ffffff'), (q.cuarto?.f ?? 100) / 100);
     gl.uniform4f(u.u_fondo, ...col(q.fondo?.c ?? '#ffffff'), ((q.fondo?.f ?? 0) / 100) * 2.2);
@@ -764,6 +739,112 @@ export class Motor {
    * imagen del tamaño del destino que se pone encima.
    */
   #revelar(a, destino, v) {
+    const l = pila(a), corte = v.corte ?? -1;
+    if (l.length === 1 || corte >= 1e8 || v.verZona >= 0) return this.#una(l[0].a, destino, v);
+    const nivel = this.#entradas(l, v), fin = l.at(-1);
+    if (corte > 0) this.#una(l[0].a, destino, { ...v, corte: 1e9 });
+    this.#en(this.enCapas.get(fin.id + nivel), () => this.#una(fin.a, destino, { ...v, corte: -1, desde: Math.max(0, corte), mezcla: fin }));
+  }
+
+  // ---- Capas: cada una vuelve a revelar el resultado de la anterior, con el motor entero ----
+  /** Trabaja un momento con la foto, las máscaras y los cálculos de una capa. */
+  #en(ctx, f) {
+    const antes = {}; for (const k of DE_CADA_CAPA) { antes[k] = this[k]; this[k] = ctx[k]; }
+    try { return f(); } finally { for (const k of DE_CADA_CAPA) { ctx[k] = this[k]; this[k] = antes[k]; } }
+  }
+  #contexto(clave) {
+    let x = this.enCapas.get(clave);
+    if (!x) this.enCapas.set(clave, (x = { clave, sello: 0, entrada: '', foto: null, mascaras: {}, destinos: {}, zonas: { tex: null, clave: '', v: 0, pintado: [null, null] }, versionFoto: 0, ...SIN_CALCULAR }));
+    return x;
+  }
+  #soltarCapa(x) {
+    const { gl } = this; if (x.foto) gl.deleteTexture(x.foto.tex);
+    for (const d of Object.values(x.destinos)) gl.deleteTexture(d.tex); if (x.zonas.tex) gl.deleteTexture(x.zonas.tex);
+    this.enCapas.delete(x.clave);
+  }
+  #soltarNivel(nivel) { for (const x of [...this.enCapas.values()]) if (x.clave.endsWith(nivel)) this.#soltarCapa(x); }
+  /** Las máscaras del archivo, vistas a través del encuadre: las capas trabajan con la foto ya recortada. */
+  #mascarasDeCapa(a) {
+    const clave = JSON.stringify([this.versionFoto, this.foto.turno, this.#geometria(a)]), q = (this.encuadradas ??= { clave: '', v: 0 }); if (q.clave === clave) return q;
+    q.clave = clave; q.v = ++this.sellos; const { gl, foto } = this, e = encuadre(a, foto.w, foto.h), P = (this.pMascara ??= this.#programa(MASCARA));
+    for (const [n, lado, F] of [['sujeto', 2048, gl.RGBA8], ['distancia', 1280, gl.R16F]]) {
+      if (!this.mascaras[n]) { q[n] = null; continue; }
+      const k = Math.min(1, lado / Math.max(e.w, e.h)), d = this.#destino(`capa-${n}`, Math.max(1, Math.round(e.w * k)), Math.max(1, Math.round(e.h * k)), F);
+      gl.useProgram(P.prog); this.#comunes(P.u, a); this.#textura(12, this.mascaras[n].tex, P.u.u_mascara); gl.uniform1f(P.u.u_paso, 1 / k); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); q[n] = { tex: d.tex };
+    }
+    return q;
+  }
+  /**
+   * Deja lista la foto que recibe cada capa, al tamaño que pide la vista, y devuelve ese nivel.
+   * Al acercarse haría falta entera: mientras `afinar` la prepara por bloques, se usa la pequeña.
+   */
+  #entradas(l, v) {
+    const { foto } = this, e = encuadre(l[0].a, foto.w, foto.h), L = Math.max(e.w, e.h), vista = Math.max(this.lienzo.width, this.lienzo.height);
+    const bajo = Math.min(L, this.maximo, Math.max(2048, Math.min(4096, Math.round(vista * 1.6))));
+    if (v.nivel) { this.#construir(l, e, v.nivel, Math.min(L, v.lado)); return v.nivel; }
+    if (v.completo) { this.#construir(l, e, 'alto', Math.min(L, this.maximo), true); return 'alto'; }
+    if (L / v.paso > bajo * 1.02) { const alto = this.#ladoAlto(l, e); if (this.#faltan(l, e, 'alto', alto) < 0) return 'alto'; this.pendiente = true; }
+    this.#construir(l, e, 'bajo', bajo); return 'bajo';
+  }
+  /** Lado de las fotos intermedias en pantalla: enteras mientras quepan en la memoria de la tarjeta. */
+  #ladoAlto(l, e) { const pide = (l.length - 1) * e.w * e.h * 10.7; return Math.min(Math.max(e.w, e.h) * Math.min(1, Math.sqrt(MEMORIA_CAPAS / pide)), this.maximo); }
+  /** Pone al día qué recibe cada capa y dice desde cuál hay que rehacer, o -1 si está todo. */
+  #faltan(l, e, nivel, lado) {
+    const m = this.#mascarasDeCapa(l[0].a), { foto } = this; let clave = JSON.stringify([this.versionFoto, foto.turno, foto.limpia?.turno, this.zonas.v]);
+    const k = lado / Math.max(e.w, e.h), W = Math.max(1, Math.round(e.w * k)), H = Math.max(1, Math.round(e.h * k));
+    for (let i = 1; i < l.length; i++) {
+      const x = this.#contexto(l[i].id + nivel); clave = `${clave}|${l[i - 1].clave}`;
+      if (x.entrada !== clave || x.mascarasV !== m.v) { Object.assign(x, SIN_CALCULAR, { entrada: clave, mascarasV: m.v, sello: ++this.sellos, mascaras: { sujeto: m.sujeto, distancia: m.distancia }, focoAuto: this.focoAuto }); x.versionFoto = x.sello; x.zonas.clave = ''; }
+      clave = `s${x.sello}`;
+    }
+    // Basta con tener lista la última: las de abajo solo hacen falta para rehacerla.
+    const lista = (i) => { const x = this.#contexto(l[i].id + nivel); return !!x.foto && x.foto.turno === x.sello && x.foto.ancho === W && x.foto.alto === H; };
+    if (lista(l.length - 1)) return -1;
+    let i = l.length - 1; while (i > 1 && !lista(i - 1)) i--; return i;
+  }
+  #construir(l, e, nivel, lado, soltar = false) { for (const _ of this.#porBloques(l, e, nivel, lado, soltar)); }
+  *#porBloques(l, e, nivel, lado, soltar) {
+    const { gl } = this, n = this.#faltan(l, e, nivel, lado); if (n < 0) return;
+    const k = lado / Math.max(e.w, e.h), W = Math.max(1, Math.round(e.w * k)), H = Math.max(1, Math.round(e.h * k)), B = Math.max(W, H) <= 4096 ? 4096 : 2048;
+    for (let i = n; i < l.length; i++) {
+      const x = this.#contexto(l[i].id + nivel), antes = i > 1 && this.#contexto(l[i - 1].id + nivel), sello = x.sello, tex = this.#entera(x, W, H);
+      for (let y0 = 0; y0 < H; y0 += B) for (let x0 = 0; x0 < W; x0 += B) {
+        const d = this.#destino('bloque-capa', Math.min(B, W - x0), Math.min(B, H - y0), gl.RGBA16F), v = { paso: e.w / W, desp: [x0, y0], marco: false, trama: 0, perfil: 'capa' };
+        if (antes) this.#en(antes, () => this.#una(l[i - 1].a, d, { ...v, mezcla: l[i - 1] })); else this.#una(l[0].a, d, v);
+        this.#hacia(d); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, x0, y0, 0, 0, d.w, d.h);
+        yield;
+      }
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.generateMipmap(gl.TEXTURE_2D);
+      const { foto } = this; x.foto = { tex, ancho: W, alto: H, w: e.w, h: e.h, lado: Math.max(foto.w, foto.h), turno: sello, lineal: false, base: 1, previa: null, desdeCurva: foto.desdeCurva, aCurva: foto.aCurva, curvaASrgb: foto.curvaASrgb, fotoACurva: mulM(foto.aCurva, A_TRABAJO.srgb) };
+      if (soltar && antes?.foto) { gl.deleteTexture(antes.foto.tex); antes.foto = null; }
+    }
+    if (nivel === 'alto') { gl.deleteTexture(this.destinos['bloque-capa'].tex); delete this.destinos['bloque-capa']; }
+  }
+  /** Textura para la foto que recibe una capa, con sus versiones reducidas. */
+  #entera(x, W, H) {
+    const { gl } = this; if (x.foto?.ancho === W && x.foto.alto === H) { x.foto.turno = -1; return x.foto.tex; }
+    if (x.foto) { gl.deleteTexture(x.foto.tex); x.foto = null; }
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(W, H))) + 1, gl.RGBA16F, W, H);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE);
+    return tex;
+  }
+  /** Prepara las capas a todo su detalle, poco a poco. Devuelve true si terminó y toca volver a pintar. */
+  async afinar(a, sigue = () => true) {
+    const { foto } = this, l = pila(a); if (!foto || l.length === 1) return false;
+    const e = encuadre(l[0].a, foto.w, foto.h);
+    for (const _ of this.#porBloques(l, e, 'alto', this.#ladoAlto(l, e), false)) { this.gl.flush(); await new Promise((r) => setTimeout(r)); if (!sigue() || this.foto !== foto || this.gl.isContextLost()) return false; }
+    return true;
+  }
+  /** Olvida las capas que ya no existen. */
+  olvidarCapas(ids = []) { for (const x of [...this.enCapas.values()]) if (!ids.some((i) => x.clave.startsWith(i))) this.#soltarCapa(x); }
+  #mezcla(u, c) {
+    const { gl } = this; gl.uniform4f(u.u_mezclaCapa, c ? 1 : 0, c ? c.op / 100 : 1, c ? Math.max(0, MODOS.findIndex(([k]) => k === c.modo)) : 0, c ? Math.max(0, ZONAS_CAPA.findIndex(([k]) => k === c.zona)) : 0);
+  }
+  #desde(x, destino) { if (!x) return; const { gl } = this, W = destino?.w ?? this.lienzo.width, H = destino?.h ?? this.lienzo.height; gl.enable(gl.SCISSOR_TEST); gl.scissor(x, 0, Math.max(0, W - x), H); }
+
+  /** Una sola capa: revelado completo y, si lo lleva, el efecto de cámara. */
+  #una(a, destino, v) {
     this.#previo(a);
     this.#locales(a);
     this.#halo(a);
@@ -772,8 +853,7 @@ export class Motor {
     const { gl } = this, e = encuadre(a, this.foto.w, this.foto.h), k = (a.efecto === 'digicam' ? DIGICAM[a.modeloDigi] : efecto.corto) / Math.min(e.w, e.h);
     const w = Math.max(1, Math.round(e.w * k)), h = Math.max(1, Math.round(e.h * k));
     const baja = this.#destino('baja', w, h, gl.RGBA16F);
-    this.#foto(a, baja, { paso: 1 / k, trama: 0, marco: false });
-    const W = destino?.w ?? this.lienzo.width, H = destino?.h ?? this.lienzo.height;
+    this.#foto(a, baja, { paso: 1 / k, trama: 0, marco: false });      // la mezcla con lo de abajo se hace al ampliar
     if (corte > 0) this.#foto(a, destino, { ...v, corte: 1e9 });
     const { prog, u } = this.pEfecto, m = v.marco === false ? { x: 0, y: 0 } : this.salida(a);
     gl.useProgram(prog);
@@ -786,12 +866,12 @@ export class Motor {
     gl.uniform3fv(u.u_fondo, FONDO);
     gl.uniform1i(u.u_tipo, efecto.tipo); gl.uniform1i(u.u_trama, v.trama ?? 1); this.#perfil(u, v.perfil);
     gl.uniform1f(u.u_semilla, a.semillaFuga); gl.uniform1i(u.u_modelo, a.efecto === 'digicam' ? a.modeloDigi : PALETAS.indexOf(a.paleta));
-    this.#hacia(destino);
-    if (corte > 0) { gl.enable(gl.SCISSOR_TEST); gl.scissor(corte, 0, Math.max(0, W - corte), H); }
+    this.#textura(1, (v.mezcla && this.foto.tex) || this.vacia, u.u_foto); this.#textura(12, this.mascaras.sujeto?.tex ?? this.vacia, u.u_mascara); this.#mezcla(u, v.mezcla);
+    this.#hacia(destino); this.#desde(Math.max(corte, v.desde ?? 0, 0), destino);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
-  #perfil(u, k) { const { gl } = this, p = PERFILES[k]; gl.uniform1i(u.u_perfil, p?.n ?? 0); gl.uniformMatrix3fv(u.u_aPerfil, true, p?.m ?? PERFILES.p3.m); }
+  #perfil(u, k) { const { gl } = this, p = PERFILES[k]; gl.uniform1i(u.u_perfil, k === 'capa' ? 3 : p?.n ?? 0); gl.uniformMatrix3fv(u.u_aPerfil, true, p?.m ?? PERFILES.p3.m); }
   #capa(u, capa) {
     const { gl } = this;
     gl.uniform1i(u.u_conCapa, capa ? 1 : 0);
@@ -828,7 +908,7 @@ export class Motor {
     if (a.mezcla) gl.uniform3fv(u['u_mezcla[0]'], a.mezcla.flat().map((x) => x / 100));
   }
 
-  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null, verZona = -1, perfil = 'srgb' }) {
+  #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null, verZona = -1, perfil = 'srgb', desde = 0, mezcla = null }) {
     const { gl, foto, destinos } = this;
     const { prog, u } = this.pRevelado;
     const peli = porId(a.pelicula), p = preparadas.get(peli.id);
@@ -867,8 +947,9 @@ export class Motor {
     gl.uniform1f(u.u_intensidad, a.intensidad / 100);
     gl.uniform1f(u.u_saturacion, 1 + a.saturacion / 100);
     gl.uniform1f(u.u_halo, peli.halo * (a.halo / 100) * 0.10);
-    const lado = Math.max(foto.w, foto.h);
-    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.026 : 0.17),
+    const lado = foto.lado ?? Math.max(foto.w, foto.h);
+    if (peli.neutra) gl.uniform3f(u.u_grano, (a.granoSolo / 100) * 0.030, ((a.tamGrano / 100) * lado) / 3400, 0.18);
+    else gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.026 : 0.17),
       (peli.grano[1] * (a.tamGrano / 100) * lado) / 3400, peli.grano[2] * 0.35);
     gl.uniform1i(u.u_datos, peli.datos ? 1 : 0);
     const tablas = peli.datos ? this.#tablas(peli.id, p) : [null, null, null];
@@ -892,21 +973,20 @@ export class Motor {
       gl.uniform2fv(u.u_hombro, p.hombro);
       gl.uniform1f(u.u_papel, p.papel);
     }
-    this.#hacia(destino);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.#mezcla(u, mezcla);
+    this.#hacia(destino); this.#desde(desde, destino);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
   }
 
-  pintar(a, vista) {
-    if (this.foto) this.#revelar(activos(a), null, vista);
-  }
+  /** Pinta la foto. Devuelve true si se ve de momento con menos detalle y conviene llamar a `afinar`. */
+  pintar(a, vista) { this.pendiente = false; if (!this.foto) return false; if (this.enCapas.size) this.olvidarCapas(pila(a).map((c) => c.id)); this.#revelar(a, null, vista); return this.pendiente; }
 
   /** Versión pequeña en píxeles RGBA de 8 bits, para miniaturas e histograma. */
   miniatura(a, lado) {
-    a = activos(a);
     const { gl, foto } = this, e = encuadre(a, foto.w, foto.h);
     const paso = Math.max(e.w, e.h) / lado;
     const w = Math.max(1, Math.round(e.w / paso)), h = Math.max(1, Math.round(e.h / paso));
-    this.#revelar(a, this.#destino('mini', w, h, gl.RGBA8), { paso, marco: false });
+    this.#revelar(a, this.#destino('mini', w, h, gl.RGBA8), { paso, marco: false, nivel: 'mini', lado: lado * 1.5 });
     const datos = new Uint8ClampedArray(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, datos);
     return new ImageData(datos, w, h);
@@ -918,7 +998,6 @@ export class Motor {
    * `nitidez` ([radio, cantidad]) marca el detalle de la foto ya acabada, a su tamaño final.
    */
   async *exportar(a, bits, { escala = 1, capa, nitidez, perfil = 'srgb' } = {}) {
-    a = activos(a);
     const { gl } = this, m = this.salida(a), W = Math.max(1, Math.round(m.W * escala)), H = Math.max(1, Math.round(m.H * escala));
     const lado = bits === 16 ? 1024 : 2048, M = nitidez ? 3 : 0;      // con nitidez, cada bloque lee un poco de sus vecinos
     for (let y = 0; y < H; y += lado) {
@@ -927,16 +1006,18 @@ export class Motor {
         const d = this.#destino('bloque', w, h, bits === 16 ? gl.RGBA32F : gl.RGBA8);
         if (nitidez) {
           const b = this.#destino('bloque-ancho', w + 2 * M, h + 2 * M, bits === 16 ? gl.RGBA32F : gl.RGBA16F), { prog, u } = (this.pSalida ??= this.#programa(SALIDA));
-          this.#revelar(a, b, { paso: 1 / escala, desp: [x - M, y - M], trama: 0, perfil, capa: capa?.(x - M, y - M, b.w, b.h, escala) });
+          this.#revelar(a, b, { paso: 1 / escala, desp: [x - M, y - M], trama: 0, completo: true, perfil, capa: capa?.(x - M, y - M, b.w, b.h, escala) });
           gl.useProgram(prog); this.#textura(0, b.tex, u.u_foto); gl.uniform4i(u.u_limites, Math.max(0, M - x), Math.max(0, M - y), Math.min(b.w, W - x + M) - 1, Math.min(b.h, H - y + M) - 1);
           gl.uniform2i(u.u_margen, M, M); gl.uniform2i(u.u_sitio, x, y); gl.uniform2f(u.u_nit, ...nitidez); gl.uniform1i(u.u_trama, bits === 16 ? 0 : 1); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3);
-        } else this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], perfil, trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
+        } else this.#revelar(a, d, { paso: 1 / escala, desp: [x, y], completo: true, perfil, trama: bits === 16 ? 0 : 1, capa: capa?.(x, y, w, h, escala) });
         const datos = bits === 16 ? new Float32Array(w * h * 4) : new Uint8ClampedArray(w * h * 4);
         gl.readPixels(0, 0, w, h, gl.RGBA, bits === 16 ? gl.FLOAT : gl.UNSIGNED_BYTE, datos);
         yield { x, y, w, h, datos, W, H };
         await new Promise((r) => setTimeout(r));   // deja respirar a la interfaz
       }
     }
+    for (const x of this.enCapas.values()) { const d = x.destinos.capa; if (d) { gl.deleteTexture(d.tex); delete x.destinos.capa; } }
+    this.#soltarNivel('alto');
     for (const n of ['bloque', 'bloque-ancho', 'capa']) if (this.destinos[n]) { gl.deleteTexture(this.destinos[n].tex); delete this.destinos[n]; }
   }
 }

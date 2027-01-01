@@ -1,9 +1,10 @@
 // Preajustes: revelados completos con un toque. Los de fábrica, los guardados por quien usa la app y los importados.
 import { AJUSTES } from './motor/motor.js';
+import { listar as capasDe } from './motor/capas.js';
 import * as almacen from './almacen.js';
 
 /** Lo que pertenece a cada foto y un preajuste no toca. */
-const DE_LA_FOTO = ['exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'zonas', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'centroArco', 'pausa'];
+const DE_LA_FOTO = ['capas', 'capa', 'exposicion', 'temperatura', 'tinte', 'ruidoLuz', 'ruidoColor', 'ruidoIA', 'ruidoMedio', 'giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente', 'caras', 'trazos', 'zonas', 'manchas', 'pielRef', 'textos', 'rotulo', 'foco', 'piel', 'ojos', 'cejas', 'labios', 'colorLabios', 'reluz', 'centroLente', 'centroVidrio', 'centroArco', 'pausa'];
 const LUZ = ['exposicion', 'temperatura', 'tinte'];
 export const LOOK = Object.keys(AJUSTES).filter((k) => !DE_LA_FOTO.includes(k));
 /** Ajustes de la foto con el aspecto del preajuste. */
@@ -36,7 +37,8 @@ const a64 = (u) => { const b = new Uint8Array(u.buffer, u.byteOffset, u.byteLeng
 const de64 = (t) => new Uint16Array(Uint8Array.from(atob(t), (c) => c.charCodeAt(0)).buffer);
 export async function guardarLut(id, { n, d }) { const l = await almacen.cargar('luts', {}); l[id] = { n, d: a64(d) }; almacen.guardar('luts'); }
 /** Pone en el motor la tabla que necesiten estos ajustes. */
-export async function tenerLut(motor, a) {
+export async function tenerLut(motor, a) { let si = false; for (const c of capasDe(a)) si = (await tenerUna(motor, c.a)) || si; return si; }
+async function tenerUna(motor, a) {
   if (!a.lut || motor.luts.has(a.lut)) return false; const q = (await almacen.cargar('luts', {}))[a.lut]; if (!q) return false; motor.ponerLut(a.lut, q.n, de64(q.d)); return true;
 }
 

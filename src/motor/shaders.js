@@ -33,9 +33,34 @@ uniform mat3 u_aPerfil;
 vec3 aPerfil(vec3 y, vec3 fuera) {
   if (u_perfil == 0) return y;
   vec3 l = clamp(y, 0.0, 1.0); l = mix(l / 12.92, pow((l + 0.055) / 1.055, vec3(2.4)), step(0.04045, l));
+  if (u_perfil == 3) return l + fuera;           // para la capa siguiente: luz sin recortar
   l = max(u_aPerfil * (l + fuera), 0.0);
   return u_perfil == 1 ? codificar(l) : pow(min(l, 1.0), vec3(256.0 / 563.0));
 }
+`;
+
+// Mezcla de una capa con lo que tiene debajo, en tonos visibles.
+const MEZCLA = `
+uniform vec4 u_mezclaCapa;   // si hay algo debajo, opacidad, modo y zona (todo, sujeto, fondo)
+float luzVista(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 conLuz(vec3 c, float l) {        // cambia la luz sin salirse del color posible
+  c += l - luzVista(c); float a = min(c.r, min(c.g, c.b)), b = max(c.r, max(c.g, c.b));
+  if (a < 0.0) c = l + (c - l) * l / max(l - a, 1e-4);
+  if (b > 1.0) c = l + (c - l) * (1.0 - l) / max(b - l, 1e-4);
+  return c;
+}
+vec3 mezclar(vec3 p, vec3 y, int modo) {
+  if (modo == 1) return max(p, y);
+  if (modo == 2) return min(p, y);
+  if (modo == 3) return 1.0 - (1.0 - p) * (1.0 - y);
+  if (modo == 4) return p * y;
+  if (modo == 5) return mix(2.0 * p * y, 1.0 - 2.0 * (1.0 - p) * (1.0 - y), step(0.5, p));
+  if (modo == 6) return mix(p - (1.0 - 2.0 * y) * p * (1.0 - p), p + (2.0 * y - 1.0) * (sqrt(p) - p), step(0.5, y));
+  if (modo == 7) return conLuz(y, luzVista(p));
+  if (modo == 8) return conLuz(p, luzVista(y));
+  return y;
+}
+float pesoCapa(float sujeto) { return u_mezclaCapa.y * (u_mezclaCapa.w < 0.5 ? 1.0 : u_mezclaCapa.w < 1.5 ? sujeto : 1.0 - sujeto); }
 `;
 
 export const COMUN = `#version 300 es
@@ -77,11 +102,13 @@ vec3 curva(vec3 x) {
   return x * (1.0 + x / W2) / (1.0 + x);
 }
 
+// Una capa recibe la foto acabada de la anterior, que puede llegar más pequeña de lo que mide.
+float finura() { return float(textureSize(u_foto, 0).x) / u_tamF.x; }
 float g_det = 0.0;         // detalle fino del punto leído: viaja en el alfa de la foto, ver DETALLE
 // Lectura de la foto. Al reducir promedia cuatro muestras, para que no parpadee ni se vea blanda.
 vec3 muestra(vec2 s, float paso) {
   vec2 uv = s / u_tamF;
-  if (paso <= 1.0) {
+  if (paso * finura() <= 1.0) {
     if (!u_remuestra) { vec4 t = textureLod(u_foto, uv, 0.0); g_det = t.a; return t.rgb; }
     // Catmull-Rom en cinco lecturas: gira sin emborronar
     vec2 c = floor(s - 0.5) + 0.5, f = s - c;
@@ -93,7 +120,7 @@ vec3 muestra(vec2 s, float paso) {
     q /= w12.x * (w12.y + w0.y + w3.y) + (w0.x + w3.x) * w12.y; g_det = q.a;
     return max(q.rgb, 0.0);
   }
-  float lod = max(0.0, log2(paso) - 1.0);
+  float lod = max(0.0, log2(paso * finura()) - 1.0);
   vec2 a = paso * vec2(0.125, 0.375) / u_tamF;
   vec2 b = paso * vec2(0.375, -0.125) / u_tamF;
   vec4 m = 0.25 * (textureLod(u_foto, uv + a, lod) + textureLod(u_foto, uv - a, lod) + textureLod(u_foto, uv + b, lod) + textureLod(u_foto, uv - b, lod));
@@ -228,7 +255,7 @@ uniform float u_paso;      // píxeles de foto por píxel de salida
 uniform float u_alto;      // > 0: invierte el eje vertical (pantalla)
 uniform float u_corte;     // a la izquierda se ve el original
 uniform vec3 u_fondo;
-${PERFIL}
+${PERFIL}${MEZCLA}
 uniform mat3 u_curvaASrgb;
 uniform int u_trama;       // 1: difumina el paso a 8 bits
 
@@ -410,7 +437,7 @@ void main() {
   vec4 capa = u_conCapa ? texelFetch(u_capa, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
   if (px.x < 0.0 || px.y < 0.0 || px.x >= u_tam.x || px.y >= u_tam.y) { sale = vec4(aPerfil(u_fondo * (1.0 - capa.a) + capa.rgb, vec3(0.0)), 1.0); return; }
 
-  if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(aPerfil(u_fondo, vec3(0.0)), 1.0); return; } }
+  if (u_limita) { vec2 s = fuente(px); if (s.x < 0.0 || s.y < 0.0 || s.x > u_tamF.x || s.y > u_tamF.y) { sale = vec4(aPerfil(u_fondo, vec3(0.0)), 0.0); return; } }
   vec3 y;
   if (f.x >= u_corte) {
     vec3 x = u_conOptica ? ajustada(texelFetch(u_cruda, ivec2(gl_FragCoord.xy), 0).rgb) : escena(px, u_paso);
@@ -446,6 +473,8 @@ void main() {
     else { vec3 f = u_datos ? peliculaDatos(x * u_negativo.x, px) : pelicula(x * u_negativo.x, px); if (u_velo.w != 0.0) f = caracter(f); y = mix(limpia, f, u_intensidad); }
     if (u_saturacion != 1.0 || u_conMezcla || u_conColor) y = saturar(y, u_saturacion);
     y = codificar(y);
+    // Grano sin película: más vivo en los medios tonos, como en una copia.
+    if (u_neutra && u_grano.x > 0.0) { float l = dot(y, vec3(0.2126, 0.7152, 0.0722)); y = clamp(y - grano(px) * (0.30 + 2.8 * l * (1.0 - l)), 0.0, 1.0); }
     if (u_conTono) {
       vec3 t = (y * 1023.0 + 0.5) / 1024.0;
       y = vec3(texture(u_tono, vec2(t.r, 0.5)).r, texture(u_tono, vec2(t.g, 0.5)).g, texture(u_tono, vec2(t.b, 0.5)).b);
@@ -454,6 +483,11 @@ void main() {
       if (abs(n - l) > 1e-4) { y = l > 1e-4 ? y * (n / l) : vec3(n); float m = max(y.r, max(y.g, y.b)); if (m > 1.0) y = n + (y - n) * min(1.0, (1.0 - n) / max(m - n, 1e-4)); }
     }
     if (u_conLut) { float n = float(textureSize(u_lut, 0).x); y = mix(y, texture(u_lut, (clamp(y, 0.0, 1.0) * (n - 1.0) + 0.5) / n).rgb, u_fuerzaLut); }
+    if (u_mezclaCapa.x > 0.0) {
+      vec3 q = leer(px, u_paso); if (u_limita && g_det < 0.5) { sale = vec4(aPerfil(u_fondo, vec3(0.0)), 0.0); return; }
+      vec3 p = codificar(q); float m = pesoCapa(texture(u_mascara, px / u_tam).r);
+      y = mix(p, mezclar(p, y, int(u_mezclaCapa.z)), m); fuera = mix(q - clamp(q, 0.0, 1.0), fuera, m);
+    }
   } else {
     vec3 foto = leer(px, u_paso);
     y = codificar(u_lineal ? aPantalla(aEscena(foto)) : u_curvaASrgb * u_fotoACurva * foto);
@@ -474,13 +508,19 @@ void main() {
   sale = vec4(aPerfil(y * (1.0 - capa.a) + capa.rgb, fuera * (1.0 - capa.a)), 1.0);
 }`;
 
+// Máscara del archivo vista a través del encuadre.
+export const MASCARA = `${COMUN}
+uniform float u_paso;
+out vec4 sale;
+void main() { sale = texture(u_mascara, enArchivo(gl_FragCoord.xy * u_paso)); }`;
+
 // ---- Zonas: luz, su cuadrado y el canal más oscuro, a tamaño de rejilla. También sirve de cuentagotas ----
 export const REJILLA = `${COMUN}
 uniform vec2 u_rejilla, u_punto;
 uniform int u_modo;        // 0: rejilla; 1: color reducido; 2: luz y tinte de un punto
 out vec4 sale;
 void main() {
-  vec2 uv = u_modo == 2 ? u_punto : gl_FragCoord.xy / u_rejilla, a = 0.25 / u_rejilla; float lod = max(0.0, log2(u_tamF.x / u_rejilla.x) - 1.0);
+  vec2 uv = u_modo == 2 ? u_punto : gl_FragCoord.xy / u_rejilla, a = 0.25 / u_rejilla; float lod = max(0.0, log2(float(textureSize(u_foto, 0).x) / u_rejilla.x) - 1.0);
   vec3 x = aEscena(0.25 * (textureLod(u_foto, uv + a, lod).rgb + textureLod(u_foto, uv - a, lod).rgb + textureLod(u_foto, uv + vec2(a.x, -a.y), lod).rgb + textureLod(u_foto, uv + vec2(-a.x, a.y), lod).rgb));
   float l = dot(x, LUMA), v = luzDe(l);
   if (u_modo == 1) sale = vec4(x, 1.0);
@@ -660,7 +700,8 @@ uniform sampler2D u_baja, u_capa;
 uniform vec2 u_tam, u_origen, u_desp, u_tamB;
 uniform float u_paso, u_alto, u_fuerza;
 uniform vec3 u_fondo;
-${PERFIL}
+${PERFIL}${MEZCLA}
+uniform sampler2D u_foto, u_mascara;
 uniform bool u_conCapa;
 uniform int u_tipo, u_trama, u_modelo;
 uniform float u_semilla;
@@ -753,6 +794,7 @@ void main() {
     vec2 p = px / u_tam * u_tamB;
     vec3 e = u_tipo == 1 ? vhs(p) : u_tipo == 2 ? super8(p) : u_tipo == 3 ? digicam(p) : termica(p);
     y = clamp(mix(B(p), e, u_fuerza), 0.0, 1.0);
+    if (u_mezclaCapa.x > 0.0) { vec2 uv = px / u_tam; vec3 q = codificar(texture(u_foto, uv).rgb); y = mix(q, mezclar(q, y, int(u_mezclaCapa.z)), pesoCapa(texture(u_mascara, uv).r)); }
     if (u_trama == 1) { uvec3 r = pcg(uvec3(uvec2(px * 8.0 + 32.0), 5u)), q = pcg(r); y += (vec3(r) - vec3(q)) / 4294967295.0 / 255.0; }
   }
   sale = vec4(aPerfil(y * (1.0 - capa.a) + capa.rgb, vec3(0.0)), 1.0);
