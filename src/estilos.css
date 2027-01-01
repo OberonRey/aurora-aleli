@@ -704,3 +704,9 @@ body.solo { grid-template-rows: 0 minmax(0, 1fr); background: #0f0f0f; }
   .en-barra .opcion { padding: 0 6px; }
 }
 @media (max-width: 1180px) { .formas button { font-size: 11px; } }
+@media (max-width: 1010px) {
+  .barra { padding: 0 6px; } .barra, .herramientas { gap: 3px; }
+  .salas button { padding: 0 4px; font-size: 12.5px; } .salas button[aria-selected="true"]::after { left: 4px; right: 4px; }
+  .herramientas .boton:not(.icono) { padding: 0 6px; }
+  .barra .boton.icono { width: 28px; }
+}

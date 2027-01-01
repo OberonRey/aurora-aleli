@@ -186,3 +186,4 @@
 
 /* Botón que cambia de tema */
 .cambia-tema { flex: none; }
+[data-tema="retro"] .pliegos canvas { box-shadow: 0 0 0 1px #8fabe0; }
