@@ -21,6 +21,23 @@ const decodificados = new Map();
 /** Sonido de un archivo, o null si no tiene. */
 export function decodificar(url) { if (!decodificados.has(url)) decodificados.set(url, (async () => { const r = await fetch(url); if (r.status === 413) throw new Error('El archivo es demasiado grande para leer su sonido.'); if (!r.ok) throw new Error('No se encuentra el archivo de sonido.'); const d = await r.arrayBuffer(); try { return await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(d); } catch { return null; } })()); decodificados.get(url).catch(() => decodificados.delete(url)); return decodificados.get(url); }
 export const mono = (b) => { const a = b.getChannelData(0), o = new Float32Array(a.length), c = b.numberOfChannels > 1 ? b.getChannelData(1) : a; for (let i = 0; i < a.length; i++) o[i] = (a[i] + c[i]) / 2; return o; };
+/**
+ * Alarga o encoge un sonido sin cambiar su tono: repite u omite trocitos de 50 ms, encajando cada uno donde la onda sigue igual.
+ * `canales` son señales de la misma longitud; `vel` 2 deja la mitad de duración.
+ */
+export function estirar(canales, vel, hz) {
+  const n = canales[0].length, V = 2 * Math.round(hz * 0.025), Hs = V / 2, B = Math.round(hz * 0.012), N = Math.max(1, Math.round(n / vel)), sale = canales.map(() => new Float32Array(N + V)), ven = Float32Array.from({ length: V }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / V)), x = canales[0]; let antes = -Hs;
+  for (let o = 0; o < N; o += Hs) {
+    const p = Math.round(o * vel), sigue = antes + Hs; let mejor = 0; if (o && sigue + Hs < n) { let alto = -Infinity; const prueba = (d) => { const a = p + d; if (a < 0 || a + Hs >= n) return; let s = 0, e = 1e-9; for (let i = 0; i < Hs; i += 6) { s += x[a + i] * x[sigue + i]; e += x[a + i] ** 2; } s /= Math.sqrt(e); if (s > alto) { alto = s; mejor = d; } }; for (let d = -B; d <= B; d += 4) prueba(d); const c = mejor; for (let d = c - 3; d <= c + 3; d++) prueba(d); }
+    const a = p + mejor; canales.forEach((c, k) => { for (let i = 0; i < V; i++) { const s = c[a + i]; if (s) sale[k][o + i] += s * (o ? ven[i] : i < Hs ? 1 : ven[i]); } }); antes = a;
+  } return sale.map((s) => s.subarray(0, N));
+}
+const estirados = new Map();
+/** El trozo de sonido de un clip a otra velocidad, ya con la duración del clip. */
+export function aRitmo(b, id, ini, dur, vel) {
+  if (!b) return null; const k = `${id} ${ini} ${dur} ${vel}`; let s = estirados.get(k); if (s) return s; const hz = b.sampleRate, a = Math.round(ini * hz), l = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i).slice(a, a + Math.ceil(dur * vel * hz))); if (!l[0].length) return null;
+  const e = estirar(l, vel, hz); s = new AudioBuffer({ length: e[0].length, numberOfChannels: e.length, sampleRate: hz }); e.forEach((c, i) => s.copyToChannel(c, i)); estirados.set(k, s); if (estirados.size > 12) estirados.delete(estirados.keys().next().value); return s;
+}
 /** Conecta las piezas de sonido a un contexto. `piezas`: { buffer, en, desde, dur, vol, entra, sale }. */
 export function conectar(ctx, piezas, t0 = 0, cuando = ctx.currentTime) {
   const nodos = []; for (const p of piezas) { const fin = p.en + p.dur; if (fin <= t0 || !p.buffer) continue; const s = ctx.createBufferSource(), g = ctx.createGain(), salto = Math.max(0, t0 - p.en), a = cuando + Math.max(0, p.en - t0), queda = p.dur - salto; s.buffer = p.buffer; s.loop = !!p.bucle; const vol = (t) => p.vol * Math.min(1, p.entra ? t / p.entra : 1, p.sale ? Math.max(0, p.dur - t) / p.sale : 1);

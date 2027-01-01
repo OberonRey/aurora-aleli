@@ -6,7 +6,7 @@ import { CORTES, ambos, conAlfa, frena, lim, movimiento, sombra, suave, valores 
 const medida = (im) => ({ width: im.videoWidth || im.width, height: im.videoHeight || im.height });
 const fondos = new WeakMap();
 /** Versión pequeña y desenfocada, para rellenar detrás de una foto que se ve entera. */
-function borrosa(im) { const v = im instanceof Object && 'videoWidth' in im, y = !v && fondos.get(im); if (y) return y; const m = medida(im), k = 40 / Math.max(m.width, m.height), l = new OffscreenCanvas(Math.max(2, Math.round(m.width * k)), Math.max(2, Math.round(m.height * k))), g = l.getContext('2d'); g.imageSmoothingQuality = 'high'; g.filter = 'blur(2px)'; g.drawImage(im, -2, -2, l.width + 4, l.height + 4); if (!v) fondos.set(im, l); return l; }
+function borrosa(im) { const v = im instanceof Object && ('videoWidth' in im || im.vivo), y = !v && fondos.get(im); if (y) return y; const m = medida(im), k = 40 / Math.max(m.width, m.height), l = new OffscreenCanvas(Math.max(2, Math.round(m.width * k)), Math.max(2, Math.round(m.height * k))), g = l.getContext('2d'); g.imageSmoothingQuality = 'high'; g.filter = 'blur(2px)'; g.drawImage(im, -2, -2, l.width + 4, l.height + 4); if (!v) fondos.set(im, l); return l; }
 /** Pinta el clip `q` en una caja: la llena o se ve entero, con un acercamiento extra. */
 function llena(c, q, x, y, w, h, { z = 1, dx = 0, dy = 0, solo } = {}) {
   const im = solo ?? q?.im; if (!im) { c.fillStyle = '#2a2a2a'; c.fillRect(x, y, w, h); return; }

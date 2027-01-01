@@ -543,7 +543,7 @@ body.con-subs .sala { grid-row: 3; }
 .sala-video > .lateral { padding: 0; gap: 0; overflow: hidden; border-color: #111; }
 .sala-video .centro:fullscreen { background: #000; }
 .vacio.encima { background: var(--mesa); min-height: 0; }
-.nombre { width: 190px !important; border-color: transparent; background: none; font-weight: 600; }
+.nombre { width: 168px !important; flex: 0 1 168px; border-color: transparent; background: none; font-weight: 600; }
 .nombre:hover { border-color: var(--riel); }
 .pestanas { flex: none; display: flex; height: 38px; padding: 0 6px; border-bottom: 1px solid #111; }
 .pestanas button { position: relative; flex: 1; padding: 0 6px; border: 0; background: none; color: var(--suave); font: 13px/1 var(--ui); cursor: pointer; }
