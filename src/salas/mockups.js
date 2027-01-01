@@ -117,7 +117,7 @@ export const olvidarImagenes = () => cache.clear();
 
 export async function montar(raiz, barra, { avisar }) {
   const guardado = await almacen.cargar('mockups', {}), o = Object.assign(guardado, { ...INICIO, ...guardado });
-  const lienzo = el('canvas'), centro = el('div', { className: 'centro lienzo-escena' }, lienzo), panel = el('aside', { className: 'lateral derecha' }), escenas = el('div', { className: 'escenas' }); escenas.setAttribute('role', 'radiogroup'); escenas.setAttribute('aria-label', 'Escena');
+  const lienzo = el('canvas'), centro = el('div', { className: 'centro lienzo-escena' }, lienzo), panel = el('aside', { className: 'lateral derecha compacto' }), escenas = el('div', { className: 'escenas' }); escenas.setAttribute('role', 'radiogroup'); escenas.setAttribute('aria-label', 'Escena');
   raiz.classList.add('mockups'); raiz.append(el('div', { className: 'centro' }, centro, escenas), panel);
   const elegir = async () => { const l = await elegirFotos({ varias: ESCENAS[o.escena].fotos > 1, titulo: ESCENAS[o.escena].fotos > 1 ? `Elige hasta ${ESCENAS[o.escena].fotos} fotos` : 'Elige una foto' }); if (l.length) { o.fotos = l.map((x) => x.id).slice(0, 5); guarda(); minis(); } };
   const bElegir = el('button', { type: 'button', className: 'boton', textContent: 'Elegir foto', onclick: () => elegir().catch((e) => avisar(String(e?.message ?? e))) }), nota = el('span', { className: 'nota' });

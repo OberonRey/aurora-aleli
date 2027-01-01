@@ -29,7 +29,7 @@ export async function montar(raiz, barra, { avisar }) {
 
   // ---- Armazón ----
   const listado = el('div', { className: 'lista' }), izq = el('aside', { className: 'lateral' }, el('h3', { textContent: 'Publicaciones' }), listado, b('Nueva publicación', () => { D.lista.unshift(nueva()); D.actual = 0; cambia(); }, { className: 'boton borde' }));
-  const escena = el('div', { className: 'escena-movil' }), laminas = el('div', { className: 'escenas laminas' }), panel = el('aside', { className: 'lateral derecha' }); laminas.setAttribute('role', 'listbox'); laminas.setAttribute('aria-label', 'Láminas, en orden');
+  const escena = el('div', { className: 'escena-movil' }), laminas = el('div', { className: 'escenas laminas' }), panel = el('aside', { className: 'lateral derecha compacto' }); laminas.setAttribute('role', 'listbox'); laminas.setAttribute('aria-label', 'Láminas, en orden');
   raiz.classList.add('publicacion'); raiz.append(izq, el('div', { className: 'centro' }, escena, laminas), panel);
   const ver = opciones('', [['publicacion', 'Publicación'], ['historia', 'Historia'], ['perfil', 'Perfil']], (v) => { vista = v; ed.elegir(null); ver.poner(v); telefono(); lado(); }); ver.poner(vista); ver.caja.classList.add('en-barra');
   const movil = el('select', { className: 'campo', onchange: () => { D.movil = movil.value; almacen.guardar('publicaciones'); telefono(); } }, ...Object.entries(MOVILES).map(([k, [t]]) => new Option(t, k))); movil.setAttribute('aria-label', 'Teléfono'); movil.value = D.movil;

@@ -1,7 +1,7 @@
 // Calendario de trabajo: sesiones, entregas y avance. Todo se guarda en este PC.
 import * as nativo from '../nativo.js';
 import * as almacen from '../almacen.js';
-import { el, opciones } from '../controles.js';
+import { el, icono, opciones } from '../controles.js';
 
 const DIA = 864e5, dos = (n) => String(n).padStart(2, '0'), iso = (d) => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`, de = (s) => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
 const dias = (a, b) => Math.round((de(b) - de(a)) / DIA), TIPOS = ['Boda', 'Retrato', 'Familia', 'Evento', 'Producto', 'Editorial', 'Personal', 'Otro'], COLORES = ['#d98a5b', '#7fa8d6', '#8dbb83', '#c78ac0', '#d9b756', '#6fbcb6'];
@@ -27,9 +27,10 @@ export function aIcs(ps, ahora = new Date()) {
 export async function montar(raiz, barra, { avisar }) {
   const datos = await almacen.cargar('calendario', { proyectos: [] }); let mes = iso(new Date()).slice(0, 7), abierto = null; const hoy = () => iso(new Date());
   const b = (t, f, c = 'boton', x = {}) => el('button', { type: 'button', className: c, textContent: t, onclick: f, ...x });
-  const titulo = el('h2', { className: 'mes' }), reja = el('div', { className: 'mes-reja' }), panel = el('aside', { className: 'lateral derecha' }); raiz.classList.add('con-panel', 'calendario'); raiz.append(el('div', { className: 'centro' }, el('div', { className: 'semana' }, ...['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'].map((d) => el('span', { textContent: d }))), reja), panel);
+  const titulo = el('h2', { className: 'mes' }), reja = el('div', { className: 'mes-reja' }), panel = el('aside', { className: 'lateral derecha compacto' }); raiz.classList.add('con-panel', 'calendario'); raiz.append(el('div', { className: 'centro' }, el('div', { className: 'semana' }, ...['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'].map((d) => el('span', { textContent: d }))), reja), panel);
   const mueve = (d) => { const [a, m] = mes.split('-').map(Number), n = new Date(a, m - 1 + d, 1); mes = iso(n).slice(0, 7); pinta(); };
-  barra.append(b('‹', () => mueve(-1), 'boton icono', { ariaLabel: 'Mes anterior' }), titulo, b('›', () => mueve(1), 'boton icono', { ariaLabel: 'Mes siguiente' }), b('Hoy', () => { mes = hoy().slice(0, 7); pinta(); }), el('span', { className: 'hueco-flexible' }), b('Exportar calendario', async () => { if (!datos.proyectos.length) return avisar('Aún no hay proyectos.'); try { if (await nativo.guardarComo('Aurora Aleli.ics', async () => new Blob([aIcs(datos.proyectos)], { type: 'text/calendar' }))) avisar('Calendario guardado. Ábrelo con Google Calendar, Outlook o tu móvil.'); } catch (e) { avisar(String(e?.message ?? e)); } }), b('Proyecto nuevo', () => nuevo(), 'boton principal'));
+  const flecha = (d, n, t) => { const q = b('', () => mueve(n), 'boton icono', { ariaLabel: t, title: t }); q.append(icono(d)); return q; };
+  barra.append(flecha('M12 5 7 10l5 5', -1, 'Mes anterior'), titulo, flecha('m8 5 5 5-5 5', 1, 'Mes siguiente'), b('Hoy', () => { mes = hoy().slice(0, 7); pinta(); }), el('span', { className: 'hueco-flexible' }), b('Exportar calendario', async () => { if (!datos.proyectos.length) return avisar('Aún no hay proyectos.'); try { if (await nativo.guardarComo('Aurora Aleli.ics', async () => new Blob([aIcs(datos.proyectos)], { type: 'text/calendar' }))) avisar('Calendario guardado. Ábrelo con Google Calendar, Outlook o tu móvil.'); } catch (e) { avisar(String(e?.message ?? e)); } }), b('Proyecto nuevo', () => nuevo(), 'boton principal'));
   const guarda = () => { almacen.guardar('calendario'); pinta(); };
   const nuevo = (sesion = hoy()) => { const p = { id: Date.now().toString(36), nombre: '', cliente: '', tipo: 'Retrato', color: COLORES[datos.proyectos.length % COLORES.length], sesion, hora: '', horas: 2, lugar: '', entrega: iso(new Date(de(sesion).getTime() + 14.5 * DIA)), total: 0, hechas: 0, entregado: false, notas: '', tomas: '' }; datos.proyectos.push(p); abierto = p.id; guarda(); lado(); panel.querySelector('input').focus(); };
 
