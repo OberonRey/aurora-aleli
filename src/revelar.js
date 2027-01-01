@@ -45,7 +45,7 @@ const TABS = [
 ];
 let pestana = 'pelicula', herramienta = null;      // herramienta: { tipo, zona, borra }
 const bTabs = TABS.map(([id, texto, d]) => {
-  const b = el('button', { type: 'button', onclick: () => irA(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `hoja-${id}`);
+  const b = el('button', { type: 'button', onclick: () => irA(id) }); b.dataset.id = id; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', `hoja-${id}`);
   b.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${d}"/></svg>`; b.append(texto); $('riel').append(b); return [id, b];
 });
 $('riel').addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = bTabs.findIndex(([k]) => k === pestana), q = bTabs[(i + d + bTabs.length) % bTabs.length]; irA(q[0]); q[1].focus(); });
@@ -94,7 +94,7 @@ function dibujar() {
   motor.pintar(a, { paso: 1 / vista.zoom, desp: origen, corte: vista.antes ? 1e9 : vista.dividir ? cx : -1, avisos: vista.avisos && !vista.antes });
   pintarSobre(a, m, cx);
   corte.hidden = !vista.dividir || vista.antes;
-  corte.style.left = `${vista.corte * 100}%`; corte.setAttribute('aria-valuenow', Math.round(vista.corte * 100));
+  corte.style.left = `${lienzo.offsetLeft + vista.corte * lienzo.clientWidth}px`; corte.setAttribute('aria-valuenow', Math.round(vista.corte * 100));
   $('zoom').textContent = `${Math.round(vista.zoom * 100)} %`;
 }
 new ResizeObserver(([e]) => {
@@ -681,7 +681,7 @@ $('ajustar').onclick = entera; $('cien').onclick = () => acercar(1);
 
 const moverCorte = (v) => { vista.corte = Math.min(1, Math.max(0, v)); pedir(); };
 corte.addEventListener('pointerdown', (e) => corte.setPointerCapture(e.pointerId));
-corte.addEventListener('pointermove', (e) => { if (!corte.hasPointerCapture(e.pointerId)) return; const r = mesa.getBoundingClientRect(); moverCorte((e.clientX - r.left) / r.width); });
+corte.addEventListener('pointermove', (e) => { if (!corte.hasPointerCapture(e.pointerId)) return; const r = lienzo.getBoundingClientRect(); moverCorte((e.clientX - r.left) / r.width); });
 corte.addEventListener('keydown', (e) => { const d = { ArrowLeft: -0.02, ArrowRight: 0.02 }[e.key]; if (d) moverCorte(vista.corte + d); });
 const verAntes = (si) => { if (vista.antes !== si) { vista.antes = si; $('antes').setAttribute('aria-pressed', si); pedir(); } };
 const bAntes = $('antes');

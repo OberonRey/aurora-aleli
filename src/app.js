@@ -67,11 +67,11 @@ document.addEventListener('keydown', (e) => {
 });
 /** Tema de la interfaz: «oscuro» o «retro». Solo cambia los mandos; la foto siempre se ve sobre un gris neutro. */
 function ponerTema(t) {
-  const retro = t === 'retro'; if (retro) document.documentElement.dataset.tema = 'retro'; else delete document.documentElement.dataset.tema;
+  const retro = t !== 'oscuro'; if (retro) document.documentElement.dataset.tema = 'retro'; else delete document.documentElement.dataset.tema;
   document.querySelector('meta[name="color-scheme"]').content = retro ? 'light' : 'dark'; ponerFondo(retro ? 0x6f / 255 : 0.09);
   $('tema').title = $('tema').ariaLabel = retro ? 'Cambiar al tema oscuro' : 'Cambiar al tema retro';
 }
-$('tema').onclick = async () => { const p = await cargar('preferencias', {}); p.tema = p.tema === 'retro' ? 'oscuro' : 'retro'; ponerTema(p.tema); guardar('preferencias'); dispatchEvent(new Event('resize')); };
+$('tema').onclick = async () => { const p = await cargar('preferencias', {}); p.tema = p.tema === 'oscuro' ? 'retro' : 'oscuro'; ponerTema(p.tema); guardar('preferencias'); dispatchEvent(new Event('resize')); };
 let dentro = 0;
 const conArchivos = (e) => !nativo.esPrograma && e.dataTransfer?.types.includes('Files');
 addEventListener('dragenter', (e) => { if (conArchivos(e)) { dentro++; document.body.classList.add('suelta'); } });
