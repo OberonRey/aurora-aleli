@@ -255,27 +255,33 @@ vec3 aPantalla(vec3 x) { return u_curvaASrgb * curva(max(u_trabajoACurva * x, 0.
 
 vec3 softplus(vec3 x) { return mix(log(1.0 + exp(min(x, 30.0))), x, step(30.0, x)); }
 
-// Cristales dispersos: cada celda deja una mancha en un punto al azar. Sin rejilla visible.
+// Granos de plata: dos por celda, en un punto al azar y de tamaño desigual, así que unos se agrupan y otros dejan huecos.
+// El tono es común a las tres capas; el color de cada una apenas asoma, como en una copia. Un tono por capa parece ruido de sensor.
 vec4 cristales(vec2 p, uint semilla) {
   ivec2 c = ivec2(floor(p));
   vec4 s = vec4(0.0);
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     ivec2 q = c + ivec2(i, j);
     uvec3 a = pcg(uvec3(uvec2(q + 65536), semilla));
-    uvec3 b = pcg(a);
-    vec2 d = p - vec2(q) - vec2(a.xy) / 4294967295.0;
-    float k = exp(-4.0 * dot(d, d));
-    s += k * (vec4(vec3(b), float(a.z)) / 2147483647.5 - 1.0);
+    for (int n = 0; n < 2; n++) {
+      uvec3 b = pcg(a + uint(n));
+      vec2 d = p - vec2(q) - vec2(a.xy) / 4294967295.0;
+      float u = float(a.z) / 4294967295.0, r = mix(0.62, 1.0, u), k = max(1.0 - dot(d, d) / (r * r), 0.0);
+      // Los granos grandes pesan menos: si no, mandarían las manchas.
+      s += k * k * (1.20 - 0.35 * r) * (vec4(vec3(b), float((b.x ^ (b.y << 7)) >> 1) * 2.0) / 2147483647.5 - 1.0);
+      a = pcg(b + 71u);
+    }
   }
-  return s * 2.76;
+  return s * 1.62;
 }
 vec3 grano(vec2 px) {
   float celda = max(u_grano.y, u_paso);
   float fuerza = u_grano.x * u_grano.y / celda;    // al alejarse, el grano se promedia
-  vec4 n = 0.82 * cristales(px / celda, 7u);
-  float grande = max(u_grano.y * 2.4, u_paso);
-  n += 0.57 * (u_grano.y * 2.4 / grande) / (u_grano.y / celda) * cristales(px / grande + 91.7, 23u);
-  return fuerza * mix(vec3(n.w), n.xyz, u_grano.z);
+  vec4 n = 0.80 * cristales(px / celda, 7u);
+  float grande = max(u_grano.y * 1.9, u_paso);
+  // Girada para que las dos capas no compartan rejilla.
+  n += 0.60 * (u_grano.y * 1.9 / grande) / (u_grano.y / celda) * cristales(mat2(0.8, 0.6, -0.6, 0.8) * px / grande + 91.7, 23u);
+  return fuerza * (vec3(n.w) + u_grano.z * (n.xyz - dot(n.xyz, vec3(0.30, 0.59, 0.11))));
 }
 
 /** Lo que le pasa a la copia de un negativo mal expuesto: velo teñido y negros flojos con poca luz; contraste y color suaves con mucha. */
@@ -293,7 +299,7 @@ vec3 pelicula(vec3 x, vec2 px) {
   vec3 h = log2(max(u_sens * x, 1e-6) / GRIS) + u_vel;
   vec3 t = u_pie.x + u_pie.y * softplus((h - u_pie.x) / u_pie.y);
   vec3 d = u_gamma * (u_hombro.x - u_hombro.y * softplus((u_hombro.x - t) / u_hombro.y));
-  if (u_grano.x > 0.0) d += grano(px) * mix(0.4, 1.0, smoothstep(-6.0, -1.0, h.g));
+  if (u_grano.x > 0.0) d += grano(px) * mix(0.4, 1.0, smoothstep(-6.0, -1.0, h.g)) * mix(1.0, 0.72, smoothstep(0.3, 3.5, h.g));
   vec3 u = GRIS * exp2(u_acop * d + u_luz + u_copia + u_negativo.y);
   vec3 un = pow(u, vec3(u_papel));
   float c = pow(GRIS, u_papel) * (1.0 - GRIS) / GRIS;
@@ -309,7 +315,7 @@ vec3 peliculaDatos(vec3 x, vec2 px) {
   if (!u_conPapel) luz *= exp2(u_ajuste);
   vec3 d = tabla(u_tA, (log2(luz / GRIS + 0.001953125) - u_rLuz.x) / (u_rLuz.y - u_rLuz.x));
   vec3 rel = clamp((d - u_dMin) / (u_dMax - u_dMin), 0.0, 1.0);
-  if (u_grano.x > 0.0) d += grano(px) * sqrt(0.04 + rel);    // más plata, más grano
+  if (u_grano.x > 0.0) d += grano(px) * 1.25 * sqrt(0.03 + rel * (1.12 - rel));    // se ve en los medios tonos; donde la capa se llena, los granos se tapan
   vec3 s = tabla(u_tB, (d - u_dMin) / (u_dMax - u_dMin));
   if (!u_conPapel) return 1.0 - pow(max(1.0 - s, 0.0), vec3(exp2(u_copia + u_negativo.y)));
   return tabla(u_tC, (s - (u_ajuste + u_copia + u_negativo.y) * 0.30103 - u_rPapel.x) / (u_rPapel.y - u_rPapel.x));
@@ -690,7 +696,7 @@ vec3 super8(vec2 p) {
   vec2 d = p / u_tamB - 0.5;
   c = pow(c, vec3(0.94, 1.0, 1.10)) * vec3(1.05, 0.99, 0.86) + vec3(0.035, 0.018, 0.012);
   c *= 1.0 - 0.95 * smoothstep(0.10, 0.62, dot(d, d) * 1.35);
-  vec3 g = vec3(ruido(p * 0.62, S()), ruido(p * 0.62 + 40.0, S()), ruido(p * 0.62 + 80.0, S())) + 0.6 * vec3(ruido(p * 0.3, S() + 5u)) - 0.8;
+  float comun = ruido(p * 0.62, S()); vec3 g = mix(vec3(comun), vec3(comun, ruido(p * 0.62 + 40.0, S()), ruido(p * 0.62 + 80.0, S())), 0.18) + 0.6 * ruido(mat2(0.8, 0.6, -0.6, 0.8) * p * 0.3, S() + 5u) - 0.8;
   c += g * 0.20 * (0.35 + Y(c)) * (1.15 - Y(c));
   for (int i = 0; i < 3; i++) {                                           // rayas de proyector
     float x = azar(vec2(i, 2), S()) * u_tamB.x + 5.0 * ruido(vec2(p.y * 0.008, i), S());

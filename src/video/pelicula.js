@@ -3,7 +3,18 @@ import { azar } from '../capa.js';
 import { lim } from './cortes.js';
 
 let ruido; const hoja = (w, h) => new OffscreenCanvas(w, h);
-function trama() { if (ruido) return ruido; ruido = hoja(512, 512); const g = ruido.getContext('2d'), d = g.createImageData(512, 512), r = azar(77); for (let i = 0; i < d.data.length; i += 4) { const v = 128 + (r() + r() + r() + r() - 2) * 105; d.data[i] = v + (r() - 0.5) * 22; d.data[i + 1] = v; d.data[i + 2] = v + (r() - 0.5) * 26; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); return ruido; }
+/** Granos de tamaño desigual que se agrupan, casi sin color y repetibles por los cuatro lados. */
+function trama() {
+  if (ruido) return ruido;
+  const N = 512, n = new Float32Array(N * N), r = azar(77); ruido = hoja(N, N);
+  for (let k = 0; k < (N * N) / 3; k++) {
+    const x = r() * N, y = r() * N, R = 1.1 + 1.9 * r() ** 3, a = (r() + r() - 1) * (1.5 - 0.3 * R);
+    for (let v = Math.ceil(y - R); v <= y + R; v++) for (let u = Math.ceil(x - R); u <= x + R; u++) { const d = 1 - ((u - x) ** 2 + (v - y) ** 2) / (R * R); if (d > 0) n[((v + N) % N) * N + ((u + N) % N)] += a * d * d; }
+  }
+  const k = 42 / Math.sqrt(n.reduce((s, v) => s + v * v, 0) / n.length), g = ruido.getContext('2d'), d = g.createImageData(N, N);
+  for (let i = 0; i < n.length; i++) { const v = 128 + n[i] * k; d.data[i * 4] = v + (r() - 0.5) * 6; d.data[i * 4 + 1] = v; d.data[i * 4 + 2] = v + (r() - 0.5) * 8; d.data[i * 4 + 3] = 255; }
+  g.putImageData(d, 0, 0); return ruido;
+}
 let peq, peq2;
 /** `f`: { grano, halo, fuga } de 0 a 100. Se aplica sobre lo ya pintado. */
 export function pelicula(c, W, H, t, f = {}) {

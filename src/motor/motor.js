@@ -868,8 +868,8 @@ export class Motor {
     gl.uniform1f(u.u_saturacion, 1 + a.saturacion / 100);
     gl.uniform1f(u.u_halo, peli.halo * (a.halo / 100) * 0.10);
     const lado = Math.max(foto.w, foto.h);
-    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.03 : 0.155),
-      (peli.grano[1] * (a.tamGrano / 100) * lado) / 3000, peli.grano[2]);
+    gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.026 : 0.17),
+      (peli.grano[1] * (a.tamGrano / 100) * lado) / 3400, peli.grano[2] * 0.35);
     gl.uniform1i(u.u_datos, peli.datos ? 1 : 0);
     const tablas = peli.datos ? this.#tablas(peli.id, p) : [null, null, null];
     ['u_tA', 'u_tB', 'u_tC'].forEach((n, i) => {       // siempre en su unidad: no puede compartirla con una 2D
