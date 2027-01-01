@@ -4,6 +4,7 @@ import { PELICULAS, porId } from './motor/peliculas.js';
 import { codificar, decodificar, aEscena, deCamara, revelar, revelarDatos } from './motor/curva.js';
 import { aFuente, ajustarRecorte, cabe, encuadre, lente, orientada, recorteDe } from './motor/geometria.js';
 import { MARCOS } from './motor/marco.js';
+import { dibujarMarco } from './marcos.js';
 import { FORMATOS, aLienzo } from './motor/exportar.js';
 import { crearControles, deslizador, el, icono, opciones } from './controles.js';
 import { MEDIDORES, editorCurvas, editorMezcla, editorPrimarios, editorRuedas, medidor } from './laboratorio.js';
@@ -318,7 +319,7 @@ function reflejarHerramienta() {
   for (const [b, h] of botonesTool) b.setAttribute('aria-pressed', !!herramienta && herramienta.tipo === h.tipo && herramienta.zona === h.zona && !!herramienta.borra === !!h.borra);
   mesa.classList.toggle('pinta', pincel()); mesa.classList.toggle('apunta', !!herramienta && !pincel()); mesa.classList.toggle('encuadra', pestana === 'encuadre'); if (!herramienta) cursor = null; if (pestana !== 'marco') textoSel = -1; claveSobre = '';
 }
-const pincelTam = () => deslizador({ id: `pincel-${Math.random().toString(36).slice(2, 6)}`, nombre: 'Tamaño del pincel', min: 1, max: 100, inicial: 30 }, (v) => { tamPincel = v; pedir(); }, () => {});
+const pincelTam = () => deslizador({ id: `pincel-${Math.random().toString(36).slice(2, 6)}`, nombre: 'Tamaño', min: 1, max: 100, inicial: 30 }, (v) => { tamPincel = v; pedir(); }, () => {});
 
 let buscando = false;
 async function detectarCaras(callar) {
@@ -375,6 +376,11 @@ async function limpiarRuido(avance) {
 }
 
 const huecos = {
+  marcos(caja) {
+    const reja = el('div', { className: 'reja-lentes' }); reja.setAttribute('role', 'radiogroup'); reja.setAttribute('aria-label', 'Marco'); caja.append(reja);
+    const b = Object.entries(MARCOS).map(([id, m]) => { const c = el('canvas', { width: 168, height: 128 }), q = el('button', { type: 'button', title: m.nota ?? '', onclick: () => { mover('marco', id); soltar(); } }, c, m.corto ?? m.nombre); q.setAttribute('role', 'radio'); q.setAttribute('aria-label', m.nombre); dibujarMarco(c.getContext('2d'), 168, 128, id); reja.append(q); return [id, q]; });
+    return (a) => b.forEach(([id, q]) => q.setAttribute('aria-checked', id === a.marco));
+  },
   curvas: (caja) => editorCurvas(caja, { mover, soltar, api: curva, tomar: botonTool('Ajustar desde la foto', { tipo: 'curva' }) }),
   primarios: (caja) => editorPrimarios(caja, { mover, soltar }),
   auto(caja) { caja.append(boton('Revelado automático', () => { const q = $('controles').querySelector('.auto'); q.disabled = true; setTimeout(() => { try { aplicar(autoRevelar((c) => motor.miniatura({ ...ajustes, marco: '', grano: 0, vineta: 0, efecto: '', estrella: 0, optica: '', ...c }, 160), !!motor.foto.lineal)); } finally { q.disabled = false; } }); }, 'boton borde auto')); },

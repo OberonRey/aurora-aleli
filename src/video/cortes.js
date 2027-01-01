@@ -6,7 +6,7 @@ export const lim = (v) => Math.min(1, Math.max(0, v)), suave = (x) => { x = lim(
 export const conAlfa = (c, a, f) => { if (a <= 0) return; c.save(); c.globalAlpha *= lim(a); f(); c.restore(); };
 export const sombra = (c, b, o, a = 0.35) => { const k = Math.abs(c.getTransform().a) || 1; c.shadowColor = `rgba(10,8,6,${a})`; c.shadowBlur = b * k; c.shadowOffsetY = o * k; };
 
-const ZOOM = [['recuadro', 'Tamaño de la foto pequeña', 8, 45, 17, ' %'], ['saltos', 'Movimiento a saltitos', 4, 30, 10, 'fluidez'], ['temblor', 'Temblor de cámara', 0, 100, 30, ' %'], ['frena', 'Velocidad', [[true, 'Frena al final'], [false, 'Constante']], true]];
+const ZOOM = [['recuadro', 'Foto pequeña', 8, 45, 17, ' %'], ['saltos', 'Saltitos', 4, 30, 10, 'fluidez'], ['temblor', 'Temblor', 0, 100, 30, ' %'], ['frena', 'Velocidad', [[true, 'Frena al final'], [false, 'Constante']], true]];
 /** Avance del zoom: a saltitos si se pide, con el temblor que le toca a ese salto. */
 function impulso(k) {
   const { local, tr, aj, W, H, i } = k, n = aj.saltos, a = n >= 30 ? local : (Math.floor(local * n + 1e-6) + 1) / n, q = lim(a / tr), e = aj.frena ? Math.sin((q * Math.PI) / 2) : q, r = azar(i * 977 + Math.round(a * 60)), m = q < 1 ? (aj.temblor / 100) * 0.055 : 0;

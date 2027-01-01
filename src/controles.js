@@ -16,7 +16,7 @@ const nombres = (o, ...claves) => Object.entries(o).filter(([k]) => !claves.leng
 export const SUBS = { efectos: { lente: ['Lente', 'optica'], luz: ['Luz', 'reluz', 'resplandor'], vidrio: ['Vidrio', 'vidrio'], filtros: ['Filtros', 'estrella', 'niebla'], movimiento: ['Movimiento', 'movimiento'], camara: ['Cámara', 'efecto'] } };
 
 /** Ajustes que toca cada control propio, para saber si un apartado está cambiado y poder restablecerlo. */
-const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], cristal: ['corteVidrio', 'centroVidrio'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
+const DE_HUECO = { niveles: ['niveles'], curvas: ['curvas'], ruedas: ['ruedas'], mezcla: ['mezcla'], tonopiel: ['pielRef'], primarios: ['primarios'], ruido: ['ruidoIA'], lentes: ['optica'], marcos: ['marco'], distancias: ['foco', 'margenFoco'], reluz: ['reluz'], cristal: ['corteVidrio', 'centroVidrio'], manchas: ['manchas'], textos: ['textos'], recorte: ['recorte', 'proporcion', 'giro', 'voltear'] };
 const NEUTROS = ['corteVidrio', 'semillaFuga', 'colorLabios', 'lut', 'centroVidrio'];
 export const camposDe = (s) => [...new Set([...s.controles, ...(s.finos ?? [])].flatMap((c) => (c.hueco ? DE_HUECO[c.hueco] ?? [] : [c.id])))].filter((k) => k in AJUSTES);
 const cambiado = (a, k) => a[k] !== AJUSTES[k] && JSON.stringify(a[k]) !== JSON.stringify(AJUSTES[k]);
@@ -146,7 +146,7 @@ export const PESTANAS = {
       hueco('lente'),
       bi('distorsion', 'Distorsión', { ayuda: 'Positivo corrige líneas abombadas; negativo, hundidas', encuadra: true }),
       bi('aberracion', 'Bordes de color', { ayuda: 'Corrige el filo rojo y azul en las esquinas' }),
-      bi('vinLente', 'Esquinas oscuras', { ayuda: 'Positivo aclara las esquinas que oscurece la lente' }),
+      bi('vinLente', 'Esquinas', { ayuda: 'Positivo aclara las esquinas que oscurece la lente' }),
     ] },
   ],
   retrato: [
@@ -160,7 +160,7 @@ export const PESTANAS = {
   ],
   marco: [
     { titulo: 'Marco', sinOjo: true, controles: [
-      lista('marco', '', nombres(MARCOS), { columna: true }),
+      hueco('marcos'),
       pct('grosorMarco', 'Grosor', 250, { min: 30, si: (a) => ['escaneo', 'blanco', 'negro', 'sello'].includes(a.marco) }),
       lista('formaSello', 'Forma', [['apaisado', 'Apaisado'], ['vertical', 'Vertical'], ['cuadrado', 'Cuadrado'], ['redondo', 'Redondo'], ['ovalado', 'Ovalado'], ['triangular', 'Triángulo']], { si: (a) => a.marco === 'sellos' }),
       lista('numSellos', 'Cuántos', [[1, '1'], [2, '2'], [3, '3'], [4, '4'], [6, '6'], [9, '9']], { si: (a) => a.marco === 'sellos' }),

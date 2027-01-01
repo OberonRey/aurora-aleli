@@ -131,7 +131,7 @@ function tira(c, m, a, info) {
   const p = porId(a.pelicula), num = (a.semillaFuga * 7) % 36 + 1;
   c.fillStyle = '#e9973c'; c.font = `600 ${1.35 * k}px Bahnschrift, sans-serif`; c.textBaseline = 'middle'; c.letterSpacing = `${0.12 * k}px`;
   const rotulo = (a.rotulo || `AURORA ${p.nombre} ${p.iso}`).toLocaleUpperCase('es');
-  c.textAlign = 'left'; c.fillText(rotulo, 3 * k, 1.12 * k); c.fillText(`▸ ${num}`, L * 0.56, 1.12 * k);
+  c.textAlign = 'left'; c.fillText(rotulo, 3 * k, 1.12 * k); const trasRotulo = Math.max(L * 0.56, 3 * k + c.measureText(rotulo).width + 2 * k); if (trasRotulo < L - 5 * k) c.fillText(`▸ ${num}`, trasRotulo, 1.12 * k);
   c.fillText(`${num}`, 4 * k, A - 0.95 * k); c.fillText(`▸ ${num}A`, L * 0.52, A - 0.95 * k);
   const r = azar(a.semillaFuga + 5); let x = L * 0.70;                      // código de barras del borde
   while (x < L - 4 * k) { const b = (0.16 + 0.32 * r()) * k; if (r() > 0.42) c.fillRect(x, A - 1.5 * k, b, 1.0 * k); x += b; }
@@ -143,8 +143,8 @@ function medio(c, m, a) {
   const L = ancho ? m.W : m.H, A = ancho ? m.H : m.W, p = porId(a.pelicula), num = (a.semillaFuga % 12) + 1;
   c.save(); if (!ancho) { c.translate(m.W, 0); c.rotate(Math.PI / 2); }
   c.fillStyle = '#e6a04c'; c.font = `600 ${2.0 * k}px Bahnschrift, sans-serif`; c.textBaseline = 'middle'; c.letterSpacing = `${0.25 * k}px`;
-  c.fillText((a.rotulo || `AURORA ${p.nombre} ${p.iso}`).toLocaleUpperCase('es'), 6 * k, 1.9 * k);
-  c.fillText(`${num}`, L * 0.5, 1.9 * k); c.fillText(`▸ ${num}A`, L * 0.78, 1.9 * k); c.fillText(`${num}`, L * 0.3, A - 1.9 * k);
+  const rotulo = (a.rotulo || `AURORA ${p.nombre} ${p.iso}`).toLocaleUpperCase('es'), fin = 6 * k + c.measureText(rotulo).width + 3 * k; c.fillText(rotulo, 6 * k, 1.9 * k);
+  if (fin < L * 0.72) c.fillText(`${num}`, Math.max(L * 0.5, fin), 1.9 * k); if (fin < L * 0.78) c.fillText(`▸ ${num}A`, L * 0.78, 1.9 * k); c.fillText(`${num}`, L * 0.3, A - 1.9 * k);
   for (let i = 0; i < 3; i++) { const x = L - (6 + i * 3) * k; c.beginPath(); c.moveTo(x, A - 2.8 * k); c.lineTo(x + 1.8 * k, A - 1.9 * k); c.lineTo(x, A - 1.0 * k); c.fill(); }
   c.restore();
 }

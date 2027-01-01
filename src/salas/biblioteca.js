@@ -6,6 +6,7 @@ import { AJUSTES, cargarPeliculas } from '../motor/motor.js';
 import { PELICULAS, porId } from '../motor/peliculas.js';
 import { FORMATOS } from '../motor/exportar.js';
 import { crearOpcionesSalida, eventos, opcionesSalida, ponerAjustes, fotoAbierta } from '../revelar.js';
+import { mini } from '../minis.js';
 import { cerrarTaller, conFoto } from '../taller.js';
 import { dialogoIgualar } from '../igualar-fotos.js';
 
@@ -22,7 +23,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
 
   // Lateral
   const carpetas = el('div', { className: 'lista' }), camaras = el('select', { className: 'campo', onchange: () => { f.camara = camaras.value; pintar(); } }); camaras.setAttribute('aria-label', 'Cámara');
-  const minimo = opciones('Estrellas', [[0, 'Todas'], [1, '1+'], [2, '2+'], [3, '3+'], [4, '4+'], [5, '5']], (v) => { f.minimo = v; pintar(); });
+  const minimo = opciones('Estrellas', [[0, 'Todas'], [1, '1+'], [2, '2+'], [3, '3+'], [4, '4+'], [5, '5']], (v) => { f.minimo = v; pintar(); }); minimo.caja.classList.add('por-estrellas');
   const estado = opciones('Estado', [['', 'Todas'], ['si', 'Reveladas'], ['no', 'Sin revelar']], (v) => { f.estado = v; pintar(); });
   const lateral = el('aside', { className: 'lateral' }, el('h3', { textContent: 'Carpetas' }), carpetas, el('button', { type: 'button', className: 'boton borde', textContent: 'Añadir carpeta', onclick: anadir }), el('hr'), minimo.caja, estado.caja, el('div', { className: 'opciones' }, el('span', { textContent: 'Cámara' }), camaras));
   // Rejilla
@@ -82,8 +83,8 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
     if (!vistas.length) { const k = 'nada'; if (!celdas.has(k)) { const n = el('div', { className: 'vacio' }, el('h2', { textContent: datos.carpetas.length ? 'Ninguna foto con estos filtros' : 'Añade tu primera carpeta' }), el('p', { textContent: datos.carpetas.length ? 'Cambia las estrellas, la cámara o el estado.' : 'También puedes arrastrarla a la ventana. Las fotos se quedan donde están.' }), datos.carpetas.length ? null : el('button', { type: 'button', className: 'boton principal', textContent: 'Añadir carpeta', onclick: anadir })); celdas.set(k, n); rejilla.append(n); } }
   }
   function celda(x) {
-    const p = puesto.get(x.id), img = el('img', { decoding: 'async', draggable: false, alt: '', src: nativo.urlFoto(x.id, { lado: p.w * devicePixelRatio > 420 ? 1600 : 400, v: versiones[x.id] ?? 0 }) });
-    img.onerror = () => { img.remove(); n.classList.add('rota'); };
+    const p = puesto.get(x.id), img = el('img', { decoding: 'async', draggable: false, alt: '' });
+    img.onerror = () => { img.remove(); n.classList.add('rota'); }; mini(img, nativo.urlFoto(x.id, { lado: p.w * devicePixelRatio > 420 ? 1600 : 400, v: versiones[x.id] ?? 0 }));
     const est = el('div', { className: 'estrellas' }, ...[1, 2, 3, 4, 5].map((k) => el('button', { type: 'button', tabIndex: -1, textContent: '★', title: `${k} ${k === 1 ? 'estrella' : 'estrellas'}`, onclick: (e) => { e.stopPropagation(); puntuar([x.id], valor(x.id) === k ? 0 : k); } })));
     const n = el('div', { className: 'celda', id: `f-${x.id}`, title: [x.nombre, camara(x.meta), x.meta?.objetivo, x.meta?.fecha?.replace('T', ' ')].filter(Boolean).join('\n'), style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px` }, el('div', { className: 'foto' }, img, recetas[x.id] ? el('i', { textContent: porId(recetas[x.id].pelicula ?? AJUSTES.pelicula).nombre }) : null), el('div', { className: 'pie' }, el('span', { textContent: x.nombre }), est));
     n.setAttribute('role', 'option'); marcar(n, x.id); return n;
@@ -158,7 +159,7 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
   eventos.addEventListener('vista', (e) => renovar(e.detail));
   await recargar();
   return {
-    recargar, medicion: { igualarLote, deshacerIgualado, elegir, puntuar, aplicarATodas, sel: () => sel, vistas: () => vistas, f, pintar, conFoto },
+    recargar, vistas: () => vistas, medicion: { igualarLote, deshacerIgualado, elegir, puntuar, aplicarATodas, sel: () => sel, vistas: () => vistas, f, pintar, conFoto },
     mostrar(si) { if (si) disponer(); },
     tecla(e) {
       if (e.key === 'F5') { e.preventDefault(); return recargar(); }
@@ -180,7 +181,11 @@ export async function elegirFotos({ varias = true, titulo = 'Elegir fotos', refe
     const dlg = el('dialog', { className: 'dialogo ancho' }), reja = el('div', { className: 'reja-elegir' }), n = el('span', { className: 'nota' }); let min = 0, texto = '';
     const ok = el('button', { type: 'button', className: 'boton principal', textContent: 'Usar', onclick: () => dlg.close('ok') });
     const pone = () => { ok.disabled = !elegidas.length; n.textContent = varias ? `${elegidas.length} elegidas, en este orden` : ''; for (const b of reja.children) { const i = elegidas.indexOf(b.dataset.id); b.setAttribute('aria-pressed', i >= 0); b.dataset.n = varias && i >= 0 ? i + 1 : ''; } };
-    const pinta = () => { const l = (de === 'fotos' ? d.fotos : refs).filter((x) => (x.e ?? estrellas[x.id] ?? 0) >= min && x.nombre.toLowerCase().includes(texto)).sort((a, b) => (b.meta?.fecha ?? '').localeCompare(a.meta?.fecha ?? '')); reja.replaceChildren(...l.map((x) => { const b = el('button', { type: 'button', title: x.nombre, onclick: () => { const i = elegidas.indexOf(x.id); if (i >= 0) elegidas.splice(i, 1); else { if (!varias) elegidas.length = 0; elegidas.push(x.id); } pone(); }, ondblclick: () => { if (!varias) { elegidas.splice(0, 9, x.id); dlg.close('ok'); } } }, el('img', { loading: 'lazy', alt: x.nombre, src: nativo.urlFoto(x.id, { v: 1 }) })); b.dataset.id = x.id; return b; })); if (!l.length) reja.append(el('p', { className: 'nota', textContent: d.carpetas.length ? 'Ninguna foto con este filtro.' : 'Primero añade una carpeta en Biblioteca.' })); pone(); };
+    let l = [];
+    const mas = () => { const k = reja.children.length; if (k >= l.length) return; reja.append(...l.slice(k, k + 180).map(pieza)); pone(); };
+    reja.addEventListener('scroll', () => { if (reja.scrollTop + reja.clientHeight > reja.scrollHeight - 900) mas(); }, { passive: true });
+    const pinta = () => { l = (de === 'fotos' ? d.fotos : refs).filter((x) => (x.e ?? estrellas[x.id] ?? 0) >= min && x.nombre.toLowerCase().includes(texto)).sort((a, b) => (b.meta?.fecha ?? '').localeCompare(a.meta?.fecha ?? '')); reja.replaceChildren(); reja.scrollTop = 0; mas(); if (!l.length) reja.append(el('p', { className: 'nota', textContent: d.carpetas.length ? 'Ninguna foto con este filtro.' : 'Primero añade una carpeta en Biblioteca.' })); pone(); };
+    const pieza = (x) => { const b = el('button', { type: 'button', title: x.nombre, onclick: () => { const i = elegidas.indexOf(x.id); if (i >= 0) elegidas.splice(i, 1); else { if (!varias) elegidas.length = 0; elegidas.push(x.id); } pone(); }, ondblclick: () => { if (!varias) { elegidas.splice(0, 9, x.id); dlg.close('ok'); } } }, mini(el('img', { alt: x.nombre, onerror: (e) => { e.target.remove(); b.classList.add('rota'); } }), nativo.urlFoto(x.id, { v: 1 }))); b.dataset.id = x.id; return b; };
     const o = opciones('', [[0, 'Todas'], [1, '1★+'], [3, '3★+'], [5, '5★']], (v) => { min = v; o.poner(v); pinta(); }); o.poner(0);
     const fuente = opciones('', [['fotos', 'Mis fotos'], ['refs', 'Referencias']], (v) => { de = v; fuente.poner(v); pinta(); }); fuente.poner(de); fuente.caja.hidden = !refs.length;
     const b = el('input', { type: 'search', className: 'campo buscar', placeholder: 'Buscar', oninput: () => { texto = b.value.toLowerCase(); pinta(); } });

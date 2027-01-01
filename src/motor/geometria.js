@@ -48,12 +48,12 @@ export function ajustarRecorte(a, w, h) {
   for (let i = 0; i < 24; i++) { const k = (bajo + alto) / 2; if (cabe(con(k, q), w, h)) bajo = k; else alto = k; }
   return con(bajo, q);
 }
-/** Mayor recorte centrado de una proporción (ancho / alto en píxeles). */
+/** Mayor recorte de una proporción (ancho / alto en píxeles). Si sobra alto, quita más de abajo: las cabezas suelen estar arriba. */
 export function recorteDe(a, w, h, proporcion) {
   if (!proporcion) return ajustarRecorte({ ...a, recorte: recta(a) ? null : [0, 0, 1, 1] }, w, h);
   const [ow, oh] = orientada(a, w, h), p = proporcion / (ow / oh);
   const cw = Math.min(1, p), ch = Math.min(1, 1 / p);
-  return ajustarRecorte({ ...a, recorte: [(1 - cw) / 2, (1 - ch) / 2, cw, ch] }, w, h);
+  return ajustarRecorte({ ...a, recorte: [(1 - cw) / 2, (1 - ch) * 0.35, cw, ch] }, w, h);
 }
 
 // ---- Lente (modelos de Lensfun) ----

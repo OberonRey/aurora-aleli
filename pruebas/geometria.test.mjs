@@ -61,3 +61,6 @@ test('interpola el perfil a la focal pedida', () => {
   const l = lentes.find((q) => q[1] === 'Canon EF 24-70mm f/2.8L II USM');
   assert.ok(l); const p = perfilEn(l, 1, l[4][0][0], 2.8); cerca(p.b, l[4][0][2]);
 });
+test('al recortar a lo ancho se quita más de abajo que de arriba', () => {
+  const [x, y, w, h] = recorteDe({ ...A }, 4000, 6000, 1).recorte; assert.ok(Math.abs(x + w / 2 - 0.5) < 1e-6); assert.ok(y < 1 - y - h && y > 0);
+});

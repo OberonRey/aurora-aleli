@@ -26,6 +26,7 @@
       <output id="zoom" title="Zoom actual"></output>
       <button class="boton" id="ajustar" type="button" title="Ver la foto entera (0)">Ajustar</button>
       <button class="boton" id="cien" type="button" title="Ver al 100 % (1)">100 %</button>
+      <button class="boton icono" id="sola" type="button" title="Ver solo la foto (F)" aria-label="Ver solo la foto"><svg viewBox="0 0 20 20"><path d="M4 7.500V4h3.500M12.500 4H16v3.500M16 12.500V16h-3.500M7.500 16H4v-3.500"/></svg></button>
     </div>
     <div class="grupo con-foto" role="group" aria-label="Comparar">
       <button class="boton" id="antes" type="button" title="Mantén pulsado para ver el original (A)">Antes</button>
@@ -51,8 +52,14 @@
         <button class="boton principal" id="abrir2" type="button">Abrir foto</button>
         <button class="boton" id="prueba" type="button">Usar una imagen de prueba</button>
       </div>
+      <div class="recientes" id="recientes" hidden></div>
     </section>
     <p class="archivo con-foto" id="archivo"></p>
+    <div class="vecinas con-foto" id="vecinas" role="group" aria-label="Fotos de la biblioteca" hidden>
+      <button type="button" id="previa" title="Foto anterior (←)" aria-label="Foto anterior"><svg viewBox="0 0 20 20"><path d="M12 5 7 10l5 5"/></svg></button>
+      <output id="puesto"></output>
+      <button type="button" id="siguiente" title="Foto siguiente (→)" aria-label="Foto siguiente"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+    </div>
     <p class="ocupado" id="ocupado" role="status" hidden></p>
   </main>
   <nav class="tira con-foto" id="tira" role="radiogroup" aria-label="Películas"></nav>

@@ -60,7 +60,7 @@ Comandos:
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.
 
-`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar.
+`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `F` solo la foto, `←` y `→` foto anterior y siguiente de la biblioteca, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar.
 
 ## Películas con datos
 

@@ -21,13 +21,33 @@ const acciones = {
   avisar, ir: (s) => ir(s),
   async revelarFoto(id) { try { const f = await nativo.deBiblioteca(id); await ir('revelar'); await revelar.abrir(f); } catch (e) { avisar(e?.message ?? String(e)); } },
 };
+/** Fotos de la biblioteca en el orden que se ve allí, para pasar de una a otra sin salir de Revelar. */
+let orden = [], abierta = null;
+async function leerOrden() {
+  if (!nativo.esPrograma) return; const v = listas.biblioteca?.vistas?.();
+  if (v?.length) orden = v; else if (!orden.length || (abierta && !orden.some((x) => x.id === abierta))) orden = (await nativo.listarFotos().catch(() => ({ fotos: [] }))).fotos.sort((a, b) => (b.meta?.fecha || '').localeCompare(a.meta?.fecha || '') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  const i = orden.findIndex((x) => x.id === abierta); $('vecinas').hidden = i < 0; $('puesto').textContent = `${i + 1} de ${orden.length}`; $('previa').disabled = i <= 0; $('siguiente').disabled = i >= orden.length - 1;
+  if (document.body.classList.contains('vacia')) recientes();
+}
+function recientes() {
+  const l = orden.slice(0, 8); $('recientes').hidden = !l.length; if (!l.length || $('recientes').children.length) return;
+  $('recientes').append(el('h3', { textContent: 'De tu biblioteca' }), el('div', {}, ...l.map((x) => { const b = el('button', { type: 'button', title: x.nombre, ariaLabel: `Revelar ${x.nombre}`, onclick: () => acciones.revelarFoto(x.id) }), im = el('img', { alt: '', src: nativo.urlFoto(x.id), onerror: () => b.remove() }); b.append(im); return b; })));
+}
+let pasando = false;
+async function pasar(d) { const i = orden.findIndex((x) => x.id === abierta), q = orden[i + d]; if (i < 0 || !q || pasando) return; pasando = true; try { await acciones.revelarFoto(q.id); } finally { pasando = false; } }
+$('previa').onclick = () => pasar(-1); $('siguiente').onclick = () => pasar(1);
+$('sola').onclick = () => soloFoto(true);
+revelar.eventos.addEventListener('abierta', (e) => { abierta = e.detail?.id ?? null; leerOrden(); });
+/** Solo la foto, sin paneles. */
+function soloFoto(si = !document.body.classList.contains('solo')) { if (si && document.body.classList.contains('vacia')) return; document.body.classList.toggle('solo', si); avisar(si ? 'Pulsa F o Esc para volver.' : ''); }
+
 async function ir(id) {
   if (id === 'crear') id = ultimaCrear; if (id === actual) return; const antes = actual, p = pestana(id); actual = id; if (p === 'crear') ultimaCrear = id;
   for (const [l, q] of [[botones, p], [subs, id]]) for (const [k, b] of l) { b.setAttribute('aria-selected', k === q); b.tabIndex = k === q ? 0 : -1; }
   for (const k of secciones) $(`sala-${k}`).hidden = k !== id; $('subsalas').hidden = p !== 'crear'; document.body.classList.toggle('con-subs', p === 'crear');
   $('barra-revelar').hidden = id !== 'revelar'; $('barra-sala').hidden = id === 'revelar'; for (const h of $('barra-sala').children) h.hidden = h.dataset.sala !== id;
   if (antes === 'revelar') revelar.mostrar(false); else listas[antes]?.mostrar?.(false);
-  if (id === 'revelar') return revelar.mostrar(true);
+  if (id === 'revelar') { revelar.mostrar(true); return leerOrden(); } soloFoto(false);
   if (!listas[id]) {
     const barra = el('div', { className: 'herramientas' }); barra.dataset.sala = id; $('barra-sala').append(barra);
     try { const m = await import(`./salas/${id}.js`); listas[id] = await m.montar($(`sala-${id}`), barra, acciones); } catch (e) { console.error(e); barra.remove(); $(`sala-${id}`).replaceChildren(); avisar(`No se pudo abrir ${id}. ${e?.message ?? e}`); return; }
@@ -38,6 +58,10 @@ async function ir(id) {
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && e.key >= '1' && e.key <= '7') { e.preventDefault(); return ir(SALAS[e.key - 1][0]); }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && !(e.ctrlKey && 'oe'.includes(e.key.toLowerCase()))) return;
+  if (actual === 'revelar' && !e.ctrlKey && !e.altKey && !e.metaKey && !document.querySelector('dialog[open]')) {
+    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d && (e.target === document.body || e.target.id === 'lienzo')) { e.preventDefault(); return pasar(d); }
+    if (e.key.toLowerCase() === 'f' && !e.repeat) return soloFoto(); if (e.key === 'Escape' && document.body.classList.contains('solo')) return soloFoto(false);
+  }
   if (actual === 'revelar') revelar.tecla(e); else listas[actual]?.tecla?.(e);
 });
 let dentro = 0;

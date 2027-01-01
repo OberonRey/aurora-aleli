@@ -1,16 +1,16 @@
 // Medidas de los marcos. Las proporciones salen de los formatos físicos, en milímetros.
 export const MARCOS = {
   '': { nombre: 'Sin marco' },
-  escaneo: { nombre: 'Borde de escaneo', nota: 'El filo irregular del portanegativos' },
-  tira: { nombre: 'Tira de 35 mm', nota: 'Con perforaciones y rótulos de la película' },
-  medio: { nombre: 'Formato medio', nota: 'Rollo de 120, con flechas y número' },
-  cuadrada: { nombre: 'Instantánea cuadrada', nota: '79 × 79 mm en 88 × 107', foto: [79, 79], total: [88, 107], arriba: 6.5, instantanea: true },
-  mini: { nombre: 'Instantánea mini', nota: '46 × 62 mm en 54 × 86', foto: [46, 62], total: [54, 86], arriba: 7, instantanea: true },
-  ancha: { nombre: 'Instantánea ancha', nota: '99 × 62 mm en 108 × 86', foto: [99, 62], total: [108, 86], arriba: 7, instantanea: true },
-  blanco: { nombre: 'Paspartú blanco' },
-  negro: { nombre: 'Paspartú negro' },
+  escaneo: { nombre: 'Borde de escaneo', corto: 'Escaneo', nota: 'El filo irregular del portanegativos' },
+  tira: { nombre: 'Tira de 35 mm', corto: '35 mm', nota: 'Con perforaciones y rótulos de la película' },
+  medio: { nombre: 'Formato medio', corto: 'Medio', nota: 'Rollo de 120, con flechas y número' },
+  cuadrada: { nombre: 'Instantánea cuadrada', corto: 'Cuadrada', nota: '79 × 79 mm en 88 × 107', foto: [79, 79], total: [88, 107], arriba: 6.5, instantanea: true },
+  mini: { nombre: 'Instantánea mini', corto: 'Mini', nota: '46 × 62 mm en 54 × 86', foto: [46, 62], total: [54, 86], arriba: 7, instantanea: true },
+  ancha: { nombre: 'Instantánea ancha', corto: 'Ancha', nota: '99 × 62 mm en 108 × 86', foto: [99, 62], total: [108, 86], arriba: 7, instantanea: true },
+  blanco: { nombre: 'Paspartú blanco', corto: 'Blanco' },
+  negro: { nombre: 'Paspartú negro', corto: 'Negro' },
   sello: { nombre: 'Sello', nota: 'Borde dentado, listo para recortar' },
-  sellos: { nombre: 'Sellos recortados', nota: 'Uno o varios sellos cortados de la foto, sobre papel' },
+  sellos: { nombre: 'Sellos recortados', corto: 'Sellos', nota: 'Uno o varios sellos cortados de la foto, sobre papel' },
 };
 /** Foto de w × h dentro de su marco: { W, H, x, y }. */
 export function medidas(marco, w, h, grosor = 100) {
