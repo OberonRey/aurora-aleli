@@ -165,7 +165,7 @@ fn limpiar_raw(ventana: WebviewWindow, request: Request<'_>, rutas: State<'_, Ru
 fn cancelar_raw(l: State<'_, Limpieza>) {
     l.0.store(0, Ordering::Relaxed);
 }
-/// `cual`: distancia, sujeto, ruido, escena u objeto. El cuerpo es la imagen y la respuesta, su mapa.
+/// `cual`: distancia, sujeto, forma, ruido, escena u objeto. El cuerpo es la imagen y la respuesta, su mapa.
 #[tauri::command(async)]
 fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, String> {
     let n = |k| cabecera(&request, k).parse::<usize>().unwrap_or(0);
@@ -173,6 +173,7 @@ fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, Stri
     match cabecera(&request, "cual").as_str() {
         "distancia" => m.distancia(d, w, h),
         "sujeto" => m.sujeto(d),
+        "forma" => m.forma(d, w, h),
         "ruido" => m.ruido(d, w, h),
         "escena" => m.escena(d),
         "objeto" => { let n = |k| cabecera(&request, k).parse::<f32>().unwrap_or(0.0); m.objeto(n("x"), n("y"), n("talla") as u8) }

@@ -41,6 +41,7 @@ El desenfoque por distancia, las luces, el recorte del sujeto, la selección de 
 | Archivo en `modelos` | Origen | Licencia |
 |---|---|---|
 | `distancia.onnx` | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | Apache 2.0 |
+| `forma.onnx` | [Metric3D v2 pequeño](https://huggingface.co/onnx-community/metric3d-vit-small), de [Metric3D](https://github.com/YvanYin/Metric3D). Ve hacia dónde mira cada superficie, para reiluminar | BSD 2 cláusulas y CC0 |
 | `sujeto.onnx` | [BiRefNet lite](https://huggingface.co/onnx-community/BiRefNet_lite-ONNX) | MIT |
 | `ruido.onnx`, `scunet_color_real_psnr.onnx.data` | [SCUNet](https://github.com/cszn/SCUNet), convertido por [Heliosoph](https://huggingface.co/Heliosoph/scunet-onnx) | Apache 2.0 |
 | `raw.onnx` | [Okeinla](https://github.com/darktable-org/darktable-ai/tree/master/models/rawdenoise-okeinla), del proyecto de modelos de darktable. Limpia los RAW con sensor Bayer | GPL 3.0 |
@@ -50,7 +51,7 @@ El desenfoque por distancia, las luces, el recorte del sujeto, la selección de 
 
 Los modelos son archivos independientes que el programa abre si los encuentra: cada uno conserva su licencia.
 
-La carpeta no está en el repositorio. Viene en la versión completa, y sus archivos están también en la publicación [modelos-1](https://github.com/OberonRey/aurora-aleli/releases/tag/modelos-1), de donde los baja la app. Cada uno se comprueba con su huella SHA-256 antes de usarse (`src-tauri/src/descarga.rs`).
+La carpeta no está en el repositorio. Viene en la versión completa, y sus archivos están también en las publicaciones [modelos-1](https://github.com/OberonRey/aurora-aleli/releases/tag/modelos-1) y [modelos-2](https://github.com/OberonRey/aurora-aleli/releases/tag/modelos-2), de donde los baja la app. Cada uno se comprueba con su huella SHA-256 antes de usarse (`src-tauri/src/descarga.rs`).
 
 ## Desarrollo
 

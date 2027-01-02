@@ -9,6 +9,7 @@ export const MODELOS = {
   sujeto: ['Separar a la persona', 'Capas y efectos en el sujeto o el fondo, sujeto que brilla y textos detrás de la persona.'],
   objeto: ['Elegir objetos con un clic', 'Añadir o quitar del sujeto lo que señales.'],
   distancia: ['Medir distancias', 'Desenfoque de las lentes, luz que puedes colocar y cielo por zonas.'],
+  forma: ['Ver el volumen', 'Reiluminar siguiendo la forma de las caras, la ropa y los objetos.'],
   raw: ['Limpiar el ruido del RAW', 'La limpieza de más calidad, en archivos RAW.'],
   ruido: ['Limpiar el ruido de JPG y TIFF', 'Para fotos que no vienen de un RAW.'],
   subtitulos: ['Subtítulos automáticos', 'Pasa a texto la voz de tus vídeos.'],

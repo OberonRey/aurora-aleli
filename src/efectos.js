@@ -51,12 +51,14 @@ function pintarPrisma(c, w, h, id) {
 }
 
 const COLORES_LUZ = ['#ffffff', '#ffd9a0', '#ff9a40', '#ff4a3a', '#ff4fb0', '#7a5cff', '#3a7bff', '#35c9b4'];
-const LUZ = { x: 0.2, y: 0.25, z: 55, t: 50, f: 45, c: '#ffd9a0' };
+const LUZ = { x: 0.2, y: 0.2, z: 75, t: 50, f: 45, s: 50, c: '#ffd9a0' };
 const ESCENAS_LUZ = [
-  ['Ventana', { cuarto: { f: 70, c: '#ffffff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.02, y: 0.3, z: 60, t: 75, f: 48, c: '#fff1dc' }] }],
-  ['Atardecer', { cuarto: { f: 62, c: '#ffe2c4' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.95, y: 0.35, z: 30, t: 80, f: 55, c: '#ff9a40' }] }],
-  ['Neón', { cuarto: { f: 32, c: '#a9b8ff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.04, y: 0.4, z: 45, t: 55, f: 55, c: '#ff4fb0' }, { x: 0.96, y: 0.4, z: 45, t: 55, f: 55, c: '#3a7bff' }] }],
-  ['Fondo teñido', { cuarto: { f: 75, c: '#ffffff' }, fondo: { f: 45, c: '#ff4a3a' }, luces: [] }],
+  ['Retrato', { cuarto: { f: 64, c: '#ffffff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.22, y: 0.08, z: 84, t: 52, f: 58, s: 45, c: '#fff1dc' }] }],
+  ['Ventana', { cuarto: { f: 54, c: '#eef3ff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: -0.04, y: 0.3, z: 60, t: 66, f: 66, s: 65, c: '#fff1dc', barra: true, ang: 90, largo: 45 }] }],
+  ['Contraluz', { cuarto: { f: 74, c: '#ffffff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.82, y: 0.06, z: 14, t: 62, f: 62, s: 30, c: '#ffd9a0' }] }],
+  ['Atardecer', { cuarto: { f: 70, c: '#ffeedd' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 1.02, y: 0.3, z: 42, t: 72, f: 58, s: 55, c: '#ff9a40' }] }],
+  ['Neón', { cuarto: { f: 34, c: '#c3ccff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.0, y: 0.35, z: 52, t: 48, f: 56, s: 40, c: '#ff4fb0' }, { x: 1.0, y: 0.35, z: 52, t: 48, f: 56, s: 40, c: '#3a7bff' }] }],
+  ['Fondo teñido', { cuarto: { f: 82, c: '#ffffff' }, fondo: { f: 40, c: '#ff4a3a' }, luces: [] }],
 ];
 export const NOMBRE_EFECTO = {
   optica: (a) => `Lente ${LENTES[a.optica].nombre.toLowerCase()}`, vidrio: (a) => ({ acanalado: 'Vidrio acanalado', esmerilado: 'Vidrio esmerilado', cristal: 'Cristal tallado', reflejo: 'Reflejo de prisma', caleido: 'Caleidoscopio', fantasma: 'Doble fantasma', repite: 'Repetición en línea', anillo: 'Anillo de colores' })[a.vidrio], arcoiris: () => 'Arcoíris', chispas: () => 'Luces de cristal', reluz: () => 'Reiluminado',
@@ -126,7 +128,7 @@ export function huecosEfectos(ctx) {
       const elegir = (id) => {
         const a = ajustes(); if (id === (esPrisma(a) ? a.vidrio : '')) return;
         const movido = esPrisma(a) && a.centroVidrio && JSON.stringify(a.centroVidrio) !== JSON.stringify(sitio(a.vidrio)), p = a.pausa?.filter((k) => k !== 'vidrio');
-        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, ...Object.values(TAM)].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...((id === 'fantasma' || a.vidrio === 'fantasma') && { sujetoVidrio: id === 'fantasma' }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
+        aplicar({ vidrio: id, pausa: p?.length ? p : null, ...(id && !movido && { centroVidrio: sitio(id) }), ...(TAM[id] && [AJUSTES.tamVidrio, ...Object.values(TAM)].includes(a.tamVidrio) && { tamVidrio: TAM[id] }), ...((id === 'anillo' ? a.arcoVidrio === AJUSTES.arcoVidrio : a.vidrio === 'anillo' && a.arcoVidrio === 55) && { arcoVidrio: id === 'anillo' ? 55 : AJUSTES.arcoVidrio }), ...((id === 'fantasma' || a.vidrio === 'fantasma') && { sujetoVidrio: id === 'fantasma' }), ...(id === 'caleido' && a.corteVidrio === AJUSTES.corteVidrio && { corteVidrio: 'triangulo' }) });
       };
       const b = [['', 'Ninguno'], ['cristal', 'Cristal'], ['reflejo', 'Reflejo'], ['caleido', 'Caleidoscopio'], ['fantasma', 'Doble'], ['repite', 'Repetición'], ['anillo', 'Anillo']].map(([id, n]) => {
         const c = el('canvas', { width: 168, height: 112 }), q = el('button', { type: 'button', onclick: () => elegir(id) }, c, n); q.setAttribute('role', 'radio'); pintarPrisma(c.getContext('2d'), 168, 112, id); reja.append(q); return [id, q];
@@ -169,9 +171,9 @@ export function huecosEfectos(ctx) {
       const pestanas = el('div', { className: 'fichas' }), cuerpo = el('div', { className: 'hueco' }), quitar = boton('Quitar todas las luces', () => aplicar({ reluz: null })), nota = el('p', { className: 'nota' });
       const d = (id, nombre, clave, extra, f = luz) => deslizador({ id: `luz-${id}`, nombre, min: 0, max: 100, inicial: LUZ[clave] ?? 0, ...extra }, (v) => f({ [clave]: v }), soltar);
       const paleta = (f) => { const libre = el('input', { type: 'color', oninput: () => f({ c: libre.value }), onchange: soltar }); libre.setAttribute('aria-label', 'Otro color de luz'); const b = COLORES_LUZ.map((k) => { const x = el('button', { type: 'button', style: `background:${k}`, onclick: () => { f({ c: k }); soltar(); } }); x.setAttribute('aria-label', `Luz ${k}`); return x; }); return { caja: el('div', { className: 'colores' }, ...b, libre), poner: (v) => { libre.value = v; b.forEach((x, i) => x.setAttribute('aria-pressed', COLORES_LUZ[i] === v)); } }; };
-      const L = { f: d('f', 'Fuerza', 'f'), c: paleta(luz), t: d('t', 'Alcance', 't', { ayuda: 'Lo lejos que llega y lo suave que cae' }), z: d('z', 'Altura', 'z', { ayuda: 'Baja: casi pegada al fondo, ilumina por detrás. Alta: delante de la foto' }) };
+      const L = { f: d('f', 'Fuerza', 'f'), c: paleta(luz), t: d('t', 'Alcance', 't', { ayuda: 'Lo lejos que llega y lo suave que cae' }), z: d('z', 'Profundidad', 'z', { ayuda: '0: detrás de la persona, perfila su borde. 100: delante, la ilumina de frente' }), s: d('s', 'Sombras', 's', { ayuda: 'Lo que oscurecen las sombras que proyecta esta luz' }) };
       const barra = el('input', { type: 'checkbox', onchange: () => { luz({ barra: barra.checked }); soltar(); } }), ang = d('ang', 'Dirección', 'ang', { min: -90, max: 90 }), largo = d('largo', 'Largo', 'largo', { min: 5, inicial: 40 }), off = el('input', { type: 'checkbox', onchange: () => { luz({ apagada: !off.checked }); soltar(); } });
-      const pLuz = el('div', {}, el('label', { className: 'casilla' }, off, 'Encendida'), L.f.caja, L.c.caja, L.t.caja, L.z.caja, el('label', { className: 'casilla' }, barra, 'Tubo de luz'), ang.caja, largo.caja, boton('Quitar esta luz', () => { const l = q().luces.filter((_, i) => i !== hojaLuz); hojaLuz = ctx.luzViva = 0; if (!l.length) hojaLuz = 'cuarto'; aplicar({ reluz: { ...q(), luces: l } }); }));
+      const pLuz = el('div', {}, el('label', { className: 'casilla' }, off, 'Encendida'), L.f.caja, L.c.caja, L.z.caja, L.t.caja, L.s.caja, el('label', { className: 'casilla' }, barra, 'Tubo de luz'), ang.caja, largo.caja, boton('Quitar esta luz', () => { const l = q().luces.filter((_, i) => i !== hojaLuz); hojaLuz = ctx.luzViva = 0; if (!l.length) hojaLuz = 'cuarto'; aplicar({ reluz: { ...q(), luces: l } }); }));
       const cf = d('cf', 'Luz de la foto', 'f', { inicial: 100, max: 150 }, (c) => parte('cuarto', c)), cc = paleta((c) => parte('cuarto', c)), pCuarto = el('div', {}, el('p', { className: 'nota', textContent: 'La luz que ya había: bájala o tíñela.' }), cf.caja, cc.caja);
       const ff = d('ff', 'Luz del fondo', 'f', { inicial: 0 }, (c) => parte('fondo', c)), fc = paleta((c) => parte('fondo', c)), pFondo = el('div', {}, el('p', { className: 'nota', textContent: 'Ilumina solo lo que hay detrás del sujeto.' }), ff.caja, fc.caja);
       cuerpo.append(pLuz, pCuarto, pFondo); caja.append(nota, listas, pestanas, cuerpo, quitar);
@@ -181,7 +183,7 @@ export function huecosEfectos(ctx) {
         const f = (t, i) => { const b = el('button', { type: 'button', className: 'opcion', textContent: t, onclick: () => ir(i) }); b.setAttribute('aria-checked', hojaLuz === i); b.setAttribute('role', 'radio'); return b; };
         const mas = boton('+ Luz', nueva); mas.disabled = r?.luces.length >= 4; pestanas.replaceChildren(...(r ? [...r.luces.map((_, i) => f(`Luz ${i + 1}`, i)), f('Ambiente', 'cuarto'), f('Fondo', 'fondo')] : []), mas); if (!r) return;
         const l = r.luces[hojaLuz]; pLuz.hidden = !l; pCuarto.hidden = hojaLuz !== 'cuarto'; pFondo.hidden = hojaLuz !== 'fondo';
-        if (l) { for (const k of ['f', 'c', 't', 'z']) L[k].poner(l[k]); off.checked = !l.apagada; barra.checked = !!l.barra; ang.poner(l.ang ?? 0); largo.poner(l.largo ?? 40); ang.caja.hidden = largo.caja.hidden = !l.barra; }
+        if (l) { for (const k of ['f', 'c', 't', 'z', 's']) L[k].poner(l[k] ?? LUZ[k]); off.checked = !l.apagada; barra.checked = !!l.barra; ang.poner(l.ang ?? 0); largo.poner(l.largo ?? 40); ang.caja.hidden = largo.caja.hidden = !l.barra; }
         cf.poner(r.cuarto?.f ?? 100); cc.poner(r.cuarto?.c ?? '#ffffff'); ff.poner(r.fondo?.f ?? 0); fc.poner(r.fondo?.c ?? '#ffffff');
       }
       ctx.elegirLuz = ir; return ver;

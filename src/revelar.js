@@ -541,6 +541,9 @@ function mover(id, v, encuadra) {
     if (m.instantanea) { cambiar({ proporcion: 'marco' }); ajustes = recorteDe(ajustes, motor.foto.w, motor.foto.h, m.foto[0] / m.foto[1]); }
     else if (ajustes.proporcion === 'marco') { cambiar({ proporcion: '', recorte: null }); ajustes = ajustarRecorte(ajustes, motor.foto.w, motor.foto.h); }
   }
+  // Elegir un color o un tipo enciende el efecto: con la cantidad en 0 parecería que no hace nada.
+  if (id === 'tonoPre' && !ajustes.preexp) cambiar({ preexp: 35 });
+  if (id === 'tipoFuga' && !ajustes.fuga) cambiar({ fuga: 45 });
   if (id === 'textos' && v && !medir) medir = analizar(motor.miniatura(ajustes, 256));
   if (['piel', 'ojos', 'cejas', 'labios'].includes(id) && v && !ajustes.caras && !(ajustes.trazos ?? []).some((t) => t.z !== 'sujeto') && !buscando) detectarCaras(true);
   if ((id === 'resplandor' || id === 'movimiento') && v && !(ajustes.trazos ?? []).some((t) => t.z === 'sujeto') && !(historia[punto][id])) detectarSujeto(true);
@@ -620,7 +623,7 @@ async function prepararIa() {
   if (f !== archivo) prepararIa();
 }
 /** Si un efecto encendido necesita un modelo que no está, lo ofrece una vez. Mientras, se ve una versión aproximada. */
-const PARA = { distancia: 'medir las distancias de la foto', sujeto: 'separar a la persona del fondo', objeto: 'recuperar los objetos elegidos con un clic' };
+const PARA = { distancia: 'medir las distancias de la foto', sujeto: 'separar a la persona del fondo', forma: 'que la luz siga el volumen de las caras y la ropa', objeto: 'recuperar los objetos elegidos con un clic' };
 let relojOferta; function ofrecer() {
   clearTimeout(relojOferta); if (!motor.foto || !nativo.esPrograma) return;
   relojOferta = setTimeout(async () => { const l = await mascaras.ausentes(ajustes); if (l.length && visible && !exportando) await modelosIa.pedir(l, l.length > 1 ? 'ver bien este efecto' : PARA[l[0]], { insiste: false }); }, 500);

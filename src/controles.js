@@ -45,12 +45,12 @@ export const PESTANAS = {
     { titulo: 'Tabla de color', si: (a) => a.lut, controles: [pct('fuerzaLut', 'Intensidad de la tabla', 100), { id: 'lut', boton: 'Quitar la tabla', cambia: () => null }] },
     { titulo: 'Fugas de luz', controles: [
       pct('fuga', 'Cantidad', 100),
-      lista('tipoFuga', 'Tipo', [['borde', 'Borde'], ['banda', 'Banda'], ['destello', 'Destello'], ['rollo', 'Fin de rollo']], { si: (a) => a.fuga > 0 }),
+      lista('tipoFuga', 'Tipo', [['borde', 'Borde'], ['banda', 'Banda'], ['destello', 'Destello'], ['rollo', 'Fin de rollo']]),
       { id: 'semillaFuga', boton: 'Probar otra forma', si: (a) => a.fuga > 0, cambia: (v) => (v % 997) + 1 },
     ] },
-    { titulo: 'Película preexpuesta', cerrada: true, controles: [
+    { titulo: 'Película preexpuesta', controles: [
       pct('preexp', 'Cantidad', 100, { ayuda: 'Una luz tenue antes de la toma: levanta y tiñe las sombras' }),
-      lista('tonoPre', 'Color', [['calido', 'Cálido'], ['magenta', 'Magenta'], ['frio', 'Frío'], ['neutro', 'Neutro']], { si: (a) => a.preexp > 0 }),
+      lista('tonoPre', 'Color', [['calido', 'Cálido'], ['magenta', 'Magenta'], ['frio', 'Frío'], ['neutro', 'Neutro']], { ayuda: 'Al elegir un color se enciende con una cantidad suave' }),
     ] },
   ],
   luz: [

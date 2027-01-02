@@ -152,13 +152,24 @@ vec3 porVidrio(vec2 px, float paso, float w0) {
   }
   brillo = (1.0 - smoothstep(0.0, 0.6, suave)) * step(0.5, j + 0.5 * step(0.0, k)) * filo((k - j) * ancho / R, 0.005, (px - u_vidrio2.xy) / R); suma.rgb += brillo * 0.40 * (suma.rgb + 0.04); if (u_prisma2.w > 1.0) suma.rgb = mix(suma.rgb, velo(px, R * 0.20), (u_prisma2.w - 1.0) * 0.35 * smoothstep(-0.1, 0.3, k));
 #else
-  // Anillo: un tubo de cristal alrededor del objetivo refleja la escena y la tiñe de colores.
-  vec2 v = (px - u_vidrio2.xy) / R; float r = length(v), r0 = u_prisma4.x, t = (r - r0) / (1.0 - r0), s = 0.02 + 0.55 * suave, w = smoothstep(0.0, s, t) * (1.0 - smoothstep(1.0 - s * 0.6, 1.0 + s * 0.6, t)) * min(1.0, f * 1.7); vec2 dir = v / max(r, 1e-4);
+  // Anillo: un tubo de cristal delante del objetivo. Dobla la escena en su pared y abre la luz en arcos de colores.
+  vec2 v = (px - u_vidrio2.xy) / R; float r = length(v), r0 = u_prisma4.x, t = (r - r0) / (1.0 - r0), s = 0.03 + 0.42 * suave, w = smoothstep(-s * 0.4, s, t) * (1.0 - smoothstep(1.0 - s * 0.6, 1.0 + s * 0.8, t)) * min(1.0, f * 1.7); vec2 dir = v / max(r, 1e-4);
   suma = vec4(conLente(px, paso), g_det);
   if (w > 0.003) {
-    vec4 c = porCara(u_vidrio2.xy + dir * R * (r0 - 0.9 * (r - r0)), dir * R * arco * 0.10, max(paso, R * (0.006 + 0.045 * suave)));
-    vec2 o = dir * 1.0; float trozo = smoothstep(0.28, 0.78, ruido(o * 1.3 + 9.0, 41u)), fina = 0.75 + 0.5 * ruido(o * 9.0 + 31.0, 42u);
-    c.rgb = mix(c.rgb, velo(px, R * 0.20), min(0.18 * u_prisma2.w, 0.7)); c.rgb = c.rgb * 0.97 + u_prisma.x * 1.5 * trozo * fina * rendija(t * 3.0 - 1.5, 0.50) * (c.rgb + 0.05); suma = mix(suma, c, w);
+    vec4 c = porCara(u_vidrio2.xy + dir * R * (r0 - 0.9 * (r - r0)), dir * R * arco * 0.10, max(paso, R * (0.003 + 0.016 * suave)));
+    c.rgb = mix(c.rgb, velo(px, R * 0.20), min(0.18 * u_prisma2.w, 0.7));
+    // La luz sale de la escena: cada tramo del anillo brilla según lo que tiene alrededor, con un resto de la luz general.
+    const vec3 Y = vec3(0.27, 0.68, 0.05); float luz = 0.0, det = g_det; for (float i = 0.0; i < 3.0; i++) luz += dot(una(enFoto(u_vidrio2.xy + dir * R * (0.45 + 0.45 * i)), R * 0.30), Y) / 3.0; g_det = det;
+    luz = 0.20 + 0.95 * luz / (luz + 0.35);
+    float abre = mix(1.05, 0.42, smoothstep(0.0, 1.0, u_prisma.x)) + 0.12 * suave; vec3 y = vec3(0.0);
+    for (int i = 0; i < 6; i++) {          // arcos casi concéntricos, cada uno con su sitio, su grosor y su tramo
+      vec2 k = vec2(float(i), 5.0); float a = 6.2831853 * azar(k, 51u), lado = dot(dir, vec2(cos(a), sin(a))), g = (i == 0 ? 0.30 : 0.025 + 0.11 * cuad(azar(k + 7.0, 52u))) * (0.80 + 0.9 * suave);
+      float z = (i == 0 ? 0.48 : 0.14 + 0.72 * azar(k + 13.0, 53u)) + 0.11 * lado, q = (t - z) / g;
+      float tramo = i == 0 ? 0.10 + 1.15 * smoothstep(0.22, 0.78, ruido(dir * 1.25 + 9.0, 41u)) : 1.25 * smoothstep(-0.25 + 0.7 * azar(k + 29.0, 54u), 1.0, lado) * (0.45 + 0.9 * ruido(dir * 4.0 + k * 3.0, 43u));
+      y += rendija(q * (1.0 + abre), abre) * tramo * (i == 0 ? 0.50 : 0.62);
+    }
+    y *= 0.82 + 0.36 * ruido(vec2(atan(dir.y, dir.x) * 7.0, t * 2.0) + 31.0, 42u);
+    c.rgb = c.rgb * (1.0 - 0.25 * min(1.0, arco * 2.0)) + pow(max(u_prisma.x, 0.0), 0.65) * 1.05 * luz * mix(vec3(dot(y, vec3(0.30, 0.45, 0.25))), y, 0.82); suma = mix(suma, c, w);
   }
 #endif
   if (w0 < 0.998) { vec3 x = conLente(px, paso); suma = mix(vec4(x, g_det), suma, w0); }

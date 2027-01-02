@@ -174,44 +174,105 @@ out vec4 sale;
 void main() { sale = vec4(texture(u_entra, gl_FragCoord.xy * u_pixel).rgb * u_peso, 1.0); }`;
 
 // ---- Reiluminar ----
-export const L_RELUZ = `#version 300 es
+const LUZ_COMUN = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D u_foto, u_distancia, u_mascara;
+uniform sampler2D u_foto, u_relieve, u_distancia, u_mascara, u_forma, u_sombra;
 uniform vec2 u_pixel, u_medida;    // medida: ancho y alto con lado largo 1
-uniform bool u_hayMapa;
-uniform float u_lodLuz, u_escala;
-uniform vec4 u_cuarto, u_fondo;    // color y cantidad
 uniform int u_n;
-uniform vec4 u_sitio[4];           // x, y, altura, tamaño
+uniform vec4 u_sitio[4];           // x, y, altura, alcance
 uniform vec4 u_color[4];           // color y fuerza
 uniform vec4 u_barra[4];           // es barra, dirección, largo
+uniform float u_dureza[4];         // cuánto oscurecen las sombras que proyecta
+const float HONDO = 0.62;          // lo que separa lo más cercano de lo más lejano
+vec3 lampara(int i, vec3 p) {
+  vec3 l = vec3(u_sitio[i].xy * u_medida, u_sitio[i].z);
+  if (u_barra[i].x > 0.5) { vec2 b = u_barra[i].yz; l.xy += b * clamp(dot(p.xy - l.xy, b), -u_barra[i].w, u_barra[i].w); }
+  return l;
+}
+`;
+// Hacia dónde mira cada punto y su cercanía, ajustados a los bordes reales de la foto. Solo cambia con la foto.
+export const L_RELIEVE = `${LUZ_COMUN}
+uniform bool u_hayMapa, u_hayForma;
+uniform float u_lod;
+uniform mat2 u_gira;
 out vec4 sale;
-float D(vec2 uv) { return u_hayMapa ? textureLod(u_distancia, uv, 0.0).r : texture(u_mascara, uv).r * 0.7; }
-const float RELIEVE = 0.62;
+float D(vec2 uv) { return u_hayMapa ? texture(u_distancia, uv).r : texture(u_mascara, uv).r * 0.7; }
+vec3 tono(vec2 uv) { vec3 x = max(textureLod(u_foto, uv, u_lod).rgb, 0.0); return sqrt(x / (x + 0.4)); }
 void main() {
-  vec2 uv = gl_FragCoord.xy * u_pixel; float d = D(uv); vec2 e = u_pixel * 2.5;
-  // Volumen a partir de la distancia, con el salto de los bordes limitado.
-  vec2 g = vec2(0.0); float w = 0.0;
-  for (int k = 1; k <= 3; k++) { float s = float(k); vec2 h = vec2(D(uv + vec2(e.x * s, 0.0)) - D(uv - vec2(e.x * s, 0.0)), D(uv + vec2(0.0, e.y * s)) - D(uv - vec2(0.0, e.y * s))) / (2.0 * s); vec2 f = 1.0 / (1.0 + 900.0 * h * h); g += h * f; w += 1.0; }
-  g /= w; g /= e * u_medida; vec3 n = normalize(vec3(-g * RELIEVE * 1.6, 1.0));
-  vec3 p = vec3(uv * u_medida, d * RELIEVE);
-  float y = dot(textureLod(u_foto, uv, u_lodLuz).rgb * u_escala, vec3(0.26, 0.68, 0.06));
-  float alza = mix(1.0, clamp(0.16 / (y + 0.012), 0.5, 7.0), 0.62);     // una luz nueva también llega a las sombras
-  float fig = texture(u_mascara, uv).r, atras = u_hayMapa ? max(1.0 - fig, 0.0) * smoothstep(0.75, 0.25, d) : 1.0 - fig;
-  vec3 x = u_cuarto.rgb * u_cuarto.a;                        // la luz que ya había en la foto
-  vec3 suma = vec3(0.0);
-  suma += u_fondo.rgb * u_fondo.a * atras * alza;
-  for (int i = 0; i < u_n; i++) {
-    vec3 l = vec3(u_sitio[i].xy * u_medida, u_sitio[i].z);
-    if (u_barra[i].x > 0.5) { vec2 b = u_barra[i].yz; l.xy += b * clamp(dot(p.xy - l.xy, b), -u_barra[i].w, u_barra[i].w); }
-    vec3 v = l - p; float r = length(v); v /= max(r, 1e-3);
-    float luz = max((dot(n, v) + 0.22) / 1.22, 0.0) / (1.0 + pow(r / u_sitio[i].w, 2.0) * 3.0);
-    if (u_sitio[i].z < d * RELIEVE) luz += pow(1.0 - max(n.z, 0.0), 1.5) * 0.9 / (1.0 + pow(r / u_sitio[i].w, 2.0) * 3.0) * smoothstep(0.0, 0.3, d * RELIEVE - u_sitio[i].z);
-    float sombra = 1.0;                       // lo que hay en medio tapa la luz
-    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    for (int k = 0; k < 24; k++) { float t = (float(k) + j) / 24.0 * min(1.0, 0.55 / r) ; vec3 q = p + vec3(0.0, 0.0, 0.012) + (l - p) * t; vec2 u = q.xy / u_medida; if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) break; float h = D(u) * RELIEVE - q.z; sombra = min(sombra, 1.0 - smoothstep(0.015, 0.09, h) * smoothstep(0.42, 0.18, h)); }
-    suma += u_color[i].rgb * u_color[i].a * luz * mix(0.25, 1.0, sombra) * alza;
+  vec2 uv = gl_FragCoord.xy * u_pixel; vec3 c0 = tono(uv), n = vec3(0.0); float m0 = texture(u_mascara, uv).r, d = 0.0, s = 0.0;
+  // Media de alrededor que no cruza los bordes: lo de otra figura o de otro color apenas cuenta.
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {
+    vec2 o = vec2(x, y), u = uv + o * 1.7 * u_pixel; vec3 q = tono(u) - c0; float dm = texture(u_mascara, u).r - m0;
+    float w = exp(-dot(o, o) * 0.11 - dm * dm * 14.0 - dot(q, q) * 9.0) + 1e-5;
+    d += w * D(u); s += w; if (u_hayForma) n += w * (texture(u_forma, u).rgb * 2.0 - 1.0);
   }
-  sale = vec4(x + suma, 1.0);
+  d /= s;
+  if (u_hayForma) { n.xy = u_gira * n.xy; n.z = max(n.z, 0.0); n = normalize(n + vec3(0.0, 0.0, 1e-3)); }
+  else {
+    vec2 g = vec2(0.0); float w = 0.0;      // volumen aproximado a partir de la distancia, sin los saltos de los bordes
+    for (int k = 2; k <= 10; k += 2) { vec2 e = u_pixel * float(k) * 1.6, h = vec2(D(uv + vec2(e.x, 0.0)) - D(uv - vec2(e.x, 0.0)), D(uv + vec2(0.0, e.y)) - D(uv - vec2(0.0, e.y))); 
+      vec2 q = abs(vec2(texture(u_mascara, uv + vec2(e.x, 0.0)).r - texture(u_mascara, uv - vec2(e.x, 0.0)).r, texture(u_mascara, uv + vec2(0.0, e.y)).r - texture(u_mascara, uv - vec2(0.0, e.y)).r));
+      vec2 f = (1.0 - smoothstep(0.02, 0.25, q)) / (1.0 + 2500.0 * h * h); g += h * f / (2.0 * e * u_medida); w += 1.0; }
+    g *= smoothstep(0.5, 0.95, m0);      // alrededor de las figuras el mapa se difumina: con el fondo plano no asoma ningún contorno
+    n = normalize(vec3(-g / w * HONDO * 1.5, 1.0));
+  }
+  sale = vec4(n, d);
+}`;
+// Lo que se interpone entre cada punto y cada lámpara. Una lámpara grande: la sombra nace nítida y se deshace al alejarse.
+export const L_SOMBRA = `${LUZ_COMUN}
+out vec4 sale;
+float azar(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main() {
+  vec2 uv = gl_FragCoord.xy * u_pixel; vec4 r = texture(u_relieve, uv); vec3 p = vec3(uv * u_medida, r.a * HONDO) + r.xyz * 0.010;
+  float j = azar(gl_FragCoord.xy), g = azar(gl_FragCoord.yx + 37.0) * 6.2832; vec4 libre = vec4(1.0);
+  for (int i = 0; i < u_n; i++) {
+    float tapa = 0.0;
+    for (int m = 0; m < 3; m++) {
+      float a = g + float(m) * 2.0944, k = 0.05 + 0.10 * fract(j + float(m) * 0.381);
+      vec3 v = lampara(i, p) + vec3(cos(a), sin(a), 0.4) * k - p; float L = length(v), M = min(L, 0.34), t = 0.0; v /= max(L, 1e-4);
+      for (int q = 0; q < 14; q++) {
+        float z = (float(q) + j) / 14.0; z = z * z * M + 0.004; vec3 w = p + v * z; vec2 u = w.xy / u_medida;
+        if (u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) break;
+        float h = texture(u_relieve, u).a * HONDO - w.z;           // por delante del rayo, pero sin salto de figura a fondo
+        t = max(t, smoothstep(0.004, 0.045 + z * 0.15, h) * smoothstep(0.24, 0.07, h) * (1.0 - z / 0.36));
+      }
+      tapa += t / 3.0;
+    }
+    libre[i] = 1.0 - tapa;
+  }
+  sale = libre;
+}`;
+export const L_RELUZ = `${LUZ_COMUN}
+uniform float u_lodLuz, u_lodPunto, u_escala;
+uniform vec4 u_cuarto, u_fondo;    // color y cantidad
+uniform vec2 u_pixelSombra;
+out vec4 sale;
+const vec3 LUMA = vec3(0.26, 0.68, 0.06);
+vec4 sombras(vec2 uv, float d) {
+  vec4 s = vec4(0.0); float w = 0.0;
+  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) { vec2 o = vec2(x, y), u = uv + o * 1.35 * u_pixelSombra; float e = texture(u_relieve, u).a - d, k = exp(-dot(o, o) * 0.10 - e * e * 500.0) + 1e-5; s += k * texture(u_sombra, u); w += k; }
+  return s / w;
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy * u_pixel; vec4 r = texture(u_relieve, uv); vec3 n = r.xyz; float d = r.a; vec3 p = vec3(uv * u_medida, d * HONDO);
+  // La luz que ya recibía la zona: una lámpara se nota más donde había poca.
+  float e = dot(textureLod(u_foto, uv, u_lodLuz).rgb * u_escala, LUMA), alza = pow(clamp(0.18 / (e + 0.02), 0.3, 4.0), 0.45);
+  float y = max(dot(textureLod(u_foto, uv, u_lodPunto).rgb * u_escala, LUMA), 1e-4);
+  float fig = texture(u_mascara, uv).r, atras = (1.0 - fig) * smoothstep(0.85, 0.35, d);
+  vec3 x = u_cuarto.rgb * u_cuarto.a, suma = u_fondo.rgb * u_fondo.a * atras * alza;
+  vec4 libre = u_n > 0 ? sombras(uv, d) : vec4(1.0);
+  for (int i = 0; i < u_n; i++) {
+    vec3 v = lampara(i, p) - p; float R = length(v * vec3(1.0, 1.0, 1.25)); v /= max(length(v), 1e-3);
+    float c = dot(n, v), luz = pow(max((c + 0.18) / 1.18, 0.0), 1.25), cae = 1.0 / (1.0 + pow(R / u_sitio[i].w, 2.0) * 2.5);
+    float brillo = pow(max(dot(n, normalize(v + vec3(0.0, 0.0, 1.0))), 0.0), 28.0) * 0.16 * fig;      // el lustre de la piel y la ropa
+    float tras = smoothstep(0.0, 0.25, p.z - u_sitio[i].z);                                           // detrás de la figura: perfila su borde
+    float filo = pow(1.0 - n.z, 1.6) * smoothstep(0.0, 0.7, dot(n.xy, v.xy) / max(length(v.xy), 1e-3)) * fig;
+    luz = luz * (1.0 + 1.4 * tras) + brillo + 2.6 * tras * filo;
+    suma += u_color[i].rgb * u_color[i].a * luz * cae * mix(1.0, libre[i], u_dureza[i]) * alza;
+  }
+  // Las luces altas se comprimen en vez de quemarse, y pierden color como en una foto real.
+  vec3 t = x + suma; float Y = y * dot(t, LUMA), base = y * dot(x, LUMA), tope = Y < 0.42 ? Y : 0.42 + 0.58 * (1.0 - exp(-(Y - 0.42) / 0.58));
+  tope = max(tope, min(Y, base)); t = mix(t, vec3(dot(t, LUMA)), 0.55 * smoothstep(0.35, 1.3, Y - base)) * (tope / max(Y, 1e-5));
+  sale = vec4(t, 1.0);
 }`;

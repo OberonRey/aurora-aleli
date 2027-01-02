@@ -14,3 +14,8 @@ test('el aviso de versión solo consulta si está activado, una vez al día', ()
   const d = 864e5; assert.equal(toca({}, d * 9), false); assert.equal(toca({ buscarVersion: false }, d * 9), false); assert.equal(toca({ buscarVersion: true }, d * 9), true); assert.equal(toca({ buscarVersion: true, versionMirada: d * 9 - 1000 }, d * 9), false); assert.equal(toca({ buscarVersion: true, versionMirada: d * 99 }, d * 9), true, 'un reloj adelantado no lo apaga');
   assert.equal(enClaro('## Uno\r\n- **Dos** `x`\n- [Tres](https://a.b)'), 'Uno\n• Dos x\n• Tres');
 });
+
+test('reiluminar pide también el volumen, y antes que a la persona', () => {
+  assert.deepEqual(q({ reluz: { luces: [] } }), ['distancia', 'forma', 'sujeto']);
+  assert.ok(!q({ optica: 'moderna', desenfoque: 50 }).includes('forma'));
+});

@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::{ia, red};
 
 /// Nombre, bytes y huella SHA-256 de cada archivo. Solo se acepta exactamente ese contenido, venga de donde venga.
-const ARCHIVOS: [(&str, u64, &str); 13] = [
+const ARCHIVOS: [(&str, u64, &str); 14] = [
     ("DirectML.dll", 18527776, "b73972115320e906a49602f2027a3266622881b0d325ba685e0f165a9482a8d7"),
     ("onnxruntime.dll", 17328152, "e7eedec6a6f26dc39dc948276a75ef6d2bee3fff944d874ceed0bbd3b97bff40"),
     ("distancia.onnx", 49642442, "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04"),
@@ -21,10 +21,14 @@ const ARCHIVOS: [(&str, u64, &str); 13] = [
     ("subtitulos-texto.onnx", 156750845, "ec07c3cbb64172c39791e26ee870a65ac22b458c36722bfe2776b3dbf741e0c9"),
     ("subtitulos-palabras.json", 1036584, "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a"),
     ("subtitulos-ajustes.json", 3893, "f538b28220c6a6d6f1af1458d4141cacb4ef4963df3de98a19490440c412ddf0"),
+    ("forma.onnx", 75778144, "4afcc0893dbb3c0c63e270f8bb24bfa63ccf2dc68ab9c0c3601fdae4f0aafd9b"),
 ];
 /// Lo que ejecuta los modelos: llega con el primero que se descargue.
 const MOTOR: [&str; 2] = ["DirectML.dll", "onnxruntime.dll"];
+/// Cada tanda de modelos se publica aparte y no se vuelve a tocar: las versiones antiguas siguen encontrando los suyos.
 const ORIGEN: &str = "https://github.com/OberonRey/aurora-aleli/releases/download/modelos-1/";
+const ORIGEN_2: &str = "https://github.com/OberonRey/aurora-aleli/releases/download/modelos-2/";
+const EN_LA_2: [&str; 1] = ["forma.onnx"];
 
 fn ficha(n: &str) -> Option<&'static (&'static str, u64, &'static str)> {
     ARCHIVOS.iter().find(|a| a.0 == n)
@@ -90,7 +94,7 @@ impl Descarga {
             // Si se corta la conexión, lo intenta otras dos veces desde donde iba.
             let (mut intentos, sin_arreglo) = (0, std::cell::Cell::new(false));
             loop {
-                match self.uno(origen, a, &p, &sin_arreglo, &mut |n| avance(hecho + n, total)) {
+                match self.uno(if origen == ORIGEN && EN_LA_2.contains(&a.0) { ORIGEN_2 } else { origen }, a, &p, &sin_arreglo, &mut |n| avance(hecho + n, total)) {
                     Ok(true) => break,
                     Ok(false) => return Ok(false),
                     Err(e) if sin_arreglo.get() || intentos == 2 || self.dejar.load(Ordering::Relaxed) => return Err(e),
@@ -232,5 +236,10 @@ mod pruebas {
     fn todos_los_modelos_tienen_ficha() {
         for n in ia::MODELOS.iter().flat_map(|m| m.1).chain(&MOTOR) { assert!(ficha(n).is_some_and(|a| a.2.len() == 64), "{n}"); }
         assert_eq!(faltan(Path::new("no-existe"), "subtitulos").len(), 6);
+    }
+    #[test]
+    fn los_modelos_nuevos_vienen_de_su_tanda() {
+        assert!(EN_LA_2.iter().all(|n| ficha(n).is_some()) && ORIGEN_2.ends_with("/modelos-2/"));
+        assert!(ARCHIVOS.iter().filter(|a| !EN_LA_2.contains(&a.0)).count() == 13);
     }
 }

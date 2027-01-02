@@ -9,13 +9,14 @@ use rayon::prelude::*;
 use windows::{core::HSTRING, Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}};
 
 /// Modelos y archivos que necesita cada uno.
-pub const MODELOS: [(&str, &[&str]); 6] = [
+pub const MODELOS: [(&str, &[&str]); 7] = [
     ("distancia", &["distancia.onnx"]),
     ("sujeto", &["sujeto.onnx"]),
     ("ruido", &["ruido.onnx", "scunet_color_real_psnr.onnx.data"]),
     ("raw", &["raw.onnx"]),
     ("objeto", &["objeto.onnx", "objeto-clic.onnx"]),
     ("subtitulos", &["subtitulos-oido.onnx", "subtitulos-texto.onnx", "subtitulos-palabras.json", "subtitulos-ajustes.json"]),
+    ("forma", &["forma.onnx"]),
 ];
 /// Lado al que se entrenó el modelo de sujeto.
 pub const LADO_SUJETO: usize = 1024;
@@ -47,7 +48,7 @@ fn entorno() -> Result<&'static Environment, String> {
 /// Una sesión por modelo, preparada para una medida concreta: así la tarjeta gráfica lo resuelve de una vez.
 type Abierta = Option<((usize, usize), Session)>;
 #[derive(Default)]
-pub struct Ia([Mutex<Abierta>; 6], Mutex<Option<Escena>>, Mutex<Option<crate::oido::Oido>>);
+pub struct Ia([Mutex<Abierta>; 7], Mutex<Option<Escena>>, Mutex<Option<crate::oido::Oido>>);
 /// Lo que el modelo de objetos ya sabe de una foto: cada clic se responde a partir de aquí, sin volver a mirarla.
 struct Escena {
     mapas: Vec<(String, Vec<usize>, Vec<f32>)>,
@@ -58,7 +59,7 @@ struct Escena {
 static FALLA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Megas de la tarjeta gráfica que llega a ocupar cada modelo, medidos, con algo de margen.
-const OCUPA: [u64; 6] = [1500, 4000, 3000, 1000, 2000, 0];
+const OCUPA: [u64; 7] = [1500, 4000, 3000, 1000, 2000, 0, 1200];
 /// Si el modelo `i` cabe en la tarjeta. Sin dato, se intenta.
 fn cabe(i: usize) -> bool {
     #[cfg(test)]
@@ -171,7 +172,7 @@ impl Ia {
             Tensor::from_array((forma, datos.to_vec())).map_err(|e| e.to_string())?.into_dyn()
         };
         let y = s.run(ort::inputs![x]).map_err(|e| format!("La IA no pudo terminar: {e}"))?;
-        let y = &y[0];
+        let y = if i == 6 { y.get("predicted_normal").ok_or("El modelo de formas no es el esperado.")? } else { &y[0] };
         match y.try_extract_tensor::<f32>() {
             Ok((_, d)) => Ok(d.to_vec()),
             Err(_) => y.try_extract_tensor::<f16>().map(|(_, d)| d.iter().map(|v| v.to_f32()).collect()).map_err(|e| e.to_string()),
@@ -205,6 +206,24 @@ impl Ia {
         let (a, b) = (o[o.len() / 1000], o[o.len() - 1 - o.len() / 1000]);
         let k = 65535.0 / (b - a).max(1e-6);
         Ok(y.iter().flat_map(|v| (((v - a) * k).clamp(0.0, 65535.0) as u16).to_le_bytes()).collect())
+    }
+    /// Hacia dónde mira cada punto: tres bytes por punto, de -1 a 1 (derecha, abajo y hacia la cámara). Ancho y alto múltiplos de 28.
+    pub fn forma(&self, rgba: &[u8], w: usize, h: usize) -> Result<Vec<u8>, String> {
+        let n = w * h;
+        if w % 28 != 0 || h % 28 != 0 || n == 0 || rgba.len() != n * 4 {
+            return Err("Medida no válida.".into());
+        }
+        // Este modelo recibe los colores de 0 a 255 y los ajusta él.
+        let x = (0..3).flat_map(|c| (0..n).map(move |i| rgba[i * 4 + c] as f32)).collect();
+        let y = self.ejecutar(6, w, h, x)?;
+        if y.len() != n * 3 {
+            return Err("La IA no devolvió la forma.".into());
+        }
+        Ok((0..n).flat_map(|i| {
+            let v = [y[i], y[n + i], -y[2 * n + i]];
+            let l = v.iter().map(|q| q * q).sum::<f32>().sqrt();
+            v.map(|q| if l.is_finite() && l > 1e-4 { ((q / l * 0.5 + 0.5) * 255.0 + 0.5) as u8 } else { 128 })
+        }).collect())
     }
     /// Cuánto pertenece cada punto al sujeto, de 0 a 255. La imagen llega ya a 1024 × 1024.
     pub fn sujeto(&self, rgba: &[u8]) -> Result<Vec<u8>, String> {
@@ -441,5 +460,15 @@ mod medidas {
             let r = m.ejecutar(v[0], v[1], v[2], vec![0.1; (if v[0] == 3 { 4 } else { 3 }) * v[1] * v[2]]);
             println!("{:?} {} ms", r.map(|y| y.len()), t.elapsed().as_millis());
         }
+    }
+    /// Escribe la forma de una imagen RGBA: FORMA=entrada,salida,ancho,alto.
+    #[test]
+    #[ignore]
+    fn saca_forma() {
+        let v = std::env::var("FORMA").unwrap(); let v: Vec<&str> = v.split(',').collect();
+        let t = std::time::Instant::now(); let m = Ia::default();
+        let r = m.forma(&std::fs::read(v[0]).unwrap(), v[2].parse().unwrap(), v[3].parse().unwrap()).unwrap();
+        println!("{} ms", t.elapsed().as_millis());
+        std::fs::write(v[1], r).unwrap();
     }
 }

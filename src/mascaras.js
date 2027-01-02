@@ -105,14 +105,14 @@ const claveClic = (t) => t.o.join();
 function mapasDe(a, nuevo = () => true) {
   const p = pideIa(a), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto), vivas = (a.zonas ?? []).filter((z) => !z.oculta).map((z) => z.tipo), cielo = vivas.includes('cielo');
   const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || p.distancia || p.reluz || p.sujeto;
-  return [(a.trazos ?? []).some((t) => t.o && nuevo(t)) && 'objeto', (p.distancia || p.reluz || cielo) && 'distancia', fig && 'sujeto', cielo && 'cielo'].filter(Boolean);
+  return [(a.trazos ?? []).some((t) => t.o && nuevo(t)) && 'objeto', (p.distancia || p.reluz || cielo) && 'distancia', p.reluz && 'forma', fig && 'sujeto', cielo && 'cielo'].filter(Boolean);
 }
 /** Modelos de IA que usan estos ajustes. El cielo se busca sin modelo propio. */
 export const necesita = (a) => mapasDe(a).filter((k) => k !== 'cielo');
 
 export class Mascaras {
   constructor(motor) { this.motor = motor; this.olvidar(); }
-  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.objetos = new Map(); this.mapa = this.figura = this.fina = this.cielo = null; this.pintadas = new Map(); for (const i of [0, 1]) if (this.motor.zonas?.pintado[i]) this.motor.ponerPintado(i); if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); }
+  olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.objetos = new Map(); this.mapa = this.figura = this.fina = this.cielo = null; this.pintadas = new Map(); for (const i of [0, 1]) if (this.motor.zonas?.pintado[i]) this.motor.ponerPintado(i); if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); if (this.motor.mascaras?.forma) this.motor.ponerForma(); }
   /** La foto sin película ni recorte, girada `g` cuartos de vuelta. */
   base(g = 0, lado = LADO) {
     const k = `${g}-${lado}`;
@@ -135,7 +135,7 @@ export class Mascaras {
         const r = await ia.objeto(img, b, ...t.o).catch((e) => { console.error(e); return null; }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false;
         this.objetos.set(k, r && deAlfa((await enFondo({ w: b.width, h: b.height, rgba: b.data, objeto: r })).m, b.width, b.height)); alPaso?.();
       }
-      for (const k of f) { if (k === 'objeto' || k === 'cielo') continue; if (!(await ia.estado())[k]) continue; let r = await ia[k](img).catch((e) => { console.error(e); return null; }), visto = null; if (r && k === 'sujeto' && this.motor.foto === foto) [r, visto] = await this.#deCerca(r, b); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); if (k === 'sujeto') { await this.#contorno(r, visto); this.clave.sujeto = ''; alPaso?.(); } } }
+      for (const k of f) { if (k === 'objeto' || k === 'cielo') continue; if (!(await ia.estado())[k]) continue; let r = await ia[k](img).catch((e) => { console.error(e); return null; }), visto = null; if (r && k === 'sujeto' && this.motor.foto === foto) [r, visto] = await this.#deCerca(r, b); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false; this.ia[k] = r; if (r && k === 'forma') { this.motor.ponerForma(r.w, r.h, r.d); alPaso?.(); } else if (r) { await this.#mapas(b); this.clave.sujeto = ''; alPaso?.(); if (k === 'sujeto') { await this.#contorno(r, visto); this.clave.sujeto = ''; alPaso?.(); } } }
       if (f.includes('cielo')) {
         const r = await enFondo({ w: b.width, h: b.height, rgba: b.data, cielo: true, arriba: a.giro % 4, distancia: this.ia.distancia }); if (this.motor.foto !== foto && this.motor.foto?.w * foto.h !== this.motor.foto?.h * foto.w) return false;
         this.ia.cielo = 1; this.cielo = r.m && deAlfa(r.m, b.width, b.height);
