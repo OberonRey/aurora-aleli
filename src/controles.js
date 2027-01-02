@@ -1,9 +1,9 @@
 // Controles del panel. Cada uno edita un campo de los ajustes de la foto.
-import { AJUSTES, EFECTOS, conDistancia } from './motor/motor.js';
+import { AJUSTES, EFECTOS, conDistancia, conPapel } from './motor/motor.js';
 import { hayNitidez } from './motor/locales.js';
 import { MARCOS } from './motor/marco.js';
 import { TALLA, esPrisma } from './motor/prisma.js';
-import { porId } from './motor/peliculas.js';
+import { PAPELES, porId } from './motor/peliculas.js';
 import { DE_FOTO, elegida, inicio } from './motor/capas.js';
 
 const signo = (v, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d).replace('.', ',')}`;
@@ -41,6 +41,11 @@ export const PESTANAS = {
     ], finos: [
       pct('tamGrano', 'Tamaño del grano', 250, { min: 50 }),
       pct('radioHalo', 'Extensión del halo', 200, { min: 25, soloPelicula: true }),
+    ] },
+    { titulo: 'Papel y filtros', si: conPapel, controles: [
+      lista('papel', 'Papel', [['', 'El suyo', 'El papel que mejor va con esta película'], ...PAPELES.map((p) => [p.id, p.nombre, `${p.nota}\nDatos: ${p.base}`])]),
+      bi('filtroAm', 'Filtro amarillo', { min: -30, max: 30, paso: 0.5, texto: (v) => signo(v, v % 1 ? 1 : 0), pista: 'linear-gradient(to right, #c9a93f, #777, #5573bd)', ayuda: 'Como en la ampliadora: con más filtro amarillo la copia pierde amarillo y se vuelve azulada' }),
+      bi('filtroMa', 'Filtro magenta', { min: -30, max: 30, paso: 0.5, texto: (v) => signo(v, v % 1 ? 1 : 0), pista: 'linear-gradient(to right, #b05fa0, #777, #5f9a63)', ayuda: 'Como en la ampliadora: con más filtro magenta la copia pierde magenta y se vuelve verdosa' }),
     ] },
     { titulo: 'Tabla de color', si: (a) => a.lut, controles: [pct('fuerzaLut', 'Intensidad de la tabla', 100), { id: 'lut', boton: 'Quitar la tabla', cambia: () => null }] },
     { titulo: 'Fugas de luz', controles: [
@@ -285,8 +290,8 @@ export function opciones(nombre, lista, elegir, columna) {
   const grupo = el('div', { className: 'fichas' });
   grupo.setAttribute('role', 'radiogroup'); grupo.setAttribute('aria-label', nombre || 'Opciones');
   if (nombre) caja.append(el('span', { textContent: nombre }));
-  const botones = lista.map(([v, t]) => {
-    const b = el('button', { type: 'button', className: 'opcion', textContent: t, onclick: () => elegir(v) });
+  const botones = lista.map(([v, t, title = '']) => {
+    const b = el('button', { type: 'button', className: 'opcion', textContent: t, title, onclick: () => elegir(v) });
     b.setAttribute('role', 'radio'); grupo.append(b); return [v, b];
   });
   grupo.addEventListener('keydown', (e) => {

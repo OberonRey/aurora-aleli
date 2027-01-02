@@ -105,6 +105,10 @@ export const PELICULAS = [
     papel: 1.5, negro: [0.0012, 0.0012, 0.0018], gris: gris(0.98, 0.96, 0.98), blanco: [0.965, 0.965, 0.96],
     grano: [0.3, 0.7, 0.4], halo: 0.35,
   },
+  { id: 'ceniza', nombre: 'Ceniza', iso: '200', datos: 'trix', mono: true, base: 'Kodak Tri-X Reversal 7266, blanco y negro de cine, positivo directo',
+    nota: 'Blanco y negro con carácter. Contraste alto, negros llenos y luces limpias.', grano: [2.1, 1.25, 0], halo: 0.35 },
+  { id: 'plata', nombre: 'Plata', iso: '250', datos: 'doublex', mono: true, base: 'Kodak Double-X 5222 sobre copia de cine 2302',
+    nota: 'Blanco y negro de cine clásico. Grises ricos y paso suave a las luces.', grano: [1.7, 1.15, 0], halo: 0.35 },
   {
     id: 'grafito', nombre: 'Grafito', iso: '400', nota: 'Blanco y negro de reportaje. Grano presente y negros hondos.',
     bn: [0.34, 0.46, 0.20], vel: [0, 0, 0], gamma: [0.80, 0.80, 0.80],
@@ -119,6 +123,18 @@ export const PELICULAS = [
     papel: 1.6, negro: [0.0066, 0.0060, 0.0053], gris: gris(1.06, 1.03, 0.98), blanco: [0.93, 0.915, 0.88],
     grano: [0.6, 0.9, 0], halo: 0.7,
   },
+];
+
+/** Papeles para copiar cualquier negativo en color, del más suave al más contrastado. El nombre dice lo que hacen, medido en fotos. */
+export const PAPELES = [
+  { id: 'portra', nombre: 'Suave', base: 'Kodak Portra Endura', nota: 'El menos contrastado. Sombras abiertas, bueno para piel' },
+  { id: 'crystal', nombre: 'Fresco', base: 'Fujifilm Crystal Archive', nota: 'Algo menos cálido, con verdes limpios' },
+  { id: 'supra', nombre: 'Equilibrado', base: 'Kodak Supra Endura', nota: 'Contraste medio y color vivo' },
+  { id: 'edge', nombre: 'Laboratorio', base: 'Kodak Ektacolor Edge', nota: 'El de las copias de tienda. Color contenido y luces claras' },
+  { id: 'premier', nombre: 'Brillante', base: 'Kodak Endura Premier', nota: 'Contraste alto y blancos luminosos' },
+  { id: 'ultra', nombre: 'Intenso', base: 'Kodak Ultra Endura', nota: 'El más contrastado y cálido' },
+  { id: 'cine', nombre: 'Cine', base: 'Kodak Vision 2383', nota: 'Copia de proyección. Negros hondos y luces recogidas' },
+  { id: 'cineplus', nombre: 'Cine profundo', base: 'Kodak Vision Premier 2393', nota: 'Como Cine, con más color y negros aún más llenos' },
 ];
 
 export const porId = (id) => PELICULAS.find((p) => p.id === id) ?? PELICULAS[0];

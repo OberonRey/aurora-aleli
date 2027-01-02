@@ -3,7 +3,7 @@ import { PESTANAS } from './controles.js';
 import { AJUSTES, LENTES } from './motor/motor.js';
 import { MARCOS } from './motor/marco.js';
 import { PRISMAS } from './motor/prisma.js';
-import { porId } from './motor/peliculas.js';
+import { PAPELES, porId } from './motor/peliculas.js';
 import { DE_FOTO, MODOS, PROPIAS, ZONAS_CAPA, listar } from './motor/capas.js';
 
 /** Los controles de cada ajuste. Un mismo ajuste puede tener otro nombre según el efecto elegido. */
@@ -18,7 +18,7 @@ const VIDRIO = { cristal: 'Cristal', reflejo: 'Reflejo', caleido: 'Caleidoscopio
 /** Ajustes que se tocan con un control propio. Con `valor`, lo que se lee al lado. */
 const PROPIOS = {
   pelicula: ['Película', (v) => { const p = porId(v); return p.neutra ? 'Sin película' : p.nombre; }], optica: ['Lente', (v) => LENTES[v]?.nombre ?? ''], vidrio: ['Vidrio', (v) => VIDRIO[v] ?? 'Ninguno'], marco: ['Marco', (v) => MARCOS[v]?.corto ?? MARCOS[v]?.nombre ?? ''],
-  curvas: ['Curvas'], niveles: ['Niveles'], ruedas: ['Ruedas de color'], mezcla: ['Mezcla por colores'], primarios: ['Primarios'], pielRef: ['Piel de referencia'], lut: ['Tabla de color', (v) => (v ? '' : 'Quitada')],
+  papel: ['Papel de la copia', (v) => PAPELES.find((p) => p.id === v)?.nombre ?? 'El suyo'], curvas: ['Curvas'], niveles: ['Niveles'], ruedas: ['Ruedas de color'], mezcla: ['Mezcla por colores'], primarios: ['Primarios'], pielRef: ['Piel de referencia'], lut: ['Tabla de color', (v) => (v ? '' : 'Quitada')],
   giro: ['Girar', (v) => `${v * 90}°`], voltear: ['Voltear'], recorte: ['Recorte'], proporcion: ['Proporción', (v) => v || 'Libre'], lente: ['Perfil de la lente', (v) => (v ? 'Sí' : 'No')],
   foco: ['Distancia de enfoque'], margenFoco: ['Profundidad nítida', (v) => String(Math.round(v))], reluz: ['Reiluminar', (v) => (v ? '' : 'Quitada')], corteVidrio: ['Talla del prisma'], centroVidrio: ['Mover el prisma'], centroArco: ['Mover el arcoíris'], centroLente: ['Mover el centro de la lente'],
   ruidoIA: ['Limpiar ruido con IA', (v) => String(Math.round(v))], ruidoMedio: ['Calidad de la limpieza', (v) => (v ? 'Rápida' : 'Máxima')], caras: ['Zonas de la cara'], centroSello: ['Mover los sellos'],

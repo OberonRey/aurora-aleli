@@ -1,5 +1,5 @@
 // Sala de revelado: la foto, su panel y las herramientas que se usan encima de ella.
-import { Motor, AJUSTES, EFECTOS, cargarPeliculas, preparada } from './motor/motor.js';
+import { Motor, AJUSTES, EFECTOS, cargarPeliculas, filtroDe, preparada } from './motor/motor.js';
 import { PELICULAS, porId } from './motor/peliculas.js';
 import { codificar, decodificar, aEscena, deCamara, revelar, revelarDatos } from './motor/curva.js';
 import { aFuente, ajustarRecorte, cabe, encuadre, lente, orientada, recorteDe } from './motor/geometria.js';
@@ -356,10 +356,10 @@ function grafico() {
   const techo = Math.max(...cubos.flatMap((b) => [...b.slice(2, -2)].sort((a, z) => z - a).slice(3, 4))) * 1.15 || 1;
   g.globalCompositeOperation = 'screen';
   cubos.forEach((b, k) => { g.fillStyle = ['#c4453f', '#4a9a52', '#4470c8'][k]; g.globalAlpha = 0.55; g.beginPath(); g.moveTo(0, h); b.forEach((v, i) => g.lineTo((i / (n - 1)) * w, h - Math.min(1, v / techo) * h * 0.92)); g.lineTo(w, h); g.fill(); });
-  const datos = porId(ajustes.pelicula).datos, p = preparada(ajustes.pelicula); g.globalAlpha = 1; g.lineWidth = 1.5 * dpr();
+  const datos = porId(ajustes.pelicula).datos, p = preparada(ajustes), filtro = filtroDe(ajustes); g.globalAlpha = 1; g.lineWidth = 1.5 * dpr();
   ['#ff8d86', '#8fdc96', '#8fb2ff'].forEach((col, k) => {
     g.strokeStyle = col; g.beginPath();
-    for (let i = 0; i <= 96; i++) { const x = (datos ? deCamara : aEscena)(decodificar(i / 96)) * 2 ** ajustes.exposicion, y = codificar((datos ? revelarDatos : revelar)(p, [x, x, x], ajustes.copia)[k]); g.lineTo((i / 96) * w, h - y * (h - 2 * dpr()) - dpr()); }
+    for (let i = 0; i <= 96; i++) { const x = (datos ? deCamara : aEscena)(decodificar(i / 96)) * 2 ** ajustes.exposicion, y = codificar((datos ? revelarDatos : revelar)(p, [x, x, x], ajustes.copia, filtro)[k]); g.lineTo((i / 96) * w, h - y * (h - 2 * dpr()) - dpr()); }
     g.stroke();
   });
 }

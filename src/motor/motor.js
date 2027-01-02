@@ -4,7 +4,7 @@ import { cruda } from './optica.js';
 import { CENTRO_ARCO, CHISPAS, PRISMAS, TALLA, TIPOS_ARCO, dentroAnillo, largoArco, mesaDe, tallaCaleido } from './prisma.js';
 import { L_ALISAR, L_CERCA, L_FOCO, L_LUZ_F, L_LUZ_V, L_PUNTOS, L_REFLEJO, L_RELIEVE, L_RELUZ, L_REUNIR, L_SOMBRA, L_SUMA } from './lente.js';
 import { PERFILES } from './perfiles.js';
-import { A_TRABAJO, abrirTablas, balance, compensar, inversa, mulM, preparar } from './curva.js';
+import { A_TRABAJO, abrirTablas, balance, abrirPapeles, compensar, filtros, sobrePapel, inversa, mulM, preparar } from './curva.js';
 import { PELICULAS, porId } from './peliculas.js';
 import { aplicar, encuadre, lente } from './geometria.js';
 import { medidas } from './marco.js';
@@ -58,6 +58,7 @@ const LADO_HALO = 1280;   // el halo se calcula siempre a este tamaño: vista y 
 const FONDO = [0.09, 0.09, 0.09];
 /** Gris que rodea la foto en pantalla; siempre sin tinte. */
 export const ponerFondo = (v) => FONDO.fill(v);
+let papeles;
 const preparadas = new Map(PELICULAS.filter((p) => !p.datos).map((p) => [p.id, preparar(p)]));
 
 /** Lee del disco las películas con datos. */
@@ -65,15 +66,27 @@ export async function cargarPeliculas() {
   const base = new URL('../peliculas/', import.meta.url);
   const leer = async (r) => { const x = await fetch(new URL(r, base)); if (!x.ok) throw new Error(`Falta ${r}`); return x; };
   const indice = await (await leer('indice.json')).json();
+  const losPapeles = Promise.all(['papeles.json', 'papeles.bin'].map(leer)).then(async ([m, b]) => { papeles = abrirPapeles(await m.json(), await b.arrayBuffer()); });
   await Promise.all(PELICULAS.filter((p) => p.datos).map(async (p) => {
     preparadas.set(p.id, abrirTablas(indice[p.datos], await (await leer(`${p.datos}.bin`)).arrayBuffer()));
   }));
+  await losPapeles;
 }
-export const preparada = (id) => preparadas.get(id);
+/** La película de unos ajustes, sobre el papel elegido. */
+const enPapel = new Map();
+export function preparada(a) {
+  const q = porId(a.pelicula), p = preparadas.get(q.id); if (!q.datos || !a.papel) return p;
+  const k = `${q.id} ${a.papel}`; if (!enPapel.has(k)) enPapel.set(k, sobrePapel(p, q.datos, a.papel, papeles)); return enPapel.get(k);
+}
+/** ¿Esta película se copia en papel a color? Las diapositivas y el blanco y negro no. */
+export const conPapel = (a) => { const q = porId(a.pelicula); return !!q.datos && !q.mono && !!preparadas.get(q.id)?.nc; };
+/** El papel propio de la película, como nombre de la lista de papeles. */
+export const papelSuyo = (a) => papeles?.base[preparadas.get(porId(a.pelicula).id)?.papel] ?? '';
+export const filtroDe = (a) => (conPapel(a) && (a.filtroAm || a.filtroMa) ? filtros(a.filtroAm, a.filtroMa) : [0, 0, 0]);
 // Color del velo de cada película con poca luz. A ojo, no medido: las cálidas viran a malva, las frías a verde o azul.
-const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.32, 0.90, 0.84], feria: [1.30, 0.84, 1.00], menta: [0.78, 1.08, 1.02], barrio: [0.80, 1.10, 0.98], patio: [0.82, 1.10, 0.94], cronica: [0.80, 1.00, 1.16], mediodia: [0.80, 1.02, 1.16], estreno: [0.78, 1.02, 1.20], estudio: [0.78, 1.00, 1.24], bosque: [0.78, 1.10, 0.92], neon: [0.74, 1.02, 1.28], umbral: [0.84, 0.92, 1.50], cobalto: [0.98, 0.86, 1.36], grafito: [1, 1, 1], niebla: [1, 1, 1] };
+const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.32, 0.90, 0.84], feria: [1.30, 0.84, 1.00], menta: [0.78, 1.08, 1.02], barrio: [0.80, 1.10, 0.98], patio: [0.82, 1.10, 0.94], cronica: [0.80, 1.00, 1.16], mediodia: [0.80, 1.02, 1.16], estreno: [0.78, 1.02, 1.20], estudio: [0.78, 1.00, 1.24], bosque: [0.78, 1.10, 0.92], neon: [0.74, 1.02, 1.28], umbral: [0.84, 0.92, 1.50], cobalto: [0.98, 0.86, 1.36], grafito: [1, 1, 1], ceniza: [1, 1, 1], plata: [1, 1, 1], niebla: [1, 1, 1] };
 const copias = new Map();
-function compensada(peli, ev) { if (!ev || peli.neutra) return 0; const k = `${peli.id} ${ev}`; if (!copias.has(k)) { if (copias.size > 400) copias.clear(); copias.set(k, compensar(preparada(peli.id), ev, !!peli.datos)); } return copias.get(k); }
+function compensada(peli, ev, p) { if (!ev || peli.neutra) return 0; const k = `${peli.id} ${p.conPapel ?? ''} ${ev}`; if (!copias.has(k)) { if (copias.size > 400) copias.clear(); copias.set(k, compensar(p, ev, !!peli.datos)); } return copias.get(k); }
 
 export class Motor {
   constructor(lienzo) {
@@ -250,26 +263,24 @@ export class Motor {
   }
 
   /** Tablas de una película en la tarjeta gráfica; se suben la primera vez que se usan. */
-  #tablas(id, p) {
-    let t = this.tablas.get(id);
-    if (t) return t;
-    const { gl } = this;
+  #tablas(p) {
+    const { gl } = this, l = [[p.A, p.na], [p.B, p.nb], [p.C, p.nc]];
+    if (l.every(([d]) => !d || this.tablas.has(d))) return l.map(([d]) => (d ? this.tablas.get(d) : null));
     gl.activeTexture(gl.TEXTURE7);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
-    t = [[p.A, p.na], [p.B, p.nb], [p.C, p.nc]].map(([datos, n]) => {
-      if (!datos) return null;
+    for (const [datos, n] of l) {
+      if (!datos || this.tablas.has(datos)) continue;
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_3D, tex);
       gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGB16F, n, n, n);
       gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, n, n, n, gl.RGB, gl.HALF_FLOAT, datos);
       for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, f, gl.LINEAR);
       for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, f, gl.CLAMP_TO_EDGE);
-      return tex;
-    });
+      this.tablas.set(datos, tex);
+    }
     gl.bindTexture(gl.TEXTURE_3D, null);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    this.tablas.set(id, t);
-    return t;
+    return l.map(([d]) => (d ? this.tablas.get(d) : null));
   }
 
   /** Manda compilar sin esperar: la tarjeta lo hace por detrás y `#programa` recoge el resultado. */
@@ -939,7 +950,7 @@ export class Motor {
   #foto(a, destino, { paso, desp = [0, 0], corte = -1, trama = 1, avisos = false, marco = true, capa = null, verZona = -1, perfil = 'srgb', desde = 0, mezcla = null }) {
     const { gl, foto, destinos } = this;
     const { prog, u } = this.pRevelado;
-    const peli = porId(a.pelicula), p = preparadas.get(peli.id);
+    const peli = porId(a.pelicula), p = preparada(a);
     const m = marco ? this.salida(a) : { x: 0, y: 0 }, alto = destino ? 0 : this.lienzo.height;
     const exacta = this.conOptica && corte < 1e8 ? this.#cruda(a, 'cruda', destino?.w ?? this.lienzo.width, destino?.h ?? alto, { paso, desp, origen: [m.x, m.y], alto }) : null;
     gl.useProgram(prog);
@@ -971,7 +982,7 @@ export class Motor {
     gl.uniformMatrix3fv(u.u_trabajoACurva, true, foto.aCurva);
     gl.uniformMatrix3fv(u.u_curvaASrgb, true, foto.curvaASrgb);
     gl.uniform1i(u.u_neutra, p.neutra ? 1 : 0);
-    gl.uniform1f(u.u_copia, a.copia); gl.uniform2f(u.u_negativo, 2 ** a.negativo, compensada(peli, a.negativo)); gl.uniform4f(u.u_velo, ...(VELO[peli.id] ?? VELO.otras), p.neutra || (peli.datos && !p.nc) ? 0 : a.negativo);
+    gl.uniform1f(u.u_copia, a.copia); gl.uniform2f(u.u_negativo, 2 ** a.negativo, compensada(peli, a.negativo, p)); gl.uniform4f(u.u_velo, ...(VELO[peli.id] ?? VELO.otras), p.neutra || (peli.datos && !p.nc) ? 0 : a.negativo);
     gl.uniform1f(u.u_intensidad, a.intensidad / 100);
     gl.uniform1f(u.u_saturacion, 1 + a.saturacion / 100);
     gl.uniform1f(u.u_halo, peli.halo * (a.halo / 100) * 0.10);
@@ -980,7 +991,7 @@ export class Motor {
     else gl.uniform3f(u.u_grano, peli.grano[0] * (a.grano / 100) * forzar(a, 1.28) * (a.negativo < 0 ? 1 - 0.28 * a.negativo : 1 - 0.06 * a.negativo) * (peli.datos ? 0.026 : 0.17),
       (peli.grano[1] * (a.tamGrano / 100) * lado) / 3400, peli.grano[2] * 0.35);
     gl.uniform1i(u.u_datos, peli.datos ? 1 : 0);
-    const tablas = peli.datos ? this.#tablas(peli.id, p) : [null, null, null];
+    const tablas = peli.datos ? this.#tablas(p) : [null, null, null];
     ['u_tA', 'u_tB', 'u_tC'].forEach((n, i) => {       // siempre en su unidad: no puede compartirla con una 2D
       gl.activeTexture(gl.TEXTURE4 + i);
       gl.bindTexture(gl.TEXTURE_3D, tablas[i]);
@@ -992,7 +1003,7 @@ export class Motor {
       gl.uniform2fv(u.u_rPapel, p.papelLuz ?? [0, 1]);
       gl.uniform3fv(u.u_dMin, p.densidad[0]);
       gl.uniform3fv(u.u_dMax, p.densidad[1]);
-      gl.uniform1f(u.u_ajuste, p.ajuste);
+      gl.uniform1f(u.u_ajuste, p.ajuste); gl.uniform3fv(u.u_filtro, filtroDe(a)); gl.uniform4fv(u.u_escaner, p.escaner ?? [0, 0, 0, 1]);
     } else if (!p.neutra) {
       gl.uniformMatrix3fv(u.u_sens, true, p.sens);
       gl.uniformMatrix3fv(u.u_acop, true, p.acop);

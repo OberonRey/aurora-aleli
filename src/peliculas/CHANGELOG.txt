@@ -7,3 +7,9 @@ Cambios respecto al original:
 - Ajuste de blanco y negro de escáner en la última tabla.
 - Luz de copia (o exposición, en diapositivas) calibrada para dejar el gris medio en 0,18.
 Se generan con herramientas/generar_peliculas.py. Estas tablas conservan la misma licencia.
+
+papeles.bin y papeles.json: los ocho papeles de spektrafilm para cualquiera de los negativos en color, con tablas más pequeñas (17 puntos para la luz
+de copia; 33 para el papel, 49 en los de cine) y el mismo ajuste de escáner.
+
+trix.bin y doublex.bin: Kodak Tri-X Reversal 7266 y Kodak Double-X 5222 sobre 2302, de la rama «dev» de spektrafilm
+(commit 6cd00c8d4f30b5b550f50f4bbd3753c9f2a48507). Su autor la tiene aún en desarrollo, así que estos dos perfiles pueden cambiar.

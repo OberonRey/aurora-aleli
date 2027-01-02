@@ -6,7 +6,11 @@ Cada película se guarda en tres pasos:
   C  luz que llega al papel                  -> color de la copia (sRGB lineal)
 Las diapositivas no tienen papel: B va directo de densidad a color.
 
-Uso:  entorno/Scripts/python generar_peliculas.py [--medir id] [--solo id ...]
+Además, `papeles.bin` guarda los ocho papeles para poder copiar cualquier negativo en cualquiera:
+la tabla C de cada papel y una B pequeña por cada pareja de película y papel.
+
+Uso:  entorno/Scripts/python generar_peliculas.py [--medir id] [--solo id ...] [--papeles]
+      SPEKTRA=<copia de la rama dev>/src  entorno/Scripts/python generar_peliculas.py --solo trix doublex
 """
 import argparse, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
@@ -17,7 +21,8 @@ os.environ.setdefault("NUMBA_CACHE_DIR", str(AQUI / ".cache" / "numba"))
 os.environ.setdefault("MPLCONFIGDIR", str(AQUI / ".cache" / "mpl"))
 for v in ("OMP_NUM_THREADS", "NUMBA_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(v, "2")
-sys.path.insert(0, str(AQUI / "spektrafilm" / "src"))
+# El blanco y negro solo está en la rama `dev` de spektrafilm: SPEKTRA apunta a esa copia.
+sys.path.insert(0, os.environ.get("SPEKTRA", str(AQUI / "spektrafilm" / "src")))
 import numpy as np
 
 SALIDA = AQUI.parent / "src" / "peliculas"
@@ -47,6 +52,13 @@ PELICULAS = {  # id: (negativo o diapositiva, papel)
     "vision200t": ("kodak_vision3_200t", "kodak_2383"),
     "provia100f": ("fujifilm_provia_100f", None),
     "ektachrome100": ("kodak_ektachrome_100", None),
+    "trix":       ("kodak_trix", None),            # blanco y negro: rama dev
+    "doublex":    ("kodak_doublex", "kodak_2302"),
+}
+BN = ("trix", "doublex")
+PAPELES = {
+    "portra": "kodak_portra_endura", "supra": "kodak_supra_endura", "ultra": "kodak_ultra_endura", "premier": "kodak_endura_premier",
+    "edge": "kodak_ektacolor_edge", "crystal": "fujifilm_crystal_archive_typeii", "cine": "kodak_2383", "cineplus": "kodak_2393",
 }
 
 
@@ -62,11 +74,32 @@ def tuberia(peli, papel):
     return SimulationPipeline(digest_params(p))
 
 
+class Gris:
+    """La rama en blanco y negro trabaja con un solo canal; aquí se ve como si fueran tres iguales."""
+    def __init__(self, t):
+        self.t, self.film, self.print = t, t.film, t.print
+
+    def process(self, x, inject=None, collect=None):
+        if inject:
+            x = np.asarray(x, float).mean(-1, keepdims=True)
+        y = np.asarray(self.t.process(x, inject=inject, collect=collect), float)
+        return np.repeat(y, 3, -1) if y.shape[-1] == 1 else y
+
+
 def rejilla(n, lo, hi):
     """Rejilla n^3 con forma de imagen; el primer canal es el que varía más rápido."""
     ejes = [np.linspace(lo[c], hi[c], n) for c in range(3)]
     b, g, r = np.meshgrid(ejes[2], ejes[1], ejes[0], indexing="ij")
     return np.stack([r, g, b], -1).reshape(n, n * n, 3)
+
+
+def rango_papel(t):
+    """El papel deja de cambiar fuera de su curva: recorta el rango útil para afinar la rejilla."""
+    curva = t.print.data
+    le = np.asarray(curva.log_exposure, float)
+    dc = np.asarray(curva.density_curves, float).reshape(len(le), -1)
+    vivos = np.any((dc > np.nanmin(dc, 0) + 0.003) & (dc < np.nanmax(dc, 0) - 0.003), axis=1)
+    return le[vivos].min(), le[vivos].max()
 
 
 def hornear(t, papel, na=NA, nb=NB, nc=NC):
@@ -78,12 +111,7 @@ def hornear(t, papel, na=NA, nb=NB, nc=NC):
         B = np.asarray(t.process(dens, inject="cmy_film", collect="rgb_out"), float).reshape(-1, 3)
         return dict(A=A, B=B, d=[dlo, dhi], na=na, nb=nb)
     B = np.asarray(t.process(dens, inject="cmy_film", collect="log_e_print"), float).reshape(-1, 3)
-    # El papel deja de cambiar fuera de su curva: recorta el rango útil para afinar la rejilla.
-    curva = t.print.data
-    le = np.asarray(curva.log_exposure, float)
-    dc = np.asarray(curva.density_curves, float)
-    vivos = np.any((dc > np.nanmin(dc, 0) + 0.003) & (dc < np.nanmax(dc, 0) - 0.003), axis=1)
-    elo, ehi = le[vivos].min(), le[vivos].max()
+    elo, ehi = rango_papel(t)
     C = np.asarray(t.process(rejilla(nc, [elo] * 3, [ehi] * 3), inject="log_e_print", collect="rgb_out"), float).reshape(-1, 3)
     return dict(A=A, B=B, C=C, d=[dlo, dhi], e=[elo, ehi], na=na, nb=nb, nc=nc)
 
@@ -162,6 +190,8 @@ def una(id_):
     t0 = time.time()
     peli, papel = PELICULAS[id_]
     t = tuberia(peli, papel)
+    if id_ in BN:
+        t = Gris(t)
     h = hornear(t, papel)
     escanear(t, papel, h)
     err = error(t, h)
@@ -178,10 +208,54 @@ def una(id_):
         segundos=round(time.time() - t0, 1))
 
 
+def papeles_de(id_):
+    """Las B y el ajuste de escáner de una película sobre cada papel."""
+    peli, suyo = PELICULAS[id_]
+    salida, metas = [], {}
+    meta = json.loads((SALIDA / "indice.json").read_text("utf8"))[id_]
+    na, nb = meta["na"], meta["nb"]
+    crudo = np.fromfile(SALIDA / f"{id_}.bin", "<f2").astype(float)
+    A = crudo[:na ** 3 * 3].reshape(-1, 3)
+    for k, papel in PAPELES.items():
+        t = tuberia(peli, papel)
+        dlo, dhi = np.array(meta["densidad"][0]), np.array(meta["densidad"][1])
+        B = np.asarray(t.process(rejilla(NBP, dlo, dhi), inject="cmy_film", collect="log_e_print"), float).reshape(-1, 3)
+        elo, ehi = rango_papel(t)
+        nc = NCP.get(k, 33)
+        C = np.asarray(t.process(rejilla(nc, [elo] * 3, [ehi] * 3), inject="log_e_print", collect="rgb_out"), float).reshape(-1, 3)
+        h = dict(A=A, B=B, C=C.copy(), d=[dlo, dhi], e=[elo, ehi], na=na, nb=NBP, nc=nc)
+        escanear(t, papel, h)
+        metas[k] = dict(ajuste=round(h["ajuste"], 4), resta=[round(float(v), 6) for v in h["correccion"][0]], escala=round(h["correccion"][1], 6), error=error(t, h))
+        salida.append((k, B, C, [elo, ehi]))
+    return id_, salida, metas
+
+
+NBP = 17
+NCP = {"cine": 49, "cineplus": 49}         # el papel de cine tiene más contraste: necesita una tabla más fina; el resto, 33
+
+
+def papeles():
+    ids = [k for k, (_, p) in PELICULAS.items() if p and k not in BN]
+    copias, tablasB, meta, rangos = {}, [], {}, {}
+    with ProcessPoolExecutor(max_workers=3) as ex:
+        for id_, salida, m in ex.map(papeles_de, ids):
+            for k, B, C, e in salida:
+                if k in copias:
+                    assert np.abs(copias[k] - C).max() < 1e-6, (id_, k)      # el papel no depende de la película
+                copias[k], rangos[k] = C, list(map(float, e))
+                tablasB.append(B)
+            meta[id_] = m
+            print(id_, {k: (v["ajuste"], v["error"]["p99"], v["error"]["peor"]) for k, v in m.items()}, flush=True)
+    partes = [copias[k] for k in PAPELES] + tablasB
+    np.concatenate([p.ravel() for p in partes]).astype("<f2").tofile(SALIDA / "papeles.bin")
+    (SALIDA / "papeles.json").write_text(json.dumps(dict(nb=NBP, papeles={k: dict(base=PAPELES[k], nc=NCP.get(k, 33), luz=rangos[k]) for k in PAPELES}, peliculas=meta), separators=(",", ":")), "utf8")
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--medir")
     a.add_argument("--solo", nargs="*")
+    a.add_argument("--papeles", action="store_true")
     o = a.parse_args()
     if o.medir:
         peli, papel = PELICULAS[o.medir]
@@ -190,7 +264,9 @@ def main():
             t0 = time.time(); h = hornear(t, papel, *tam)
             print(tam, error(t, h), "rango papel", h.get("e"), round(time.time() - t0, 1), "s", flush=True)
         return
-    ids = o.solo or list(PELICULAS)
+    if o.papeles:
+        return papeles()
+    ids = o.solo or [k for k in PELICULAS if k not in BN]
     fichero = SALIDA / "indice.json"
     indice = json.loads(fichero.read_text("utf8")) if fichero.exists() and o.solo else {}
     with ProcessPoolExecutor(max_workers=3) as ex:

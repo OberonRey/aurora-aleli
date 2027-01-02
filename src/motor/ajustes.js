@@ -1,6 +1,6 @@
 // Todo lo que se puede ajustar en una foto, con su valor de partida.
 export const AJUSTES = Object.freeze({
-  pelicula: 'neutra', intensidad: 100,
+  pelicula: 'neutra', intensidad: 100, papel: '', filtroAm: 0, filtroMa: 0,
   exposicion: 0, contraste: 0, copia: 0, negativo: 0, forzado: 0, blancos: 0, negros: 0,
   temperatura: 0, tinte: 0, saturacion: 0, vibranza: 0,
   pielTono: 0, pielSat: 0, pielLuz: 0, pielIgual: 0, pielRef: null, primarios: null,

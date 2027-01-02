@@ -265,6 +265,8 @@ uniform bool u_datos, u_conPapel;
 uniform vec2 u_rLuz, u_rPapel;
 uniform vec3 u_dMin, u_dMax;
 uniform float u_ajuste;
+uniform vec3 u_filtro;           // filtros de la ampliadora
+uniform vec4 u_escaner;          // negro y ganancia del escáner al cambiar de papel; (0,0,0,1) no hace nada
 
 uniform bool u_neutra;
 uniform mat3 u_sens, u_acop;
@@ -345,7 +347,8 @@ vec3 peliculaDatos(vec3 x, vec2 px) {
   if (u_grano.x > 0.0) d += grano(px) * 1.25 * sqrt(0.03 + rel * (1.12 - rel));    // se ve en los medios tonos; donde la capa se llena, los granos se tapan
   vec3 s = tabla(u_tB, (d - u_dMin) / (u_dMax - u_dMin));
   if (!u_conPapel) return 1.0 - pow(max(1.0 - s, 0.0), vec3(exp2(u_copia + u_negativo.y)));
-  return tabla(u_tC, (s - (u_ajuste + u_copia + u_negativo.y) * 0.30103 - u_rPapel.x) / (u_rPapel.y - u_rPapel.x));
+  s = tabla(u_tC, (s + u_filtro - (u_ajuste + u_copia + u_negativo.y) * 0.30103 - u_rPapel.x) / (u_rPapel.y - u_rPapel.x));
+  return max((s - u_escaner.rgb) * u_escaner.a, 0.0);
 }
 
 // Exposición larga alrededor del sujeto: lineal, zoom o giro.

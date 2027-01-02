@@ -4,7 +4,7 @@ import { conImagen } from '../taller.js';
 
 const N = 52;      // de 5 en 5: cada punto de la tabla es un color exacto de 8 bits
 /** Lo que se puede llevar de una foto a un clip: lo que depende solo del color de cada punto. */
-export const DE_COLOR = ['pelicula', 'intensidad', 'exposicion', 'contraste', 'copia', 'negativo', 'forzado', 'blancos', 'negros', 'temperatura', 'tinte', 'saturacion', 'vibranza', 'pielTono', 'pielSat', 'pielLuz', 'primarios', 'curvas', 'ruedas', 'mezcla', 'niveles', 'lut', 'fuerzaLut'];
+export const DE_COLOR = ['pelicula', 'intensidad', 'papel', 'filtroAm', 'filtroMa', 'exposicion', 'contraste', 'copia', 'negativo', 'forzado', 'blancos', 'negros', 'temperatura', 'tinte', 'saturacion', 'vibranza', 'pielTono', 'pielSat', 'pielLuz', 'primarios', 'curvas', 'ruedas', 'mezcla', 'niveles', 'lut', 'fuerzaLut'];
 /** Color de una receta, sin lo que no cambia nada. */
 export const colorDe = (a) => Object.fromEntries(DE_COLOR.filter((k) => a[k] !== undefined && JSON.stringify(a[k]) !== JSON.stringify(k === 'pelicula' ? 'neutra' : AJUSTES[k])).map((k) => [k, a[k]]));
 const ajustesDe = (r) => ({ ...AJUSTES, pelicula: 'neutra', grano: 0, halo: 0, ...r });

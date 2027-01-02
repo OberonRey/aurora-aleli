@@ -5,7 +5,7 @@ Revelado de fotos con película, para Windows. Las fotos no salen del PC: solo u
 Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): el instalador lo añade al menú Inicio y el ZIP funciona sin instalar nada. Los dos existen completos, con los modelos de IA, o ligeros, que descargan cada modelo la primera vez que hace falta. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
-- **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
+- **Revelar**: 30 películas, 22 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha) y se copian en ocho papeles, con filtros de ampliadora, preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
 - **Capas**: hasta ocho, cada una con su película, grano, luz, color y efectos, sobre toda la foto, el sujeto o el fondo, con opacidad y modo de mezcla.
 - **Prismas**: cristal tallado, reflejo, caleidoscopio, doble, repetición y anillo delante del objetivo; el arcoíris que deja un prisma al sol y luces que se abren en colores. El color sale del espectro de la luz de día y de la dispersión del vidrio BK7, y el sujeto puede quedar sin tocar.
 - **Exportar**: JPG, PNG, WebP y TIFF de 16 bits, en sRGB, Display P3 o Adobe RGB, con marca de agua, autoría dentro del archivo y nombres a tu gusto.
@@ -97,6 +97,9 @@ Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.
 Para rehacerlas o añadir otras, clona spektrafilm (commit `3bb2c2d`) en `herramientas/spektrafilm`, crea un entorno de Python 3.12 en `herramientas/entorno` con sus dependencias, edita `PELICULAS` en `herramientas/generar_peliculas.py` y ejecuta:
 
     herramientas/entorno/Scripts/python.exe herramientas/generar_peliculas.py
+    herramientas/entorno/Scripts/python.exe herramientas/generar_peliculas.py --papeles
+
+La segunda orden crea `papeles.bin`, con los ocho papeles para cualquier negativo en color. Las dos películas en blanco y negro con datos (`trix` y `doublex`) salen de la rama `dev` de spektrafilm, commit `6cd00c8`: pon su carpeta `src` en la variable `SPEKTRA` y usa `--solo trix doublex`.
 
 La carpeta `herramientas` guarda eso y las librerías para compilar. `Aurora Aleli.exe` no la necesita.
 

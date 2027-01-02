@@ -62,15 +62,30 @@ export function abrirTablas(meta, buffer) {
   const t = new Uint16Array(buffer), a = meta.na ** 3 * 3, b = a + meta.nb ** 3 * 3;
   return { ...meta, A: t.subarray(0, a), B: t.subarray(a, b), C: meta.nc ? t.subarray(b) : null };
 }
+/** Filtros de la ampliadora, en unidades Kodak: cuánto cambia la luz (log10) que recibe cada capa del papel. Medido en la simulación. */
+export const filtros = (amarillo, magenta) => [0.0036 * amarillo + 0.0028 * magenta, 0.0027 * amarillo - 0.0058 * magenta, -0.0063 * amarillo + 0.0030 * magenta];
+/** Los ocho papeles de `papeles.bin`: su tabla y, por cada película, cómo los ilumina su negativo. */
+export function abrirPapeles(meta, buffer) {
+  const t = new Uint16Array(buffer), nb = meta.nb ** 3 * 3, r = { base: {}, C: {}, B: {} }; let i = 0;
+  for (const [k, p] of Object.entries(meta.papeles)) { const n = p.nc ** 3 * 3; r.base[p.base] = k; r.C[k] = { C: t.subarray(i, i += n), nc: p.nc, papelLuz: p.luz }; }
+  for (const [id, l] of Object.entries(meta.peliculas)) { r.B[id] = {}; for (const [k, v] of Object.entries(l)) r.B[id][k] = { B: t.subarray(i, i += nb), nb: meta.nb, ajuste: v.ajuste, escaner: [...v.resta, v.escala] }; }
+  return r;
+}
+/** La película `p` (de `abrirTablas`, con nombre de datos `id`) copiada en otro papel. Sin papel, o con el suyo, no cambia nada. */
+export function sobrePapel(p, id, papel, papeles) {
+  const b = papeles?.B[id]?.[papel]; if (!p?.nc || !b || papeles.base[p.papel] === papel) return p;
+  return { ...p, ...papeles.C[papel], ...b, conPapel: papel };
+}
 const A_REC2020 = [0.6274039, 0.3292830, 0.0433131, 0.0690973, 0.9195404, 0.0113623, 0.0163914, 0.0880133, 0.8955953];
-export function revelarDatos(m, x, copiaEV = 0) {
+export function revelarDatos(m, x, copiaEV = 0, filtro = [0, 0, 0]) {
   const luz = mul(A_REC2020, x).map((v) => (m.nc ? v : v * 2 ** m.ajuste));
   const [lo, hi] = m.luz;
   const d = leerTabla(m.A, m.na, luz.map((v) => (Math.log2(Math.max(v, 0) / GRIS + 2 ** -9) - lo) / (hi - lo)));
   const s = leerTabla(m.B, m.nb, d.map((v, c) => (v - m.densidad[0][c]) / (m.densidad[1][c] - m.densidad[0][c])));
   if (!m.nc) return s.map((v) => 1 - Math.max(0, 1 - v) ** 2 ** copiaEV);
   const [e0, e1] = m.papelLuz;
-  return leerTabla(m.C, m.nc, s.map((v) => (v - (m.ajuste + copiaEV) * Math.log10(2) - e0) / (e1 - e0)));
+  const y = leerTabla(m.C, m.nc, s.map((v, c) => (v + filtro[c] - (m.ajuste + copiaEV) * Math.log10(2) - e0) / (e1 - e0))), q = m.escaner;
+  return q ? y.map((v, c) => Math.max(0, (v - q[c]) * q[3])) : y;
 }
 
 /** Calcula las luces de la copia para que gris y blanco caigan donde dice la película. */
