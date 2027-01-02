@@ -1,8 +1,8 @@
 # Aurora Aleli
 
-Revelado de fotos con película, para Windows. No se conecta a Internet: las fotos no salen del PC.
+Revelado de fotos con película, para Windows. Las fotos no salen del PC: solo usa Internet, con tu permiso, para descargar los modelos de IA y avisar de versiones nuevas.
 
-Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): el instalador lo añade al menú Inicio y el ZIP funciona sin instalar nada. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
+Descárgalo de [Releases](https://github.com/OberonRey/aurora-aleli/releases): el instalador lo añade al menú Inicio y el ZIP funciona sin instalar nada. Los dos existen completos, con los modelos de IA, o ligeros, que descargan cada modelo la primera vez que hace falta. Lee RAW, TIFF, JPG, PNG, WebP y AVIF. Los originales nunca se modifican.
 
 - **Biblioteca**: carpetas, estrellas, marcas de elegida y rechazada, comparación de hasta cuatro fotos con el mismo zoom, filtros por cámara y fecha, y revelado, copia o exportación de varias fotos a la vez.
 - **Revelar**: 28 películas, 20 de ellas con datos publicados, que responden a la exposición como un negativo (negros lavados con poca luz, tonos pastel con mucha), preajustes propios o importados (`.cube` y `.xmp`), ajustes por zonas (pincel, degradado, círculo, sujeto, fondo, cielo, objeto, luz o color), claridad, textura y neblina, nitidez con radio y protección de zonas lisas, curvas, niveles, ruedas de color, primarios, tono de piel, medidores, luces que se colocan sobre la foto, lentes (anamórfica, clásica, tilt-shift, ojo de pez…), cristales, recorte, corrección de lente (la que traen los RAW de Sony o la de Lensfun), retrato, cámaras antiguas, marcos, sellos recortados y textos.
@@ -36,7 +36,7 @@ Si vuelves a enviar una foto ya revelada, se abre la de partida con sus ajustes 
 
 ## Funciones con IA
 
-El desenfoque por distancia, las luces, el recorte del sujeto, la selección de objetos con un clic, la reducción de ruido y los subtítulos usan modelos que funcionan en tu PC. Van en la carpeta `modelos`, junto al programa. Sin ella, la app usa métodos aproximados y lo demás funciona igual.
+El desenfoque por distancia, las luces, el recorte del sujeto, la selección de objetos con un clic, la reducción de ruido y los subtítulos usan modelos que funcionan en tu PC. Van en la carpeta `modelos`, junto al programa. Si falta alguno, la app pregunta y lo descarga al usar su función; en Preferencias › Modelos de IA se ven, se descargan y se quitan. Mientras tanto usa métodos aproximados y lo demás funciona igual.
 
 | Archivo en `modelos` | Origen | Licencia |
 |---|---|---|
@@ -50,7 +50,7 @@ El desenfoque por distancia, las luces, el recorte del sujeto, la selección de 
 
 Los modelos son archivos independientes que el programa abre si los encuentra: cada uno conserva su licencia.
 
-La carpeta no está en el repositorio: viene en el ZIP de cada versión.
+La carpeta no está en el repositorio. Viene en la versión completa, y sus archivos están también en la publicación [modelos-1](https://github.com/OberonRey/aurora-aleli/releases/tag/modelos-1), de donde los baja la app. Cada uno se comprueba con su huella SHA-256 antes de usarse (`src-tauri/src/descarga.rs`).
 
 ## Desarrollo
 
@@ -64,7 +64,7 @@ Comandos:
     npm start      # interfaz en http://localhost:4173 (sin RAW ni TIFF)
     npm test       # pruebas de película, geometría, datos de cámara y PDF
     powershell -ExecutionPolicy Bypass -File construir.ps1   # crea Aurora Aleli.exe
-    powershell -ExecutionPolicy Bypass -File construir-instalador.ps1 -Origen carpeta   # crea el instalador, con Inno Setup 7
+    powershell -ExecutionPolicy Bypass -File construir-instalador.ps1 -Origen carpeta   # crea los dos instaladores, con Inno Setup 7
 
 - `src/motor/peliculas.js`: los looks y sus parámetros.
 - `src/motor/curva.js`: modelo de película en JavaScript (calibración, curvas y pruebas).
@@ -82,11 +82,13 @@ Comandos:
 - `src/marcas.js`, `src/comparar.js`, `src/recorrer.js`: estrellas, marcas y comparación. `src/preferencias.js`: atajos, copias y autoría. `src/nombres.js`, `src/marca-agua.js`, `src/motor/perfiles.js`: nombre, marca de agua y color al exportar.
 - `lightroom`, `src-tauri/src/lightroom.rs`, `src/vuelta.js`: complemento de Lightroom Classic, encargos y cola de fotos. `src-tauri/src/unica.rs`: una sola ventana por biblioteca. `instalador`: guion de Inno Setup.
 - `src/ayuda`: la burbuja de ayuda. `respuestas.js` tiene las preguntas y los pasos, y `buscar.js` entiende lo que se escribe. Si cambias el nombre de un botón, cámbialo también ahí.
+- `src/pasos.js`, `src/historial.js`: nombre de cada paso de la edición y su lista.
+- `src/modelos.js`, `src/version.js`, `src-tauri/src/descarga.rs`, `src-tauri/src/red.rs`: descarga de modelos y aviso de versión nueva. Es lo único que usa Internet.
 - `src/pdf.js`, `src/imprentas.js`: PDF de imprenta y medidas de cada una.
 
 Si cambias una fórmula en `curva.js`, cámbiala también en `shaders.js`.
 
-`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `F` solo la foto, `←` y `→` foto anterior y siguiente de la biblioteca, `Ctrl+Z`/`Ctrl+Y`, `Ctrl+E` exportar. `P` elegida, `X` rechazada, `U` sin marcar. `F1` muestra la lista completa.
+`Alt+1` a `Alt+7` cambia de sala. Con la foto abierta: `A` original, `D` dividir, `0` ajustar, `1` 100 %, `F` solo la foto, `←` y `→` foto anterior y siguiente de la biblioteca, `Ctrl+Z`/`Ctrl+Y`, `H` historial, `Ctrl+E` exportar. `P` elegida, `X` rechazada, `U` sin marcar. `F1` muestra la lista completa.
 
 ## Películas con datos
 

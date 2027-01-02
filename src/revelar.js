@@ -19,6 +19,7 @@ import { xmpDerecho } from './motor/exif.js';
 import { asasDe, huecosEfectos, pintarAsas } from './efectos.js';
 import { aspecto, anadir as anadirPreajuste, borrar as borrarPreajuste, guardarLut, leerCube, leerXmp, listar as listarPreajustes, tenerLut, vestir } from './preajustes.js';
 import * as ia from './ia.js';
+import * as modelosIa from './modelos.js';
 import { autoRevelar, copiarAire, grises, mediaDe, neutralizar, oklab } from './igualar.js';
 import { asasZona, panelZonas } from './zonas.js';
 import { conRegla, enderezar } from './enderezar.js';
@@ -27,6 +28,7 @@ import { PERFILES } from './motor/perfiles.js';
 import { CLAVES, PATRON, nombrar } from './nombres.js';
 import { elegida, elegir as elegirCapa, inicio, peliculaDe } from './motor/capas.js';
 import { panelCapas } from './panel-capas.js';
+import { crearHistorial } from './historial.js';
 
 /** Deshacer de cada foto mientras la app está abierta: volver a una foto no lo borra. */
 const historias = new Map(), FOTOS_CON_HISTORIA = 24;
@@ -233,7 +235,7 @@ $('tira').addEventListener('keydown', (e) => {
   e.preventDefault(); const i = cuadros.findIndex((q) => q.p.id === ajustes.pelicula), q = cuadros[(i + d + cuadros.length) % cuadros.length]; elegir(q.p.id); q.b.focus();
 });
 const cambiar = (c) => { ajustes = { ...ajustes, ...c }; };
-const aplicar = (c) => { cambiar(c); anotar(); reflejar(); };
+const aplicar = (c, paso) => { cambiar(c); anotar(paso); reflejar(); };
 // La tira enseña películas o preajustes, siempre sobre tu foto.
 let tiraDe = 'peliculas', preajustes = [];
 const selTira = el('div', { className: 'elige-tira' }), cajaPre = el('div', { className: 'tira-pre', hidden: true }), cajaPeli = el('div', { className: 'tira-pre' });
@@ -264,7 +266,7 @@ async function listarVersiones() {
   const V = await almacen.cargar('versiones', {}), id = archivo?.id, l = (id && V[id]) || [];
   const guarda = () => { if (l.length) V[id] = l; else delete V[id]; almacen.guardar('versiones'); };
   preajustes = l.map((v) => {
-    const c = el('canvas'), t = el('b', { textContent: v.nombre, style: 'font-weight:400' }), q = el('button', { type: 'button', className: 'cuadro', title: `${v.nombre}, del ${fechaCorta(v.fecha)}. Doble clic para cambiar el nombre`, onclick: () => { ajustes = almacen.completar(v.a); vista.entera = true; anotar(); reflejar(); }, ondblclick: () => nombrar(v) }, c, el('span', {}, t));
+    const c = el('canvas'), t = el('b', { textContent: v.nombre, style: 'font-weight:400' }), q = el('button', { type: 'button', className: 'cuadro', title: `${v.nombre}, del ${fechaCorta(v.fecha)}. Doble clic para cambiar el nombre`, onclick: () => { ajustes = almacen.completar(v.a); vista.entera = true; anotar(`«${v.nombre}»`); reflejar(); }, ondblclick: () => nombrar(v) }, c, el('span', {}, t));
     return { v, c, b: q, caja: el('div', { className: 'cuadro-mio' }, q, el('button', { type: 'button', className: 'quitar', textContent: '×', title: `Eliminar ${v.nombre}`, ariaLabel: `Eliminar ${v.nombre}`, onclick: async () => { const i = l.indexOf(v); l.splice(i, 1); guarda(); await listarVersiones(); refrescarMinis(0); avisar(`Versión «${v.nombre}» eliminada.`); } })) };
   });
   const nombrar = (v) => { const q = preajustes.find((x) => x.v === v), n = el('input', { className: 'campo', value: v.nombre, maxLength: 30, onblur: () => { v.nombre = n.value.trim() || v.nombre; guarda(); listarVersiones().then(() => refrescarMinis(0)); } }); n.setAttribute('aria-label', 'Nombre de la versión'); n.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') n.blur(); }); q.b.replaceWith(n); n.focus(); n.select(); };
@@ -277,7 +279,7 @@ async function muestraDe(id) { if (!muestras.has(id)) { const r = await fetch(na
 const SIN_AIRE = { curvas: AJUSTES.curvas, saturacion: 0, lut: AJUSTES.lut, grano: 0, marco: '', efecto: '', textos: null };
 /** Copia los tonos y la saturación de una referencia a la foto abierta. */
 const fuerzaAire = async () => ((await almacen.cargar('preferencias', {})).aire ?? 60) / 100;
-export async function copiarDe(id) { if (!motor.foto) throw new Error('Abre antes una foto en Revelar.'); const { px } = await muestraDe(id), r = copiarAire(motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), px, await fuerzaAire()); aplicar({ ...r, lut: AJUSTES.lut }); }
+export async function copiarDe(id) { if (!motor.foto) throw new Error('Abre antes una foto en Revelar.'); const { px } = await muestraDe(id), r = copiarAire(motor.miniatura({ ...ajustes, ...SIN_AIRE }, 200), px, await fuerzaAire()); aplicar({ ...r, lut: AJUSTES.lut }, 'Copiar el aire de una referencia'); }
 async function listarReferencias() {
   const d = nativo.esPrograma ? await almacen.cargar('referencias', { carpetas: [], lista: [] }) : { lista: [] }, l = [...d.lista].sort((a, b) => b.e - a.e || b.t - a.t).slice(0, 24);
   preajustes = l.map((r) => { const c = el('canvas'), b = el('button', { type: 'button', className: 'cuadro', title: r.nombre, onclick: () => copiarDe(`r:${r.id}`).catch((e) => avisar(e.message)) }, c, el('span', {}, el('b', { textContent: r.nombre, style: 'font-weight:400' }))); return { ref: `r:${r.id}`, c, b, caja: b }; });
@@ -293,7 +295,7 @@ async function listarTira() {
   cajaPre.replaceChildren(el('div', { className: 'pre-acciones' }, b('Guardar este', 'Guarda el aspecto de esta foto como preajuste', dialogoPreajuste), b('Importar', 'Tablas .cube y preajustes .xmp', importar)), ...preajustes.map((q) => q.caja)); marcarPreajuste();
 }
 const marcarPreajuste = () => { if (tiraDe === 'versiones') { for (const q of preajustes) q.b.setAttribute('aria-checked', iguales(almacen.completar(q.v.a), ajustes)); return; } const s = JSON.stringify(aspecto(ajustes)); for (const q of preajustes) q.b.setAttribute('aria-checked', JSON.stringify(aspecto(vestir(ajustes, q.p))) === s); };
-async function aplicarPreajuste(p) { const a = vestir(ajustes, p); await tenerLut(motor, a); ajustes = a; anotar(); reflejar(); }
+async function aplicarPreajuste(p) { const a = vestir(ajustes, p); await tenerLut(motor, a); ajustes = a; anotar(`Preajuste «${p.nombre}»`); reflejar(); }
 function dialogoPreajuste() {
   const n = el('input', { className: 'campo', maxLength: 40, placeholder: 'Nombre' }), luz = el('input', { type: 'checkbox' }), d = el('dialog', { className: 'dialogo' }); n.setAttribute('aria-label', 'Nombre del preajuste');
   const f = el('form', { method: 'dialog', className: 'hueco relleno', onsubmit: async (e) => { e.preventDefault(); const t = n.value.trim(); if (!t) return n.focus(); await anadirPreajuste({ nombre: t, a: aspecto(ajustes, luz.checked) }); d.close(); await verTira('preajustes'); avisar(`Preajuste «${t}» guardado.`); } }, el('h2', { textContent: 'Guardar preajuste' }), n, el('label', { className: 'casilla' }, luz, 'Incluir exposición y color de la luz'), el('p', { className: 'nota', textContent: 'No guarda recorte, retoques ni textos: son de cada foto.' }), el('div', { className: 'fila' }, boton('Guardar', () => {}, 'boton principal'), boton('Cancelar', () => d.close())));
@@ -386,14 +388,16 @@ async function detectarCaras(callar) {
     else avisar('No encontré caras de frente. Pinta las zonas con el pincel.');
   } catch (e) { avisar(e?.message ?? String(e)); } finally { buscando = false; }
 }
-async function detectarSujeto() {
+/** `solo`: lo pide un efecto, no la persona; en ese caso no repite la pregunta. */
+async function detectarSujeto(solo = false) {
+  const f = archivo; if (!(await modelosIa.pedir(['sujeto'], 'separar a la persona', { insiste: solo !== true })) && nativo.esPrograma) avisar('Sin ese modelo, el recorte es aproximado.'); if (f !== archivo) return;
   if (!ajustes.caras && nativo.esPrograma) { const c = await mascaras.detectar(ajustes.giro, nativo.buscarCaras).catch(() => []); if (c.length) cambiar({ caras: c }); }
   aplicar({ trazos: [...(ajustes.trazos ?? []).filter((t) => t.z !== 'sujeto'), { z: 'sujeto', auto: 1, g: ajustes.giro }] });
 }
 let tallaClic = 0;
 /** Suma al sujeto el objeto que hay en ese punto, o lo quita. */
 async function clicObjeto(x, y, borra, zona = 'sujeto') {
-  const f = archivo, t = { z: zona, o: [+x.toFixed(4), +y.toFixed(4), tallaClic], ...(borra ? { b: 1 } : {}) };
+  const f = archivo; if (!(await modelosIa.pedir(['objeto'], 'elegir objetos con un clic')) || f !== archivo) return; const t = { z: zona, o: [+x.toFixed(4), +y.toFixed(4), tallaClic], ...(borra ? { b: 1 } : {}) };
   aplicar({ trazos: [...(ajustes.trazos ?? []), t] }); await mascaras.preparar(ajustes, (si) => ocupado(si ? 'Buscando el objeto…' : ''), pedir).catch(() => {}); pedir();
   if (f !== archivo || !mascaras.fallido(t) || !ajustes.trazos?.includes(t)) return;
   const q = ajustes.trazos.filter((v) => v !== t); aplicar({ trazos: q.length ? q : null }); avisar('Ahí no encontré ningún objeto. Prueba en otro punto.');
@@ -401,7 +405,8 @@ async function clicObjeto(x, y, borra, zona = 'sujeto') {
 const sinZona = (zs) => { const t = (ajustes.trazos ?? []).filter((x) => !zs.includes(x.z)); return t.length ? t : null; };
 
 // ---- Lo que los efectos necesitan de esta sala ----
-let relojLento, progreso = null, cancelado = false, modelos = {}; const hayRuido = () => !!modelos.ruido || ia.desdeRaw(motor.foto, modelos); ia.estado().then((e) => { modelos = e; ctxE.verRuido?.(); });
+let relojLento, progreso = null, cancelado = false, modelos = {}; const hayRuido = () => !!modelos.ruido || ia.desdeRaw(motor.foto, modelos), leerModelos = async () => { modelos = await ia.estado(); ctxE.verRuido?.(); }; leerModelos();
+modelosIa.eventos.addEventListener('cambio', () => { if (modelosIa.enMarcha()) return; leerModelos().then(() => { if (motor.foto) prepararIa(); }); });
 const ctxE = {};
 function ctxEfectos() {
   return Object.assign(ctxE, {
@@ -417,17 +422,20 @@ function ctxEfectos() {
       // El recorte sube o baja para dejar al sujeto dentro.
       const r = [...ajustes.recorte], cy = r0[1] + c[1] * r0[3]; r[1] = Math.min(1 - r[3], Math.max(0, cy - r[3] * 0.45)); if (cabe({ ...ajustes, recorte: r }, w, h)) cambiar({ recorte: r }); vista.entera = true; anotar(); reflejar();
     },
-    hayRuido, ruidoRaw: () => ia.desdeRaw(motor.foto, modelos), progresoRuido: () => progreso, limpiarRuido: () => (progreso != null ? void (cancelado = true) : limpiarRuido().catch((e) => { console.error(e); avisar(`No se pudo limpiar el ruido. ${e?.message ?? e}`); })),
+    enPrograma: nativo.esPrograma, hayRuido, ruidoRaw: () => ia.desdeRaw(motor.foto, modelos), progresoRuido: () => progreso, limpiarRuido: () => (progreso != null ? void (cancelado = true) : limpiarRuido().catch((e) => { console.error(e); avisar(`No se pudo limpiar el ruido. ${e?.message ?? e}`); })),
   });
 }
 /** Limpia el ruido de la foto abierta. Devuelve si terminó. */
 async function limpiarRuido(avance) {
-  if (progreso != null || !motor.foto) return false; progreso = 0; cancelado = false; const f = archivo, ver = () => ctxE.verRuido?.(); ver();
+  if (progreso != null || !motor.foto) return false;
+  if (!hayRuido()) { const q = archivo; if (avance || !(await modelosIa.pedir([motor.foto.lineal && !modelos.raw ? 'raw' : 'ruido'], 'limpiar el ruido de esta foto')) || q !== archivo) return false; await leerModelos(); if (progreso != null) return false; }
+  progreso = 0; cancelado = false; const f = archivo, ver = () => ctxE.verRuido?.(); ver();
   try {
     await completa; let ultimo = 0;
     const ok = await ia.limpiar(motor, f, { medio: ajustes.ruidoMedio, sigue: () => !cancelado && archivo === f, avance: (v) => { progreso = v; avance?.(v); if (performance.now() - ultimo > 250) { ultimo = performance.now(); ver(); } } });
-    progreso = null; if (ok && f === archivo) { if (!ajustes.ruidoIA) aplicar({ ruidoIA: 80 }); else reflejar(); } return ok;
+    progreso = null; if (ok && f === archivo) { if (!ajustes.ruidoIA) aplicar({ ruidoIA: 80 }); else reflejar(); } if (ok || cancelado || avance || f !== archivo || hayRuido()) return ok;
   } finally { progreso = null; ver(); }
+  return limpiarRuido();      // el sensor no admite la limpieza del RAW: hace falta el otro modelo
 }
 
 // ---- Zonas ----
@@ -450,7 +458,7 @@ const huecos = {
   },
   curvas: (caja) => editorCurvas(caja, { mover, soltar, api: curva, tomar: botonTool('Ajustar desde la foto', { tipo: 'curva' }) }),
   primarios: (caja) => editorPrimarios(caja, { mover, soltar }),
-  auto(caja) { caja.append(boton('Revelado automático', () => { const q = $('controles').querySelector('.auto'); q.disabled = true; setTimeout(() => { try { aplicar(autoRevelar((c) => motor.miniatura({ ...ajustes, marco: '', grano: 0, vineta: 0, efecto: '', estrella: 0, optica: '', ...c }, 160), !!motor.foto.lineal)); } finally { q.disabled = false; } }); }, 'boton borde auto')); },
+  auto(caja) { caja.append(boton('Revelado automático', () => { const q = $('controles').querySelector('.auto'); q.disabled = true; setTimeout(() => { try { aplicar(autoRevelar((c) => motor.miniatura({ ...ajustes, marco: '', grano: 0, vineta: 0, efecto: '', estrella: 0, optica: '', ...c }, 160), !!motor.foto.lineal), 'Revelado automático'); } finally { q.disabled = false; } }); }, 'boton borde auto')); },
   balance(caja) {
     const b0 = boton('Original', () => aplicar({ temperatura: 0, tinte: 0 }), 'opcion'), b1 = boton('Automático', balanceAuto, 'opcion'), gris = botonTool('Cuentagotas', { tipo: 'gris' }); gris.className = 'opcion'; gris.prepend(icono('m11.500 5.500 3 3M12.800 4.200l1.200-1.200a1.600 1.600 0 0 1 2.300 0l.7.7a1.600 1.600 0 0 1 0 2.300l-1.200 1.200zM13 7l-7 7-2.500 2.500L4 14l7-7')); gris.title = 'Haz clic en algo gris o blanco de la foto';
     b0.title = 'La luz tal como la registró la cámara'; caja.append(el('div', { className: 'fichas' }, b0, b1, gris)); return (a) => { b0.setAttribute('aria-pressed', !a.temperatura && !a.tinte); };
@@ -496,8 +504,8 @@ const huecos = {
   sujeto(caja) {
     const d = pincelTam(); d.poner(tamPincel); const n = el('p', { className: 'nota' });
     const talla = opciones('Qué coge cada clic', [[0, 'Lo más claro'], [1, 'Una parte'], [2, 'Todo']], (v) => { tallaClic = v; talla.poner(v); }); talla.poner(tallaClic);
-    const clics = el('div', { className: 'hueco', hidden: true }, el('div', { className: 'fila' }, botonTool('Añadir con un clic', { tipo: 'objeto', zona: 'sujeto', borra: false }), botonTool('Quitar con un clic', { tipo: 'objeto', zona: 'sujeto', borra: true })), talla.caja); ia.estado().then((e) => { clics.hidden = !e.objeto; });
-    caja.append(n, boton('Detectar sujeto', detectarSujeto), clics, el('div', { className: 'fila' }, botonTool('Pintar', { tipo: 'pincel', zona: 'sujeto', borra: false }), botonTool('Quitar', { tipo: 'pincel', zona: 'sujeto', borra: true })), d.caja, boton('Borrar sujeto', () => aplicar({ trazos: sinZona(['sujeto']) })));
+    const clics = el('div', { className: 'hueco', hidden: true }, el('div', { className: 'fila' }, botonTool('Añadir con un clic', { tipo: 'objeto', zona: 'sujeto', borra: false }), botonTool('Quitar con un clic', { tipo: 'objeto', zona: 'sujeto', borra: true })), talla.caja); clics.hidden = !nativo.esPrograma;
+    caja.append(n, boton('Detectar sujeto', () => detectarSujeto()), clics, el('div', { className: 'fila' }, botonTool('Pintar', { tipo: 'pincel', zona: 'sujeto', borra: false }), botonTool('Quitar', { tipo: 'pincel', zona: 'sujeto', borra: true })), d.caja, boton('Borrar sujeto', () => aplicar({ trazos: sinZona(['sujeto']) })));
     return (a) => { n.textContent = (a.trazos ?? []).some((t) => t.z === 'sujeto') ? 'Sujeto marcado. Se usa aquí y en Movimiento.' : 'Detéctalo, elígelo con un clic o píntalo.'; };
   },
   ...huecosEfectos(ctxEfectos()),
@@ -535,7 +543,7 @@ function mover(id, v, encuadra) {
   }
   if (id === 'textos' && v && !medir) medir = analizar(motor.miniatura(ajustes, 256));
   if (['piel', 'ojos', 'cejas', 'labios'].includes(id) && v && !ajustes.caras && !(ajustes.trazos ?? []).some((t) => t.z !== 'sujeto') && !buscando) detectarCaras(true);
-  if ((id === 'resplandor' || id === 'movimiento') && v && !(ajustes.trazos ?? []).some((t) => t.z === 'sujeto') && !(historia[punto][id])) detectarSujeto();
+  if ((id === 'resplandor' || id === 'movimiento') && v && !(ajustes.trazos ?? []).some((t) => t.z === 'sujeto') && !(historia[punto][id])) detectarSujeto(true);
   pedir();
 }
 function soltar() { if (anotar()) reflejar(); }
@@ -559,7 +567,7 @@ const sinColor = () => (elegida(ajustes) ? { ...ajustes, ...inicio(1) } : { ...A
 function balanceAuto() {
   const base = { ...sinColor(), temperatura: 0, tinte: 0 }, l = grises(motor.miniatura(base, 160)); if (!l.length) return avisar('No encuentro nada gris o blanco en la foto. Prueba con el cuentagotas.');
   const leer = (x) => mediaDe(motor.miniatura({ ...base, ...x }, 160), l), m0 = leer({}), { temperatura, tinte } = neutralizar(leer, undefined, [m0[0] * 0.2, m0[1] * 0.2]), k = Math.min(1, 45 / Math.max(1, Math.abs(temperatura)), 25 / Math.max(1, Math.abs(tinte)));      // deja algo de la luz del momento
-  aplicar({ temperatura: Math.round(temperatura * k), tinte: Math.round(tinte * k) });
+  aplicar({ temperatura: Math.round(temperatura * k), tinte: Math.round(tinte * k) }, 'Balance automático');
 }
 /** Media de 3 × 3 puntos de `im` donde se ha hecho clic, de 0 a 255, o null si cae fuera. */
 function muestra(im, p) {
@@ -571,8 +579,11 @@ const { poner: ponerControles, sub: irASub, plegar } = crearControles($('control
 /** Cambiar de capa no cambia la foto: se comparan siempre vistas desde la misma. */
 const forma = (a) => { const r = almacen.resumir(elegirCapa(a, 0)); return JSON.stringify(Object.keys(r).sort().map((k) => [k, r[k]])); }, iguales = (a, b) => a === b || forma(a) === forma(b);
 let relojVista;
-function anotar() {
+/** Nombre de los pasos que no se explican solos, como aplicar un preajuste. */
+const etiquetas = new WeakMap();
+function anotar(paso) {
   if (iguales(ajustes, historia[punto])) return false;
+  if (paso) etiquetas.set(ajustes, paso);
   historia = [...historia.slice(0, punto + 1), ajustes].slice(-400); punto = historia.length - 1; recordar(); return true;
 }
 /** Fotos de Lightroom cuyo archivo ya lleva el revelado puesto: recordarlo lo aplicaría dos veces. */
@@ -588,23 +599,31 @@ export async function guardarVista() {
   const id = archivo.id, a = ajustes; mascaras.actualizar(a);
   try { const l = await aLienzo(motor, a, { lado: LADO_VISTA, capa: capaDe(a, motor.salida(a), info()) }); pedir(); await nativo.guardarVista(id, await l.convertToBlob({ type: 'image/jpeg', quality: 0.9 })); eventos.dispatchEvent(new CustomEvent('vista', { detail: id })); } catch (e) { console.error(e); }
 }
-function saltar(d) { if (!historia[punto + d]) return; punto += d; ajustes = historia[punto]; recordar(); reflejar(); }
+function irAlPaso(i) { if (!historia[i] || i === punto) return; punto = i; ajustes = historia[punto]; recordar(); reflejar(); }
+const saltar = (d) => irAlPaso(punto + d), historial = crearHistorial($('historial'), $('lista-historial'), { leer: () => ({ historia, punto, etiquetas }), ir: irAlPaso });
 function reflejar() {
   const p = porId(ajustes.pelicula); ponerControles(ajustes, !p.neutra); capas.poner(ajustes);
   for (const q of cuadros) { const si = q.p === p; q.b.setAttribute('aria-checked', si); q.b.tabIndex = si ? 0 : -1; if (si && motor.foto) q.b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   $('peli-nombre').textContent = `${p.nombre} ${p.iso}`.trim(); $('peli-nota').textContent = p.nota; $('peli-base').textContent = p.base ? `Datos: ${p.base}.` : '';
-  $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, lente: ajustes.lente });
+  $('deshacer').disabled = punto === 0; $('rehacer').disabled = punto === historia.length - 1; historial.pintar(); $('restablecer').disabled = iguales(ajustes, { ...AJUSTES, lente: ajustes.lente });
   if (tiraDe === 'preajustes' || tiraDe === 'versiones') marcarPreajuste(); pedir(); refrescarMinis(); prepararIa();
 }
 /** Pide a la IA lo que necesiten los efectos encendidos, sin parar la interfaz. */
 let preparando = null;
 async function prepararIa() {
+  ofrecer();
   if (motor.foto && await tenerLut(motor, ajustes)) { pedir(); refrescarMinis(); }
   if (!motor.foto || preparando || !(await mascaras.faltan(ajustes)).length || preparando) return preparando;
   const f = archivo;
   preparando = mascaras.preparar(ajustes, (si) => ocupado(si ? 'Analizando la foto…' : ''), pedir); reflejaCapas();
   try { if (await preparando && f === archivo) { reflejar(); } } catch (e) { console.error(e); } finally { preparando = null; reflejaCapas(); }
   if (f !== archivo) prepararIa();
+}
+/** Si un efecto encendido necesita un modelo que no está, lo ofrece una vez. Mientras, se ve una versión aproximada. */
+const PARA = { distancia: 'medir las distancias de la foto', sujeto: 'separar a la persona del fondo', objeto: 'recuperar los objetos elegidos con un clic' };
+let relojOferta; function ofrecer() {
+  clearTimeout(relojOferta); if (!motor.foto || !nativo.esPrograma) return;
+  relojOferta = setTimeout(async () => { const l = await mascaras.ausentes(ajustes); if (l.length && visible && !exportando) await modelosIa.pedir(l, l.length > 1 ? 'ver bien este efecto' : PARA[l[0]], { insiste: false }); }, 500);
 }
 const reflejaCapas = () => { if (document.activeElement?.tagName !== 'INPUT' || !capas.caja.contains(document.activeElement)) capas.poner(ajustes); };
 const ocupado = (t) => { const q = $('ocupado'); q.textContent = t; q.hidden = !t; };
@@ -702,10 +721,11 @@ const menu = crearOpcionesSalida(salida, 'Guardar foto', () => { abrirMenu(false
 function abrirMenu(si) { salida.hidden = !si; bExportar.setAttribute('aria-expanded', si); if (si) { menu.poner(); menu.boton.focus(); } }
 bExportar.onclick = () => abrirMenu(salida.hidden);
 salida.addEventListener('keydown', (e) => { if (e.key === 'Escape') { abrirMenu(false); bExportar.focus(); } });
-addEventListener('pointerdown', (e) => { if (!salida.hidden && !e.target.closest('.menu')) abrirMenu(false); });
+addEventListener('pointerdown', (e) => { const m = e.target.closest('.menu'); if (!salida.hidden && !m?.contains(salida)) abrirMenu(false); if (historial.abierta() && !m?.contains($('historial')) && !e.target.closest('.mesa')) historial.abrir(false); });
 /** Todo lo que tiene que estar listo antes de sacar la foto a tamaño completo. */
 async function aPunto() {
   await completa; await tenerLut(motor, ajustes); await mascaras.preparar(ajustes);
+  if (ajustes.ruidoIA && !motor.foto.limpia && !hayRuido() && nativo.esPrograma) { if (await modelosIa.pedir([motor.foto.lineal && !modelos.raw ? 'raw' : 'ruido'], 'limpiar el ruido al exportar')) await leerModelos(); else avisar('Se exporta sin la limpieza de ruido con IA.'); }
   if (ajustes.ruidoIA && !motor.foto.limpia && hayRuido()) await limpiarRuido((v) => { bExportar.textContent = `Ruido ${Math.round(v * 100)} %`; });
   mascaras.actualizar(ajustes);
 }
@@ -823,7 +843,7 @@ bAntes.addEventListener('keyup', () => verAntes(false));
 addEventListener('blur', () => { verAntes(false); espacio = false; });
 const alternarDividir = () => { vista.dividir = !vista.dividir; $('dividir').setAttribute('aria-pressed', vista.dividir); pedir(); };
 $('dividir').onclick = alternarDividir; $('deshacer').onclick = () => saltar(-1); $('rehacer').onclick = () => saltar(1);
-$('restablecer').onclick = () => { vista.entera = true; textoSel = -1; aplicar({ ...AJUSTES, lente: !!perfil && ES_RAW.test(nombre) }); };
+$('restablecer').onclick = () => { vista.entera = true; textoSel = -1; aplicar({ ...AJUSTES, lente: !!perfil && ES_RAW.test(nombre) }, 'Restablecer todo'); };
 
 // ---- Teclado (solo con esta sala a la vista) ----
 let espacio = false;
@@ -840,8 +860,8 @@ export function tecla(e) {
   if (!motor.foto || e.altKey) return;
   if (k === ' ' && e.target === lienzo) { e.preventDefault(); espacio = true; }
   if (e.repeat) return;
-  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 't') plegarTira(!tiraPlegada); if (k === 'j') alternarAvisos(); if (k === 'o' && pestana === 'zonas') ctxZ.ver(!verZona); if (k === '0') entera(); if (k === '1') acercar(1);
-  if (k === 'escape' && herramienta) tomar(null);
+  if (k === 'a') verAntes(true); if (k === 'd') alternarDividir(); if (k === 't') plegarTira(!tiraPlegada); if (k === 'j') alternarAvisos(); if (k === 'h') historial.abrir(!historial.abierta()); if (k === 'o' && pestana === 'zonas') ctxZ.ver(!verZona); if (k === '0') entera(); if (k === '1') acercar(1);
+  if (k === 'escape') { if (herramienta) tomar(null); else if (historial.abierta()) historial.abrir(false); }
 }
 addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'a') verAntes(false); if (e.key === ' ') espacio = false; });
 

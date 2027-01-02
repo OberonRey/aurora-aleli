@@ -2,19 +2,21 @@
 import * as nativo from './nativo.js';
 import * as almacen from './almacen.js';
 import { el, opciones } from './controles.js';
+import { panelModelos } from './modelos.js';
+import { panelVersion } from './version.js';
 
 export const ATAJOS = [
   ['En toda la app', [['Alt + 1 … 7', 'Cambiar de sala'], ['F1', 'Ver estos atajos'], ['?', 'Preguntar a la ayuda'], ['Ctrl + Z · Ctrl + Y', 'Deshacer y rehacer'], ['Esc', 'Cerrar o soltar la herramienta']]],
   ['Clasificar, en Biblioteca y Revelar', [['P', 'Elegir'], ['X', 'Rechazar'], ['U', 'Quitar la marca'], ['← →', 'Foto anterior o siguiente']]],
   ['Biblioteca', [['0 … 5', 'Estrellas'], ['Espacio', 'Ver en grande, o comparar de 2 a 4 fotos'], ['Intro', 'Revelar'], ['Ctrl + A', 'Elegir todas'], ['Ctrl + C · Ctrl + V', 'Copiar y pegar el revelado'], ['F5', 'Volver a leer las carpetas']]],
-  ['Revelar', [['Ctrl + O', 'Abrir foto'], ['Ctrl + E', 'Exportar'], ['Ctrl + S', 'Guardar en Lightroom'], ['0 · 1', 'Ver entera · Ver al 100 %'], ['A', 'Mantener para ver el original'], ['D', 'Dividir: original y revelado'], ['F', 'Ver solo la foto'], ['T', 'Mostrar u ocultar la tira de abajo'], ['J', 'Señalar lo quemado y lo negro'], ['O', 'Ver la zona en rojo'], ['Mayús + rueda', 'Tamaño del pincel']]],
+  ['Revelar', [['Ctrl + O', 'Abrir foto'], ['Ctrl + E', 'Exportar'], ['Ctrl + S', 'Guardar en Lightroom'], ['0 · 1', 'Ver entera · Ver al 100 %'], ['A', 'Mantener para ver el original'], ['D', 'Dividir: original y revelado'], ['H', 'Historial de pasos'], ['F', 'Ver solo la foto'], ['T', 'Mostrar u ocultar la tira de abajo'], ['J', 'Señalar lo quemado y lo negro'], ['O', 'Ver la zona en rojo'], ['Mayús + rueda', 'Tamaño del pincel']]],
   ['Ver y comparar', [['Z', 'Zoom al 100 %'], ['Tab', 'Pasar a la otra foto'], ['Mayús + arrastrar', 'Mover solo una']]],
   ['Vídeo', [['Espacio', 'Reproducir'], ['S', 'Cortar por la aguja'], ['Ctrl + D', 'Duplicar'], ['Supr', 'Quitar']]],
 ];
 const fecha = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('es', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-/** `apartado`: atajos, copias, firma o lightroom. */
+/** `apartado`: atajos, copias, firma, lightroom, modelos o version. */
 export async function abrirPreferencias(apartado = 'atajos', { avisar }) {
   if (document.querySelector('dialog.preferencias')) return;
   const p = await almacen.cargar('preferencias', {}), d = el('dialog', { className: 'dialogo preferencias' }), b = (t, f, x = {}) => el('button', { type: 'button', className: 'boton borde', textContent: t, onclick: f, ...x });
@@ -55,8 +57,9 @@ export async function abrirPreferencias(apartado = 'atajos', { avisar }) {
       el('p', { className: 'nota', textContent: 'Funciona con Lightroom Classic. El Lightroom de la nube no permite conectar otros programas de esta forma.' }));
   }
 
-  const H = { atajos: ['Atajos de teclado', atajos], copias: ['Copias de seguridad', copias], firma: ['Autoría', firma], lightroom: ['Lightroom', lr] }, tabs = el('div', { className: 'pestanas' }), cuerpo = el('div', { className: 'cuerpo-preferencias' });
-  const ve = (k) => { for (const q of tabs.children) q.setAttribute('aria-selected', q.dataset.k === k); cuerpo.replaceChildren(H[k][1]); cuerpo.scrollTop = 0; if (k === 'lightroom') pintaLightroom().catch((e) => avisar(String(e?.message ?? e))); if (k === 'copias') pintaCopias().catch((e) => avisar(String(e?.message ?? e))); };
+  const mod = el('div', { className: 'hueco' }), ver = el('div', { className: 'hueco' });
+  const H = { atajos: ['Atajos de teclado', atajos], copias: ['Copias de seguridad', copias], firma: ['Autoría', firma], lightroom: ['Lightroom', lr], modelos: ['Modelos de IA', mod], version: ['Actualizaciones', ver] }, tabs = el('div', { className: 'pestanas' }), cuerpo = el('div', { className: 'cuerpo-preferencias' });
+  const ve = (k) => { for (const q of tabs.children) q.setAttribute('aria-selected', q.dataset.k === k); cuerpo.replaceChildren(H[k][1]); cuerpo.scrollTop = 0; if (k === 'lightroom') pintaLightroom().catch((e) => avisar(String(e?.message ?? e))); const falla = (e) => avisar(String(e?.message ?? e)); if (k === 'modelos') panelModelos(mod).catch(falla); if (k === 'version') panelVersion(ver, avisar).catch(falla); if (k === 'copias') pintaCopias().catch((e) => avisar(String(e?.message ?? e))); };
   for (const [k, [t]] of Object.entries(H)) { const q = el('button', { type: 'button', textContent: t, onclick: () => ve(k) }); q.dataset.k = k; q.setAttribute('role', 'tab'); tabs.append(q); } tabs.setAttribute('role', 'tablist');
   d.append(el('header', {}, el('h2', { textContent: 'Preferencias' }), b('Cerrar', () => d.close(), { className: 'boton' })), tabs, cuerpo);
   d.addEventListener('keydown', (e) => e.stopPropagation()); d.addEventListener('pointerdown', (e) => { if (e.target === d) d.close(); }); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); ve(apartado);

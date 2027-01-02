@@ -30,7 +30,12 @@ UninstallDisplayName={#Nombre}
 WizardStyle=modern
 ChangesAssociations=yes
 OutputDir={#Salida}
+; La ligera descarga cada modelo de IA cuando hace falta. Instalarla encima de la completa conserva los que ya hubiera.
+#ifdef Ligera
+OutputBaseFilename=Aurora-Aleli-{#Version}-instalador-ligero
+#else
 OutputBaseFilename=Aurora-Aleli-{#Version}-instalador
+#endif
 Compression=lzma2/fast
 LZMANumBlockThreads=4
 SolidCompression=no
@@ -71,7 +76,9 @@ Name: "lightroom"; Description: "{cm:Lightroom}"; GroupDescription: "{cm:Program
 
 [Files]
 Source: "{#Origen}\{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
+#ifndef Ligera
 Source: "{#Origen}\modelos\*"; DestDir: "{app}\modelos"; Flags: ignoreversion
+#endif
 Source: "{#Origen}\Licencias\*"; DestDir: "{app}\Licencias"; Flags: ignoreversion recursesubdirs
 
 [Icons]
@@ -97,6 +104,8 @@ Filename: "{app}\{#Exe}"; Parameters: "--desconectar-lightroom"; RunOnceId: "lig
 [UninstallDelete]
 Type: files; Name: "{app}\Aurora Aleli para Lightroom.exe"
 Type: filesandordirs; Name: "{app}\Datos\navegador"
+; Los modelos que haya descargado la app.
+Type: filesandordirs; Name: "{app}\modelos"
 
 [Code]
 var

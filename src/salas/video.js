@@ -7,6 +7,7 @@ import { colores, crearEditor, historial } from '../editor-lamina.js';
 import { TEXTO, dibujarTexto } from '../lamina.js';
 import { grande, imagen, renovar, silueta, sinRevelar } from '../fotos.js';
 import * as ia from '../ia.js';
+import { enMarcha, eventos as modelosIa, pedir as pedirModelo } from '../modelos.js';
 import { cerrarTaller } from '../taller.js';
 import { GRUPOS, PLANTILLAS, animar, conSujeto, entradaDe, olvidarFinales, pintarCuadro, tiempos, vecinos } from '../video/plantillas.js';
 import { CORTES, MOVIMIENTOS, valores } from '../video/cortes.js';
@@ -315,7 +316,7 @@ export async function montar(raiz, barra, { avisar }) {
   let siguiendo = false;
   /** Busca a la persona en la foto, o en varios momentos del clip, y hace que el cuadro la siga. */
   async function seguir() {
-    const q = S(); if (siguiendo || !q) return; if (q.pista) { delete q.pista; guarda(); return todo(); } if (!(await ia.estado()).sujeto) return avisar('Para seguir a la persona hacen falta los modelos de IA.'); pausa(); siguiendo = true; bSigue.disabled = true; const l = [];
+    const q = S(); if (siguiendo || !q) return; if (q.pista) { delete q.pista; guarda(); return todo(); } if (!(await pedirModelo(['sujeto'], 'seguir a la persona'))) return; pausa(); siguiendo = true; bSigue.disabled = true; const l = [];
     try {
       const mira = async (im, t) => { const m = await ia.sujeto(im), c = centroDe(m.d, m.w, m.h); if (c) l.push([t, ...c]); };
       if (q.tipo === 'foto') { avisar('Buscando a la persona…', true); await mira(await imagen(q.id), 0); } else { const d = q.dur * paso(q), n = d ? lim(Math.ceil(d * 2.5), 3, 60) : 1, v = M.video(q); for (let i = 0; i < n; i++) { avisar(`Siguiendo a la persona: ${Math.round((i / n) * 100)} %`, true); const t = q.ini + (n > 1 ? (d * i) / (n - 1) : 0); await M.llevar(q, t); if (v.videoWidth) await mira(v, t); } }
@@ -336,13 +337,14 @@ export async function montar(raiz, barra, { avisar }) {
   const bCambia = b('Cambiar', () => cambiaFoto().catch(falla), { className: 'boton borde' }), nRota = el('p', { className: 'nota ojo', textContent: 'No se encuentra el archivo. Cámbialo por otro: se conservan la duración y los efectos.' }); tSel.after(nRota, bCambia);
   const pie = (...x) => el('div', { className: 'fila' }, ...x), gLetra = grupo('Letra de todo el vídeo', fuente), hayMusica = el('p', { className: 'nota' }), nadaClip = el('p', { className: 'nota relleno', textContent: 'Elige una foto o un clip en la línea de tiempo para cambiar su duración, su encuadre o el cambio con la anterior.' });
   const baja = D2('baja', 'Al hablar, la música baja', 0, 100, 1, 70, (v) => { V().baja = v; }, (v) => `${v} %`), bVoz = b('Grabar mi voz', () => grabarVoz().catch(falla), { className: 'boton borde', title: 'Graba con el micrófono desde la aguja, mientras ves el vídeo sin sonido' }), notaVoz = el('p', { className: 'nota', textContent: 'La voz se guarda solo en tu PC.' });
+  modelosIa.addEventListener('cambio', () => { if (enMarcha()) return; M.intentadas.clear(); M.siluetas.clear(); if (!suena && !ocupado) ed.pintar(); });
   function pintaVoz() { bVoz.textContent = !grabando ? 'Grabar mi voz' : grabando.lista ? 'Parar' : 'Preparando…'; bVoz.classList.toggle('grabando', !!grabando?.lista); }
   const propios = el('div', { className: 'sonidos-propios' }, ...Object.entries(SONIDOS).map(([k, [n]]) => b(n, () => anadePropio(k), { className: 'boton borde', title: 'Lo pone en la aguja' })));
   // Títulos preparados.
   const reja = el('div', { className: 'plantillas titulos' }, ...Object.entries(TITULOS).map(([k, t]) => { const c = el('canvas', { width: 232, height: 144 }), g2 = c.getContext('2d'); g2.scale(2, 2); g2.fillStyle = '#3b4250'; g2.fillRect(0, 0, 116, 72); for (const x of t.textos) dibujarTexto(g2, { ...x, tam: x.tam * 0.8 }, { fuente: 'Sitka Banner', tinta: '#ffffff' }, 116, 72); return el('button', { type: 'button', onclick: () => anadeTitulo(k) }, c, t.nombre); }));
   async function anadeTitulo(k) {
     if (!total()) return avisar('Añade antes una foto o un color.'); const v = V(), de = lim(T, 0, Math.max(0, total() - 0.5)), l = ponTitulo(k, de, Math.min(total(), de + 3.5)); v.textos.push(...l); if (v.oculto?.textos) v.oculto = { ...v.oculto, textos: false }; T = Math.min(total() - 0.01, de + 1.4); conVideos(false); mueveAguja(); guarda(); separa().catch(falla); filas(); toma('textos', v.textos.length - l.length);
-    if (!l.some((x) => x.detras)) return; if (!PLANTILLAS[v.plantilla].corte) avisar('Con esta plantilla el texto se ve delante: solo va detrás cuando la foto llena el cuadro.'); else if (V().clips[actual()]?.tipo === 'video') avisar('En los clips de vídeo el texto se ve delante. Detrás de la persona solo va en las fotos.'); else if (!(await ia.estado()).sujeto) avisar('Para poner el texto detrás de la persona hacen falta los modelos de IA.');
+    if (!l.some((x) => x.detras)) return; if (!PLANTILLAS[v.plantilla].corte) avisar('Con esta plantilla el texto se ve delante: solo va detrás cuando la foto llena el cuadro.'); else if (V().clips[actual()]?.tipo === 'video') avisar('En los clips de vídeo el texto se ve delante. Detrás de la persona solo va en las fotos.'); else if (await pedirModelo(['sujeto'], 'poner el texto detrás de la persona', { insiste: false })) ed.pintar();
   }
   // Subtítulos: automáticos, escritos a mano o de un archivo SRT.
   const idioma = el('select', { className: 'campo' }, ...[['', 'Idioma: lo detecta'], ['es', 'Español'], ['en', 'Inglés'], ['pt', 'Portugués'], ['fr', 'Francés'], ['it', 'Italiano'], ['de', 'Alemán'], ['ca', 'Catalán']].map(([v, n]) => new Option(n, v))); idioma.setAttribute('aria-label', 'Idioma en que se habla');
@@ -351,7 +353,7 @@ export async function montar(raiz, barra, { avisar }) {
   function ponSubs(l) { const fin = total(), v = V(); l = l.filter((s) => s.de < fin - 0.05).map((s) => ({ k: clave(), de: +s.de.toFixed(2), a: +Math.min(fin, s.a).toFixed(2), t: s.t })); const habia = v.subs.length; v.subs = l; if (v.oculto?.subs) v.oculto = { ...v.oculto, subs: false }; sel = l.length ? { t: 'subs', i: 0 } : null; guarda(); if (l.length) toma('subs', 0); todo(); avisar(`${l.length} ${l.length === 1 ? 'subtítulo' : 'subtítulos'}.${habia ? ' Sustituyen a los que había: con Ctrl+Z vuelven.' : ''}`); }
   function anadeSub() { if (!total()) return avisar('Añade antes una foto al vídeo.'); const v = V(), de = +lim(T, 0, Math.max(0, total() - 0.3)).toFixed(2); v.subs.push({ k: clave(), de, a: +Math.min(total(), de + 2).toFixed(2), t: 'Subtítulo' }); guarda(); filas(); toma('subs', v.subs.length - 1); escribeSub.focus(); escribeSub.select(); }
   async function creaSubs() {
-    if (oyendo) { oyendo = false; return; } if (!total()) return avisar('Añade antes un vídeo o graba tu voz.'); if (!(await ia.estado()).subtitulos) return avisar('Para crear subtítulos hacen falta los modelos de IA.'); pausa(); oyendo = true; bOye.textContent = 'Cancelar'; const v = V(), HZ = 16000;
+    if (oyendo) { oyendo = false; return; } if (!total()) return avisar('Añade antes un vídeo o graba tu voz.'); if (!(await pedirModelo(['subtitulos'], 'crear los subtítulos'))) return; pausa(); oyendo = true; bOye.textContent = 'Cancelar'; const v = V(), HZ = 16000;
     try {
       avisar('Escuchando…', true); const l = (await piezas({ soloVoz: true })).filter((p) => p.buffer), fin = total(); if (!l.length) return avisar('El vídeo no tiene ninguna voz: añade un clip con sonido o graba la tuya.');
       const oc = new OfflineAudioContext(1, Math.ceil(fin * HZ), HZ); conectar(oc, l, 0, 0); const x = (await oc.startRendering()).getChannelData(0), tramos = junta(habla(x, HZ)), frases = []; let t = 0, en = idioma.value; if (!tramos.length) return avisar('No oigo a nadie hablar.');

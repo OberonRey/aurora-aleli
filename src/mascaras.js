@@ -110,11 +110,14 @@ export class Mascaras {
     return (this.bases[k] ??= this.motor.miniatura({ ...AJUSTES, pelicula: 'neutra', giro: g }, lado));
   }
   /** Qué mapas de IA hacen falta para ver estos ajustes. */
-  async faltan(a0) {
-    const a = pideIa(a0), hay = await ia.estado(), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
+  async faltan(a0) { const hay = await ia.estado(); return this.#pide(a0).filter((k) => (k === 'cielo' || hay[k]) && !(k in this.ia)); }
+  /** Modelos que mejorarían lo que se ve y no están instalados. */
+  async ausentes(a) { const hay = await ia.estado(); return this.#pide(a).filter((k) => k !== 'cielo' && !hay[k]); }
+  #pide(a0) {
+    const a = pideIa(a0), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
     const vivas = (a.zonas ?? []).filter((z) => !z.oculta).map((z) => z.tipo), cielo = vivas.includes('cielo');
     const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || a.distancia || a.reluz || a.sujeto;
-    return [hay.objeto && (a0.trazos ?? []).some((t) => t.o && !this.objetos.has(claveClic(t))) && 'objeto', hay.distancia && (a.distancia || a.reluz || cielo) && 'distancia', hay.sujeto && fig && 'sujeto', cielo && 'cielo'].filter((k) => k && !(k in this.ia));
+    return [(a0.trazos ?? []).some((t) => t.o && !this.objetos.has(claveClic(t))) && 'objeto', (a.distancia || a.reluz || cielo) && 'distancia', fig && 'sujeto', cielo && 'cielo'].filter(Boolean);
   }
   /** Si el clic `t` no dio con ningún objeto. */
   fallido(t) { return this.objetos.get(claveClic(t)) === null; }

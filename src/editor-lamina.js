@@ -4,7 +4,7 @@ import { FUENTES } from './capa.js';
 import { moverCorte, nodo } from './rejillas.js';
 import { TEXTO, cajaDe, claro, pintarLamina } from './lamina.js';
 import { yaCargada, yaSilueta } from './fotos.js';
-import * as ia from './ia.js';
+import { pedir } from './modelos.js';
 
 const TINTAS = ['#ffffff', '#141414', '#e8dcc3', '#d9483b', '#e9b44c', '#5a8f7b', '#4b6cb7'];
 const lim = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -86,7 +86,7 @@ export function crearEditor({ que, cambia, pideFoto, avisar, alElegir = () => {}
   const fuente = el('select', { className: 'campo', onchange: () => pon('fuente', fuente.value) }, new Option('Letra del estilo', ''), ...FUENTES.map((f) => new Option(f, f))); fuente.setAttribute('aria-label', 'Tipografía');
   const peso = opciones('Grosor', [[300, 'Fina'], [400, 'Normal'], [700, 'Gruesa']], (v) => pon('peso', v)), al = opciones('Alineación', [['left', 'Izq.'], ['center', 'Centro'], ['right', 'Der.']], (v) => pon('al', v)), color = colores('Color', TINTAS, (v) => pon('color', v)), fondoT = colores('Fondo del texto', ['#ffffff', '#141414', '#e9b44c'], (v) => pon('fondo', T().fondo === v ? '' : v));
   const D = (id, nombre, min, max, ini, k) => { const c = deslizador({ id: `lam-${id}`, nombre, min, max, inicial: ini, paso: 1 }, (v) => { const t = T(); if (t) { k(t, v); pintar(); cambia(false); } }, () => cambia(true)); return c; }, tam = D('tam', 'Tamaño', 2, 40, 9, (t, v) => { t.tam = v; }), ancho = D('ancho', 'Ancho del texto', 15, 100, 86, (t, v) => { t.ancho = v / 100; }), inter = D('inter', 'Interlineado', 80, 180, 112, (t, v) => { t.inter = v / 100; });
-  const casilla = (t, f) => { const i = el('input', { type: 'checkbox', onchange: () => f(i.checked) }); return { caja: el('label', { className: 'casilla' }, i, t), i }; }, detras = casilla('Detrás del sujeto', async (v) => { if (v && !(await ia.estado()).sujeto) { avisar('Para separar al sujeto hacen falta los modelos de IA.'); detras.i.checked = false; return; } if (v) avisar('Separando al sujeto…'); pon('detras', v); });
+  const casilla = (t, f) => { const i = el('input', { type: 'checkbox', onchange: () => f(i.checked) }); return { caja: el('label', { className: 'casilla' }, i, t), i }; }, detras = casilla('Detrás del sujeto', async (v) => { if (v && !(await pedir(['sujeto'], 'poner el texto detrás de la persona'))) { detras.i.checked = false; return; } if (v) avisar('Separando al sujeto…'); pon('detras', v); });
   const bLinea = b('Seguir una línea', () => { if (T().linea) { pon('linea', null); return; } ponModo(modo === 'linea' ? '' : 'linea'); });
   const cTexto = el('div', { className: 'hueco' }, escribir, fuente, tam.caja, peso.caja, al.caja, color.caja, ancho.caja, inter.caja, fondoT.caja, detras.caja, bLinea, b('Quitar texto', () => quitar()));
   const zoom = deslizador({ id: 'lam-zoom', nombre: 'Acercar', min: 100, max: 400, inicial: 100, paso: 1 }, (v) => { const f = fotoDe(sel?.i); if (f) { f.z = v / 100; pintar(); cambia(false); } }, () => cambia(true)), cFoto = el('div', { className: 'hueco' }, zoom.caja, b('Cambiar foto', () => pideFoto(sel.i)), b('Quitar foto', () => quitar()));

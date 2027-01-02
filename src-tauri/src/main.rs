@@ -6,6 +6,7 @@ mod biblioteca;
 mod correccion;
 mod caras;
 mod copias;
+mod descarga;
 mod compartir;
 mod foto;
 mod ia;
@@ -14,6 +15,7 @@ mod meta;
 mod partidas;
 mod oido;
 mod raw;
+mod red;
 mod tif;
 mod unica;
 
@@ -180,6 +182,39 @@ fn ia_mirar(request: Request<'_>, m: State<'_, ia::Ia>) -> Result<Response, Stri
 #[tauri::command(async)]
 fn ia_soltar(cual: String, m: State<'_, ia::Ia>) {
     m.soltar(&cual);
+}
+
+#[tauri::command]
+fn modelos_lista() -> Value {
+    descarga::lista()
+}
+/// Descarga los modelos que la persona ha aceptado. Va avisando con `descarga`.
+#[tauri::command(async)]
+fn modelos_bajar(cuales: Vec<String>, app: tauri::AppHandle, d: State<'_, descarga::Descarga>) -> Result<bool, String> {
+    let mut t = std::time::Instant::now();
+    d.bajar(&cuales, &mut |v, de| if v == de || t.elapsed().as_millis() > 150 {
+        t = std::time::Instant::now();
+        let _ = app.emit("descarga", json!({ "v": v, "de": de }));
+    })
+}
+#[tauri::command]
+fn modelos_cancelar(d: State<'_, descarga::Descarga>) {
+    d.cancelar();
+}
+#[tauri::command(async)]
+fn modelos_quitar(cual: String, m: State<'_, ia::Ia>) -> Result<(), String> {
+    m.soltar(&cual);
+    descarga::quitar(&cual)
+}
+
+// ---- Versión nueva ----
+#[tauri::command(async)]
+fn version_ultima() -> Result<Value, String> {
+    red::version()
+}
+#[tauri::command]
+fn version_pagina() -> Result<(), String> {
+    red::abrir_pagina()
 }
 
 // ---- Biblioteca ----
@@ -496,6 +531,7 @@ fn main() {
         .manage(rutas)
         .manage(ia::Ia::default())
         .manage(Limpieza::default())
+        .manage(descarga::Descarga::default())
         .manage(Biblioteca::nueva(raiz.clone()))
         .manage(Lightroom::default())
         .register_asynchronous_uri_scheme_protocol("foto", move |ctx, pide, responde| {
@@ -549,7 +585,7 @@ fn main() {
             listar_fotos, anadir_carpeta, quitar_carpeta, metadatos, guardar_vista, guardar_referencia, elegir_medios, guardar_grabacion, leer_datos, guardar_datos,
             copias_lista, copia_guardar, copia_recuperar,
             elegir_destino, guardar, elegir_carpeta_destino, guardar_en_carpeta, copiar_fotos, perfil_color,
-            ia_estado, ia_mirar, ia_soltar
+            ia_estado, ia_mirar, ia_soltar, modelos_lista, modelos_bajar, modelos_cancelar, modelos_quitar, version_ultima, version_pagina
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la ventana");

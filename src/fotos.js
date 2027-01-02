@@ -1,6 +1,7 @@
 // Fotos acabadas para componer: la versión revelada, su silueta y, al exportar, una copia más grande.
 import * as nativo from './nativo.js';
 import * as ia from './ia.js';
+import { enMarcha, eventos as modelosIa } from './modelos.js';
 import { enFondo } from './mapas.js';
 import { cerrarTaller, conFoto } from './taller.js';
 import { completar, receta } from './almacen.js';
@@ -30,12 +31,13 @@ export function yaCargada(id, luego) { const p = imagen(id); if (p.lista) return
 export function silueta(id) {
   if (!siluetas.has(id)) {
     const p = (async () => {
-      if (!(await ia.estado()).sujeto) return null; const im = await imagen(id), k = Math.min(1, 1200 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+      if (!(await ia.estado()).sujeto) { sinModelo = true; return null; } const im = await imagen(id), k = Math.min(1, 1200 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k), c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
       const px = g.getImageData(0, 0, w, h), { m } = await enFondo({ w, h, rgba: px.data, sujeto: await ia.sujeto(im) }), o = new ImageData(w, h); for (let i = 0; i < m.length; i++) o.data[i * 4 + 3] = m[i] * 255; g.clearRect(0, 0, w, h); g.putImageData(o, 0, 0); return c;
     })(); siluetas.set(id, p); p.then((b) => { p.lista = b; }, () => siluetas.delete(id)); if (siluetas.size > 110) siluetas.delete(siluetas.keys().next().value);
   }
   return siluetas.get(id);
 }
+let sinModelo = false; modelosIa.addEventListener('cambio', () => { if (!sinModelo || enMarcha()) return; sinModelo = false; siluetas.clear(); });
 export function yaSilueta(id, luego) { const p = silueta(id); if ('lista' in p) return p.lista; p.then(luego, () => {}); return null; }
 const DE_FORMA = ['giro', 'voltear', 'angulo', 'perspV', 'perspH', 'aspecto', 'recorte', 'proporcion', 'lente', 'distorsion', 'aberracion', 'vinLente'];
 /** La foto antes de revelarla: el mismo recorte y la misma lente, sin película, luz ni color. Null si está sin revelar. */

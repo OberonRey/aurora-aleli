@@ -15,7 +15,7 @@ pub fn marca_nueva(id: &str) -> String {
     let h = |mut h: u64| { for b in format!("{id}|{t}|{}", std::process::id()).bytes() { h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3); } h };
     format!("{:016x}{:016x}", h(0xcbf2_9ce4_8422_2325), h(0x9e37_79b9_7f4a_7c15))
 }
-fn libre(p: &Path) -> u64 {
+pub fn libre(p: &Path) -> u64 {
     use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDiskFreeSpaceExW};
     let mut n = 0;
     // SAFETY: `n` vive durante la llamada.

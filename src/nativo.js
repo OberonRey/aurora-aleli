@@ -62,6 +62,10 @@ export const buscarCaras = (gris, ancho, alto) => pide('buscar_caras', gris, { a
 export const iaEstado = () => pide('ia_estado');
 export const iaMirar = (cual, datos, ancho, alto) => pide('ia_mirar', datos, { cual, ancho, alto });
 export const iaObjeto = (x, y, talla) => pide('ia_mirar', NADA, { cual: 'objeto', x, y, talla });
+/** Descarga de modelos de IA y consulta de versión: lo único que usa Internet, y solo con permiso. */
+export const modelos = { lista: () => pide('modelos_lista'), bajar: (cuales) => pide('modelos_bajar', { cuales }), cancelar: () => pide('modelos_cancelar'), quitar: (cual) => pide('modelos_quitar', { cual }) };
+export const alDescargar = (f) => tauri.event.listen('descarga', (e) => f(e.payload));
+export const version = { ultima: () => pide('version_ultima'), pagina: () => pide('version_pagina') };
 export const iaSoltar = (cual) => pide('ia_soltar', { cual });
 
 export const listarFotos = () => pide('listar_fotos');

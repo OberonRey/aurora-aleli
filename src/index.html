@@ -22,6 +22,11 @@
         <svg viewBox="0 0 20 20"><path d="M7.5 4 3.5 8l4 4M4 8h7.5a4.5 4.5 0 0 1 0 9H8"/></svg></button>
       <button class="boton icono" id="rehacer" type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled>
         <svg viewBox="0 0 20 20"><path d="m12.5 4 4 4-4 4M16 8H8.5a4.5 4.5 0 0 0 0 9H12"/></svg></button>
+      <div class="menu">
+        <button class="boton icono" id="historial" type="button" title="Historial de pasos (H)" aria-label="Historial de pasos" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 20 20"><path d="M3.500 10a6.500 6.500 0 1 0 2-4.700L3.500 7.200M3.500 3.500v3.700h3.700M10 6.500V10l2.500 1.700"/></svg></button>
+        <div class="desplegable historial" id="lista-historial" role="dialog" aria-label="Historial de pasos" hidden></div>
+      </div>
     </div>
     <div class="grupo lupa con-foto" role="group" aria-label="Zoom">
       <output id="zoom" title="Zoom actual"></output>

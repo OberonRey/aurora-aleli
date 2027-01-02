@@ -1,5 +1,5 @@
 //! Modelos de IA que se ejecutan en este PC: distancia, sujeto, ruido y objetos. Nada sale de aquí.
-//! Van en la carpeta `modelos`, junto al programa. Si faltan, la interfaz usa sus métodos aproximados.
+//! Van en la carpeta `modelos`, junto al programa. Si faltan, la interfaz ofrece descargarlos (`descarga.rs`).
 use std::{path::PathBuf, sync::{Mutex, OnceLock}};
 
 use crate::raw::Mosaico;
@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use windows::{core::HSTRING, Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH}};
 
 /// Modelos y archivos que necesita cada uno.
-const MODELOS: [(&str, &[&str]); 6] = [
+pub const MODELOS: [(&str, &[&str]); 6] = [
     ("distancia", &["distancia.onnx"]),
     ("sujeto", &["sujeto.onnx"]),
     ("ruido", &["ruido.onnx", "scunet_color_real_psnr.onnx.data"]),
@@ -20,7 +20,7 @@ const MODELOS: [(&str, &[&str]); 6] = [
 /// Lado al que se entrenó el modelo de sujeto.
 pub const LADO_SUJETO: usize = 1024;
 
-fn carpeta() -> PathBuf {
+pub fn carpeta() -> PathBuf {
     if let Some(p) = std::env::var_os("AURORA_MODELOS") {
         return p.into();
     }
@@ -29,8 +29,8 @@ fn carpeta() -> PathBuf {
 /// Qué modelos están instalados.
 pub fn estado() -> serde_json::Value {
     let d = carpeta();
-    let motor = d.join("onnxruntime.dll").is_file() && d.join("DirectML.dll").is_file();
-    MODELOS.iter().map(|(n, a)| (n.to_string(), (motor && a.iter().all(|f| d.join(f).is_file())).into())).collect::<serde_json::Map<_, _>>().into()
+    let motor = crate::descarga::motor_listo(&d);
+    MODELOS.iter().map(|(n, a)| (n.to_string(), (motor && a.iter().all(|f| crate::descarga::listo(&d, f))).into())).collect::<serde_json::Map<_, _>>().into()
 }
 
 static ENTORNO: OnceLock<Result<Environment, String>> = OnceLock::new();

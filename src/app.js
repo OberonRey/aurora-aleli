@@ -8,6 +8,7 @@ import { el } from './controles.js';
 import { cargarMarcas, crearMarcador, marcar, teclaMarca } from './marcas.js';
 import { abrirPreferencias } from './preferencias.js';
 import { crearVuelta } from './vuelta.js';
+import { alArrancar } from './version.js';
 
 const $ = (id) => document.getElementById(id);
 const SALAS = [['biblioteca', 'Biblioteca'], ['revelar', 'Revelar'], ['referencias', 'Referencias'], ['tablero', 'Tablero'], ['crear', 'Crear'], ['video', 'Vídeo'], ['calendario', 'Calendario']];
@@ -106,4 +107,5 @@ try {
   ponerTema((await cargar('preferencias', {})).tema); await cargarMarcas(); await revelar.iniciar(); await ir('revelar');
   nativo.alRecibir(() => vuelta.recoger().catch((e) => avisar(String(e?.message ?? e)))); await vuelta.recoger();
   document.body.dataset.lista = 'si'; const r = sessionStorage.getItem('recuperada'); if (r) { sessionStorage.removeItem('recuperada'); avisar(r); }
+  setTimeout(() => alArrancar(avisar).catch((e) => console.error(e)), 2500);
 } catch (e) { console.error(e); avisar(`Aurora Aleli no pudo arrancar. ${e?.message ?? e}`, true); }

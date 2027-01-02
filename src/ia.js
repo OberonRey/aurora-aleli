@@ -4,6 +4,8 @@ import * as nativo from './nativo.js';
 let hay; const relojes = {};
 /** Qué modelos están instalados: { distancia, sujeto, ruido, raw, objeto, subtitulos }. */
 export const estado = async () => (hay ??= nativo.esPrograma ? await nativo.iaEstado().catch(() => ({})) : {});
+/** Vuelve a mirar qué hay, después de descargar o quitar un modelo. */
+export const refrescar = () => { hay = undefined; return estado(); };
 // Los modelos ocupan mucha memoria gráfica: se sueltan al rato de no usarse.
 const abiertos = new Set();
 /** La limpieza necesita la tarjeta gráfica entera: con otros modelos en la memoria va seis veces más lenta. */

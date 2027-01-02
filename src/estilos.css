@@ -896,3 +896,43 @@ body.con-vuelta:not(.solo) .sala { grid-row: 3; }
 .control-elige .opciones { flex: 1; margin: 0; }
 .control-elige .fichas { display: grid; grid-template-columns: repeat(3, 1fr); }
 .control-elige .campo { flex: 1; min-width: 0; }
+
+/* Historial de pasos */
+.historial { width: 290px; padding: var(--e3); }
+.historial h2 { margin-bottom: var(--e2); font: 600 15px/1.2 var(--rotulo); }
+.pasos { display: grid; max-height: min(52vh, 420px); overflow-y: auto; margin: 0 -4px; }
+.paso { display: flex; align-items: baseline; gap: var(--e2); min-height: 28px; padding: 5px var(--e2); border: 0; border-radius: 3px; background: none; color: var(--texto); font: 13px/18px var(--ui); text-align: left; cursor: pointer; }
+.paso span { flex: 1; min-width: 0; }
+.paso small { display: block; color: var(--suave); font-size: 12px; }
+.paso b { flex: none; max-width: 45%; color: var(--suave); font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
+.paso:hover { background: var(--riel); }
+.paso.despues { opacity: .55; }
+.paso[aria-selected="true"] { background: var(--riel); color: var(--vivo); box-shadow: inset 2px 0 var(--luz); }
+.paso[aria-selected="true"] b, .paso[aria-selected="true"] small { color: var(--vivo); }
+.historial .nota { margin-top: var(--e2); }
+
+/* Modelos de IA y versión nueva */
+.pide-modelo .cuerpo-modelo { display: grid; gap: var(--e3); padding: var(--e5) var(--e5) var(--e2); }
+.pide-modelo ul { margin: 0; padding-left: 18px; }
+.pide-modelo footer { justify-content: flex-end; }
+.tarjetas { position: fixed; z-index: 14; left: var(--e4); bottom: var(--e4); display: grid; gap: var(--e2); width: min(340px, calc(100vw - 32px)); }
+.tarjeta-aviso { position: relative; display: grid; gap: var(--e2); padding: var(--e4); border: 1px solid var(--riel); border-radius: 8px; background: var(--panel); color: var(--texto); box-shadow: 0 12px 32px #0009; }
+.tarjeta-aviso h2 { padding-right: 32px; font: 600 16px/1.3 var(--rotulo); }
+.tarjeta-aviso .cierra { position: absolute; top: 6px; right: 6px; }
+.tarjeta-aviso progress { width: 100%; height: 8px; accent-color: var(--luz); }
+.solo .tarjetas { display: none; }
+.novedades { margin: 0; max-height: 300px; overflow-y: auto; padding: var(--e3); border: 1px solid var(--linea); border-radius: var(--radio); font: 13px/1.5 var(--ui); white-space: pre-wrap; }
+
+/* La barra de Revelar en ventanas pequeñas */
+@media (max-width: 1430px) {
+  .marca { display: none; }
+  #barra-revelar { gap: 6px; }
+  #barra-revelar .lupa output { display: none; }
+}
+@media (max-width: 1280px) {
+  .barra #barra-revelar .boton:not(.icono) { padding-left: 7px; padding-right: 7px; }
+  .barra .salas button { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 1130px) {
+  #barra-revelar #ajustar, #barra-revelar #cien { display: none; }
+}
