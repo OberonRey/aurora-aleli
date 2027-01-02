@@ -390,7 +390,7 @@ async function detectarCaras(callar) {
 }
 /** `solo`: lo pide un efecto, no la persona; en ese caso no repite la pregunta. */
 async function detectarSujeto(solo = false) {
-  const f = archivo; if (!(await modelosIa.pedir(['sujeto'], 'separar a la persona', { insiste: solo !== true })) && nativo.esPrograma) avisar('Sin ese modelo, el recorte es aproximado.'); if (f !== archivo) return;
+  const f = archivo; if (!(await modelosIa.pedir(['sujeto'], 'separar a la persona', { insiste: solo !== true })) && nativo.esPrograma && solo !== true) avisar('Sin ese modelo, el recorte es aproximado.'); if (f !== archivo) return;
   if (!ajustes.caras && nativo.esPrograma) { const c = await mascaras.detectar(ajustes.giro, nativo.buscarCaras).catch(() => []); if (c.length) cambiar({ caras: c }); }
   aplicar({ trazos: [...(ajustes.trazos ?? []).filter((t) => t.z !== 'sujeto'), { z: 'sujeto', auto: 1, g: ajustes.giro }] });
 }
@@ -626,7 +626,12 @@ let relojOferta; function ofrecer() {
   relojOferta = setTimeout(async () => { const l = await mascaras.ausentes(ajustes); if (l.length && visible && !exportando) await modelosIa.pedir(l, l.length > 1 ? 'ver bien este efecto' : PARA[l[0]], { insiste: false }); }, 500);
 }
 const reflejaCapas = () => { if (document.activeElement?.tagName !== 'INPUT' || !capas.caja.contains(document.activeElement)) capas.poner(ajustes); };
-const ocupado = (t) => { const q = $('ocupado'); q.textContent = t; q.hidden = !t; };
+let demora;
+const ocupado = (t) => {
+  const q = $('ocupado'); q.textContent = t; q.hidden = !t; clearTimeout(demora);
+  // Con la tarjeta gráfica llena, los modelos trabajan con el procesador y tardan bastante más.
+  if (t) demora = setTimeout(() => { q.textContent = `${t} Tarda más si otros programas usan la tarjeta gráfica. Puedes seguir editando.`; }, 10000);
+};
 
 // ---- Abrir ----
 let turnoFoto = 0, completa = Promise.resolve();      // termina cuando el RAW ya está a tamaño completo

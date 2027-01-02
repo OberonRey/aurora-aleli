@@ -54,8 +54,20 @@ struct Escena {
     clic: Option<Session>,
 }
 
+#[cfg(test)]
+static FALLA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Megas de la tarjeta gráfica que llega a ocupar cada modelo, medidos, con algo de margen.
+const OCUPA: [u64; 6] = [1500, 4000, 3000, 1000, 2000, 0];
+/// Si el modelo `i` cabe en la tarjeta. Sin dato, se intenta.
+fn cabe(i: usize) -> bool {
+    #[cfg(test)]
+    if std::env::var_os("LLENA").is_some() { return false; }
+    crate::memoria::libre().is_none_or(|m| m >= OCUPA[i])
+}
 fn abrir(i: usize, w: usize, h: usize) -> Result<Session, String> {
-    preparar(MODELOS[i].1[0], w, h, true)
+    // La limpieza con el procesador sería interminable: se intenta siempre con la tarjeta.
+    preparar(MODELOS[i].1[0], w, h, matches!(i, 2 | 3) || cabe(i))
 }
 fn preparar(archivo: &str, w: usize, h: usize, con_gpu: bool) -> Result<Session, String> {
     let (e, ruta) = (entorno()?, carpeta().join(archivo));
@@ -67,7 +79,14 @@ fn preparar(archivo: &str, w: usize, h: usize, con_gpu: bool) -> Result<Session,
             b = b.with_memory_pattern(false).map_err(|e| e.to_string())?.with_parallel_execution(false).map_err(|e| e.to_string())?
                 .with_execution_providers([ep::DirectML::default().with_performance_preference(ep::directml::PerformancePreference::HighPerformance).build().error_on_failure()])
                 .map_err(|e| e.to_string())?;
+            // Estos dos son grandes: de una sola vez ocupan la tarjeta tanto rato que Windows la reinicia si otro programa la usa.
+            // Por tandas tardan lo mismo. Los demás necesitan ir de una vez.
+            if [MODELOS[1].1[0], MODELOS[4].1[0]].contains(&archivo) {
+                b = b.with_config_entry("ep.dml.disable_graph_fusion", "1").map_err(|e| e.to_string())?;
+            }
         }
+        #[cfg(test)]
+        if let Ok(k) = std::env::var("AURORA_DML") { b = b.with_config_entry(k, "1").map_err(|e| e.to_string())?; }
         for (k, v) in [("batch_size", 1), ("batch", 1), ("height", h), ("width", w)] {
             b = b.with_dimension_override(k, v as i64).map_err(|e| e.to_string())?;
         }
@@ -109,10 +128,38 @@ fn entre(v: usize, lado: usize) -> (usize, f32) {
 
 impl Ia {
     /// Ejecuta el modelo `i` con una imagen [1, canales, alto, ancho] y devuelve su única salida.
+    /// Si la tarjeta gráfica se queda sin responder (le pasa con otros programas usándola), lo intenta de nuevo y, si puede, termina con el procesador.
     fn ejecutar(&self, i: usize, w: usize, h: usize, datos: Vec<f32>) -> Result<Vec<f32>, String> {
+        let e = match self.una_vez(i, w, h, &datos) { Ok(y) => return Ok(y), Err(e) => e };
+        eprintln!("{e}");
+        self.despejar();
+        // La limpieza son cientos de trozos: con el procesador tardaría demasiado.
+        if matches!(i, 2 | 3) {
+            return self.una_vez(i, w, h, &datos).map_err(|e| { eprintln!("{e}"); "La tarjeta gráfica no pudo con la limpieza. Cierra otros programas que la usen y repítela.".into() });
+        }
+        *self.0[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(((w, h), preparar(MODELOS[i].1[0], w, h, false)?));
+        let y = self.una_vez(i, w, h, &datos);
+        *self.0[i].lock().unwrap_or_else(|e| e.into_inner()) = None;   // la próxima vez se prueba otra vez con la tarjeta
+        y
+    }
+    /// Si el modelo `i` no cabe en la tarjeta, suelta los demás que no estén trabajando.
+    fn hacer_sitio(&self, i: usize) {
+        if !cabe(i) && self.0.iter().filter_map(|s| s.try_lock().ok()).filter_map(|mut s| s.take()).count() > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    }
+    /// Tras un fallo de la tarjeta gráfica. Windows no la devuelve mientras quede algo abierto en ella.
+    fn despejar(&self) {
+        for s in &self.0 { if let Ok(mut s) = s.try_lock() { *s = None; } }
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+    }
+    fn una_vez(&self, i: usize, w: usize, h: usize, datos: &[f32]) -> Result<Vec<f32>, String> {
+        #[cfg(test)]
+        if FALLA.swap(false, std::sync::atomic::Ordering::SeqCst) { return Err("fallo de prueba".into()); }
         let mut s = self.0[i].lock().unwrap_or_else(|e| e.into_inner());
         if s.as_ref().is_none_or(|x| x.0 != (w, h)) {
             *s = None;
+            self.hacer_sitio(i);
             *s = Some(((w, h), abrir(i, w, h)?));
         }
         let s = &mut s.as_mut().unwrap().1;
@@ -121,7 +168,7 @@ impl Ia {
         let x: DynValue = if media {
             Tensor::from_array((forma, datos.iter().map(|v| f16::from_f32(*v)).collect::<Vec<_>>())).map_err(|e| e.to_string())?.into_dyn()
         } else {
-            Tensor::from_array((forma, datos)).map_err(|e| e.to_string())?.into_dyn()
+            Tensor::from_array((forma, datos.to_vec())).map_err(|e| e.to_string())?.into_dyn()
         };
         let y = s.run(ort::inputs![x]).map_err(|e| format!("La IA no pudo terminar: {e}"))?;
         let y = &y[0];
@@ -171,8 +218,21 @@ impl Ia {
     pub fn escena(&self, rgba: &[u8]) -> Result<Vec<u8>, String> {
         let l = LADO_SUJETO;
         let datos = Self::normal(rgba, l, l)?;
+        if let Err(e) = self.mirar_escena(datos.clone()) {
+            eprintln!("{e}");
+            self.despejar();
+            *self.0[4].lock().unwrap_or_else(|e| e.into_inner()) = Some(((l, l), preparar(MODELOS[4].1[0], l, l, false)?));
+            let r = self.mirar_escena(datos);
+            *self.0[4].lock().unwrap_or_else(|e| e.into_inner()) = None;
+            r?;
+        }
+        Ok(vec![])
+    }
+    fn mirar_escena(&self, datos: Vec<f32>) -> Result<(), String> {
+        let l = LADO_SUJETO;
         let mut s = self.0[4].lock().unwrap_or_else(|e| e.into_inner());
         if s.is_none() {
+            self.hacer_sitio(4);
             *s = Some(((l, l), abrir(4, l, l)?));
         }
         let x = Tensor::from_array(([1usize, 3, l, l], datos)).map_err(|e| e.to_string())?;
@@ -184,7 +244,7 @@ impl Ia {
         let mut e = self.1.lock().unwrap_or_else(|e| e.into_inner());
         let clic = e.take().and_then(|e| e.clic);
         *e = Some(Escena { mapas, clic });
-        Ok(vec![])
+        Ok(())
     }
     /// El objeto que hay en (x, y), de 0 a 1, como máscara de 1024 × 1024. `talla`: 1 la parte más pequeña, 2 la más grande, 0 la más clara.
     pub fn objeto(&self, x: f32, y: f32, talla: u8) -> Result<Vec<u8>, String> {
@@ -363,5 +423,23 @@ mod pruebas {
         assert!(Ia::normal(&[0; 3], 1, 1).is_err());
         assert!(Ia::default().ruido(&[0; 6], 1, 1).is_err());
         assert!(Ia::default().distancia(&[0; 4], 1, 1).is_err());
+    }
+}
+
+#[cfg(test)]
+mod medidas {
+    use super::*;
+    /// Cuánto tarda cada modelo: `cargo test --release -- --ignored mide --nocapture`, con AURORA_MODELOS MIDE=indice,ancho,alto,veces y FALLA=1 para ver el plan B.
+    #[test]
+    #[ignore]
+    fn mide() {
+        let v: Vec<usize> = std::env::var("MIDE").unwrap_or("1,1024,1024,3".into()).split(',').map(|x| x.parse().unwrap()).collect();
+        let m = Ia::default();
+        for _ in 0..v[3] {
+            let t = std::time::Instant::now();
+            if std::env::var_os("FALLA").is_some() { FALLA.store(true, std::sync::atomic::Ordering::SeqCst); }
+            let r = m.ejecutar(v[0], v[1], v[2], vec![0.1; (if v[0] == 3 { 4 } else { 3 }) * v[1] * v[2]]);
+            println!("{:?} {} ms", r.map(|y| y.len()), t.elapsed().as_millis());
+        }
     }
 }

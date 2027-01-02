@@ -1,5 +1,5 @@
 //! Descarga de los modelos de IA, uno a uno y cuando hacen falta. Cada archivo se comprueba antes de usarlo.
-use std::{fs::{self, File, OpenOptions}, io::{Read, Write}, path::Path, sync::{atomic::{AtomicBool, Ordering}, Mutex}};
+use std::{fs::{self, File, OpenOptions}, io::{Read, Seek, SeekFrom, Write}, path::Path, sync::{atomic::{AtomicBool, Ordering}, Mutex}};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -114,12 +114,12 @@ impl Descarga {
         avance(n);
         if n < *bytes {
             let u = red::Url::leer(&format!("{origen}{nombre}")).ok_or("Dirección no válida.")?;
-            let f = std::cell::RefCell::new(OpenOptions::new().create(true).append(true).open(p).map_err(|e| firme(no_escribe(&e)))?);
+            let f = std::cell::RefCell::new(OpenOptions::new().create(true).truncate(false).write(true).open(p).and_then(|mut f| f.seek(SeekFrom::End(0)).map(|_| f)).map_err(|e| firme(no_escribe(&e)))?);
             let (estado, desde) = (std::cell::RefCell::new((suma, n)), n);
             let fin = red::pedir(&u, desde, &mut |c| match c {
                 206 if desde > 0 => Ok(()),
                 // No sabe seguir desde la mitad: se empieza de nuevo.
-                200 => { f.borrow_mut().set_len(0).map_err(|e| no_escribe(&e))?; *estado.borrow_mut() = (Sha256::new(), 0); Ok(()) }
+                200 => { let mut f = f.borrow_mut(); f.set_len(0).and_then(|_| f.rewind()).map_err(|e| firme(no_escribe(&e)))?; *estado.borrow_mut() = (Sha256::new(), 0); Ok(()) }
                 404 => Err(firme("Ese modelo ya no está disponible. Actualiza Aurora Aleli.".into())),
                 c => Err(format!("El servidor respondió con el código {c}. Inténtalo más tarde.")),
             }, &mut |b| {

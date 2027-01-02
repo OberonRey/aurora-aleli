@@ -13,6 +13,9 @@ import { cerrarTaller, conFoto } from '../taller.js';
 import { dialogoIgualar } from '../igualar-fotos.js';
 import { cambios, estrellasDe as valor, marcaDe, marcar as ponerMarca, puntuar, teclaMarca, SI, NO } from '../marcas.js';
 import { comparar } from '../comparar.js';
+import { necesita } from '../mascaras.js';
+import { pedir } from '../modelos.js';
+import { ES_RAW } from '../entrada.js';
 
 const ORDEN = [['reciente', 'Más recientes'], ['antigua', 'Más antiguas'], ['nombre', 'Nombre'], ['estrellas', 'Estrellas'], ['camara', 'Cámara']];
 const MES = new Intl.DateTimeFormat('es', { month: 'long', year: 'numeric' });
@@ -162,6 +165,9 @@ export async function montar(raiz, barra, { avisar, revelarFoto }) {
   const renovar = (id) => { versiones[id] = Date.now(); celdas.get(id)?.remove(); celdas.delete(id); if (puesto.has(id)) ventana(); };
   async function exportarLote() {
     if (ocupada) return avisar('Espera a que termine el trabajo en curso.'); const ids = [...sel], o = opcionesSalida(), F = FORMATOS[o.formato]; let n = 0; const mal = [];
+    // Los modelos que usen estas fotos se piden antes: a mitad del lote ya no habría a quién preguntar.
+    const piden = new Set(); for (const id of ids) { const a = recetas[id] && almacen.completar(recetas[id]); if (!a) continue; necesita(a).forEach((k) => piden.add(k)); if (a.ruidoIA) piden.add(ES_RAW.test(datos.fotos.find((q) => q.id === id)?.nombre ?? '') ? 'raw' : 'ruido'); }
+    if (piden.size && !(await pedir([...piden], 'exportar estas fotos como las revelaste'))) avisar('Sin esos modelos, algunas fotos saldrán algo distintas.');
     try {
       const c = await nativo.elegirCarpetaDestino(); if (!c) return; ocupada = true; await menuSalida.poner();
       for (const id of ids) {

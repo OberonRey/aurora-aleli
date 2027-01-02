@@ -11,6 +11,7 @@ mod compartir;
 mod foto;
 mod ia;
 mod lightroom;
+mod memoria;
 mod meta;
 mod partidas;
 mod oido;

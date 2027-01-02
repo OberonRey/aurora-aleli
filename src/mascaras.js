@@ -101,6 +101,15 @@ function desgirar(c, W, H, img, g) {
 /** Cada clic sobre un objeto se guarda como su punto: la forma se vuelve a calcular al abrir la foto. */
 const claveClic = (t) => t.o.join();
 
+/** Mapas que hacen falta para ver estos ajustes. `nuevo(t)` dice si el clic `t` está sin resolver. */
+function mapasDe(a, nuevo = () => true) {
+  const p = pideIa(a), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto), vivas = (a.zonas ?? []).filter((z) => !z.oculta).map((z) => z.tipo), cielo = vivas.includes('cielo');
+  const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || p.distancia || p.reluz || p.sujeto;
+  return [(a.trazos ?? []).some((t) => t.o && nuevo(t)) && 'objeto', (p.distancia || p.reluz || cielo) && 'distancia', fig && 'sujeto', cielo && 'cielo'].filter(Boolean);
+}
+/** Modelos de IA que usan estos ajustes. El cielo se busca sin modelo propio. */
+export const necesita = (a) => mapasDe(a).filter((k) => k !== 'cielo');
+
 export class Mascaras {
   constructor(motor) { this.motor = motor; this.olvidar(); }
   olvidar() { this.clave = {}; this.bases = {}; this.lienzos = {}; this.ia = {}; this.objetos = new Map(); this.mapa = this.figura = this.fina = this.cielo = null; this.pintadas = new Map(); for (const i of [0, 1]) if (this.motor.zonas?.pintado[i]) this.motor.ponerPintado(i); if (this.motor.mascaras?.distancia) this.motor.ponerDistancia(); }
@@ -110,15 +119,9 @@ export class Mascaras {
     return (this.bases[k] ??= this.motor.miniatura({ ...AJUSTES, pelicula: 'neutra', giro: g }, lado));
   }
   /** Qué mapas de IA hacen falta para ver estos ajustes. */
-  async faltan(a0) { const hay = await ia.estado(); return this.#pide(a0).filter((k) => (k === 'cielo' || hay[k]) && !(k in this.ia)); }
+  async faltan(a) { const hay = await ia.estado(); return mapasDe(a, (t) => !this.objetos.has(claveClic(t))).filter((k) => (k === 'cielo' || hay[k]) && !(k in this.ia)); }
   /** Modelos que mejorarían lo que se ve y no están instalados. */
-  async ausentes(a) { const hay = await ia.estado(); return this.#pide(a).filter((k) => k !== 'cielo' && !hay[k]); }
-  #pide(a0) {
-    const a = pideIa(a0), auto = (a.trazos ?? []).some((t) => t.z === 'sujeto' && t.auto);
-    const vivas = (a.zonas ?? []).filter((z) => !z.oculta).map((z) => z.tipo), cielo = vivas.includes('cielo');
-    const fig = auto || vivas.includes('sujeto') || vivas.includes('fondo') || a.distancia || a.reluz || a.sujeto;
-    return [(a0.trazos ?? []).some((t) => t.o && !this.objetos.has(claveClic(t))) && 'objeto', (a.distancia || a.reluz || cielo) && 'distancia', fig && 'sujeto', cielo && 'cielo'].filter(Boolean);
-  }
+  async ausentes(a) { const hay = await ia.estado(); return necesita(a).filter((k) => !hay[k]); }
   /** Si el clic `t` no dio con ningún objeto. */
   fallido(t) { return this.objetos.get(claveClic(t)) === null; }
   /** Calcula los mapas que falten. Devuelve si ha cambiado algo. */
