@@ -94,7 +94,8 @@ uniform float u_contraste;  // exponente
 uniform bool u_camara;      // deshace la curva de cámara en vez de la reversible
 
 vec3 curvaInversa(vec3 y) {
-  if (u_camara) { y *= 0.9; return GRIS * pow(y / (1.0 - y) / (0.162 / 0.838), vec3(1.0 / 1.7)); }
+  // Una capa puede dar más luz que el blanco: de ahí en adelante crece en proporción, porque la curva no llega.
+  if (u_camara) { vec3 c = 0.9 * min(y, 1.0); return GRIS * pow(c / (1.0 - c) / (0.162 / 0.838), vec3(1.0 / 1.7)) * max(y, 1.0); }
   return 0.5 * W2 * (y - 1.0 + sqrt((1.0 - y) * (1.0 - y) + 4.0 * y / W2));
 }
 vec3 curva(vec3 x) {
@@ -337,7 +338,7 @@ vec3 tabla(highp sampler3D t, vec3 c) {
   return textureLod(t, (clamp(c, 0.0, 1.0) * (n - 1.0) + 0.5) / n, 0.0).rgb;
 }
 vec3 peliculaDatos(vec3 x, vec2 px) {
-  vec3 luz = x;
+  vec3 luz = max(x, 0.0);
   if (!u_conPapel) luz *= exp2(u_ajuste);
   vec3 d = tabla(u_tA, (log2(luz / GRIS + 0.001953125) - u_rLuz.x) / (u_rLuz.y - u_rLuz.x));
   vec3 rel = clamp((d - u_dMin) / (u_dMax - u_dMin), 0.0, 1.0);

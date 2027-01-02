@@ -28,3 +28,13 @@ test('la pausa y la opacidad cero apagan, y la clave cambia con lo de cada capa'
   const a = { ...C.anadir(foto), vidrio: 'cristal', fuga: 10 }, k = C.pila(a)[1].clave; assert.notEqual(k, C.pila({ ...a, fuga: 11 })[1].clave); assert.equal(C.pila(a)[0].clave, C.pila({ ...a, fuga: 11 })[0].clave);
   assert.equal(C.pila(C.retocar(a, 1, { op: 0 })).length, 1); assert.equal(C.pila({ ...a, pausa: ['vidrio', 'fuga'] }).length, 1); assert.equal(C.pila(C.retocar(C.anadir(foto), 1, { modo: 'multiplicar' })).length, 2);
 });
+
+test('la película aguanta una capa más luminosa que el blanco', async () => {
+  const { readFileSync } = await import('node:fs');
+  const t = readFileSync(new URL('../src/motor/shaders.js', import.meta.url), 'utf8'), linea = t.match(/if \(u_camara\) \{ (vec3 c = .*?) return (.*?); \}/);
+  assert.ok(linea, 'la curva inversa de cámara cambió de forma: revisa que siga acotada');
+  const js = (s) => s.replace(/vec3 c/, 'const c').replace(/vec3\(([^()]*)\)/g, '($1)').replace(/\b(min|max|pow)\(/g, 'Math.$1(');
+  const f = new Function('y', 'GRIS', `${js(linea[1])} return ${js(linea[2])};`);
+  let antes = -1; for (let y = 0; y <= 40; y += 0.01) { const x = f(y, 0.18); assert.ok(Number.isFinite(x) && x >= antes, `y=${y} da ${x}`); antes = x; }
+  assert.ok(Math.abs(f(0.5, 0.18) - 0.18 * (0.45 / 0.55 / (0.162 / 0.838)) ** (1 / 1.7)) < 1e-9);
+});

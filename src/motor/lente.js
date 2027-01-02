@@ -267,7 +267,7 @@ void main() {
     float c = dot(n, v), luz = pow(max((c + 0.18) / 1.18, 0.0), 1.25), cae = 1.0 / (1.0 + pow(R / u_sitio[i].w, 2.0) * 2.5);
     float brillo = pow(max(dot(n, normalize(v + vec3(0.0, 0.0, 1.0))), 0.0), 28.0) * 0.16 * fig;      // el lustre de la piel y la ropa
     float tras = smoothstep(0.0, 0.25, p.z - u_sitio[i].z);                                           // detrás de la figura: perfila su borde
-    float filo = pow(1.0 - n.z, 1.6) * smoothstep(0.0, 0.7, dot(n.xy, v.xy) / max(length(v.xy), 1e-3)) * fig;
+    float filo = pow(max(1.0 - n.z, 0.0), 1.6) * smoothstep(0.0, 0.7, dot(n.xy, v.xy) / max(length(v.xy), 1e-3)) * fig;
     luz = luz * (1.0 + 1.4 * tras) + brillo + 2.6 * tras * filo;
     suma += u_color[i].rgb * u_color[i].a * luz * cae * mix(1.0, libre[i], u_dureza[i]) * alza;
   }
