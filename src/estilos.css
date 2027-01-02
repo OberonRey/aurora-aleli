@@ -936,3 +936,7 @@ body.con-vuelta:not(.solo) .sala { grid-row: 3; }
 @media (max-width: 1130px) {
   #barra-revelar #ajustar, #barra-revelar #cien { display: none; }
 }
+.modos-luz { display: grid; gap: 4px; margin-bottom: 12px; }
+.modos-luz h4 { margin: 6px 0 0; color: var(--suave); font: 600 12px/1.5 var(--rotulo); }
+.modos-luz .fichas { display: grid; grid-template-columns: repeat(3, 1fr); }
+.modos-luz .opcion { min-width: 0; padding-inline: 4px; }

@@ -88,6 +88,9 @@ const VELO = { otras: [1.18, 0.86, 1.22], trigo: [1.32, 0.86, 0.92], siena: [1.3
 const copias = new Map();
 function compensada(peli, ev, p) { if (!ev || peli.neutra) return 0; const k = `${peli.id} ${p.conPapel ?? ''} ${ev}`; if (!copias.has(k)) { if (copias.size > 400) copias.clear(); copias.set(k, compensar(p, ev, !!peli.datos)); } return copias.get(k); }
 
+/** Ambiente de una luz: cantidad, exposición, compresión de las luces y desaturación. Las recetas de antes no lo llevan. */
+const horaLuz = (q) => { const m = q?.am; return m ? [(m.f ?? 100) / 100, 2 ** (m.e ?? 0) * ((q.cuarto?.f ?? 100) / 100), (m.h ?? 0) / 100, (m.d ?? 0) / 100] : [-1, 1, 0, 0]; };
+
 export class Motor {
   constructor(lienzo) {
     this.lienzo = lienzo;
@@ -428,8 +431,7 @@ export class Motor {
     gl.useProgram(prog); this.#comunes(u, a);
     gl.uniform2f(u.u_desp, desp[0], desp[1]); gl.uniform2f(u.u_origen, origen[0], origen[1]); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_alto, alto);
     this.#textura(13, hay ? this.destinos.lente.tex : this.vacia, u.u_capaLente);
-    this.#textura(14, a.reluz ? this.destinos.reluz.tex : this.vacia, u.u_reluz);
-    gl.uniform1i(u.u_conReluz, a.reluz ? 1 : 0);
+    this.#conReluz(u, a);
     gl.uniform4f(u.u_lenteFx, hay ? 1 : 0, lado / LADO_LENTE, ojo ? 0.15 + (a.fuerzaOjo / 100) * 1.15 : 0, a.ojoRedondo ? 1 : 0);
     gl.uniform4f(u.u_vidrio, tipo, lado * (tipo === 1 ? 0.006 + 0.075 * (a.anchoVidrio / 100) ** 1.5 : 0.004 + 0.03 * (a.anchoVidrio / 100)), a.fuerzaVidrio / 100, (a.giroVidrio * Math.PI) / 180);
     const [vx, vy] = a.centroVidrio ?? [0.5, 0.5];
@@ -573,13 +575,23 @@ export class Motor {
   }
   #geometria(a) { return [a.giro, a.voltear, a.angulo, a.perspV, a.perspH, a.aspecto, a.recorte, a.lente, a.distorsion, a.aberracion, a.vinLente]; }
 
+  /** Textura de luces y ambiente para los sombreadores que la leen. */
+  #conReluz(u, a) {
+    const { gl } = this, m = a.reluz?.am, c = (x, k = 1) => this.#colorLuz(x ?? '#ffffff').map((v) => v * k), q = a.reluz?.cuarto;
+    this.#textura(14, a.reluz ? this.destinos.reluz.tex : this.vacia, u.u_reluz); gl.uniform1i(u.u_conReluz, a.reluz ? 1 : 0);
+    gl.uniform4f(u.u_hora, ...horaLuz(a.reluz)); if (!m) return;
+    gl.uniform1f(u.u_horaLod, Math.max(0, Math.log2((this.foto.ancho ?? this.foto.w) / this.foto.w * Math.max(this.foto.w, this.foto.h) / 40)));
+    const tinte = c(q?.c); gl.uniform3fv(u.u_horaSombra, c(m.s).map((v, i) => v * tinte[i])); gl.uniform3fv(u.u_horaLuz, c(m.l).map((v, i) => v * tinte[i]));
+  }
+  #colorLuz(c) { const v = linealDe(c), y = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], t = v.map((x) => (x * 0.85 + y * 0.15) / Math.max(y, 0.12)), S = A_TRABAJO.srgb; return [0, 3, 6].map((i) => S[i] * t[0] + S[i + 1] * t[1] + S[i + 2] * t[2]); }
+
   /** Luces añadidas: cuánto multiplica cada punto del archivo la luz que ya tenía. */
   #luces(a) {
     const { gl, foto } = this, q = a.reluz; if (!q) { this.claveReluz = ''; return; }
     const clave = JSON.stringify([q, this.versionFoto]); if (clave === this.claveReluz) return;
     this.claveReluz = clave; this.#compilarLentes();
     const L = Math.max(foto.w, foto.h), P = this.pLente, M = this.mascaras, real = (foto.ancho ?? foto.w) / foto.w, mide = (lado) => { const k = Math.min(1, lado / L); return [Math.round(foto.w * k), Math.round(foto.h * k)]; };
-    const col = (c) => { const v = linealDe(c), y = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2], t = v.map((x) => (x * 0.85 + y * 0.15) / Math.max(y, 0.12)), S = A_TRABAJO.srgb; return [0, 3, 6].map((i) => S[i] * t[0] + S[i + 1] * t[1] + S[i + 2] * t[2]); };
+    const col = (c) => this.#colorLuz(c), doble = !!q.am;
     const E = M.encuadre, l = (q.luces ?? []).filter((x) => !x.apagada).slice(0, 4).map((x) => { const [X, Y] = E ? E.punto(x.x, x.y) : [x.x, x.y], t = ((x.ang ?? 0) * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), g = E?.gira ?? [1, 0, 0, 1]; return { ...x, x: X, y: Y, dir: [g[0] * c + g[2] * s, g[1] * c + g[3] * s] }; });
     const pasa = ({ prog, u }, nombre, w, h, F, mas) => {
       gl.useProgram(prog); this.#textura(0, foto.tex, u.u_foto); this.#textura(1, M.distancia?.tex ?? this.vacia, u.u_distancia); this.#textura(12, M.sujeto?.tex ?? this.vacia, u.u_mascara);
@@ -590,7 +602,7 @@ export class Motor {
         gl.uniform4fv(u['u_barra[0]'], l.flatMap((x) => [x.barra ? 1 : 0, ...x.dir, ((x.largo ?? 40) / 100) * 0.6]));
         gl.uniform1fv(u['u_dureza[0]'], l.map((x) => (x.s ?? 50) / 100));
       }
-      mas?.(u); const d = this.#destino(nombre, w, h, F); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
+      mas?.(u); const d = this.#destino(nombre, w, nombre === 'reluz' && doble ? h * 2 : h, F); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d;
     };
     const [w, h] = mide(1920), [w2, h2] = mide(720), lod = (lado) => Math.max(0, Math.log2((real * L) / lado));
     if (this.claveRelieve !== this.versionFoto || !this.destinos.relieve) { this.claveRelieve = this.versionFoto; pasa(P.relieve, 'relieve', w, h, gl.RGBA16F, (u) => { this.#textura(2, M.forma?.tex ?? this.vacia, u.u_forma); gl.uniform1i(u.u_hayMapa, M.distancia ? 1 : 0); gl.uniform1i(u.u_hayForma, M.forma ? 1 : 0); gl.uniform1f(u.u_lod, lod(1920)); gl.uniformMatrix2fv(u.u_gira, false, E?.gira ?? [1, 0, 0, 1]); }); }
@@ -599,6 +611,7 @@ export class Motor {
       this.#textura(3, relieve.tex, u.u_relieve); this.#textura(4, sombra?.tex ?? this.vacia, u.u_sombra); gl.uniform2f(u.u_pixelSombra, 1 / w2, 1 / h2);
       gl.uniform1f(u.u_lodLuz, lod(30)); gl.uniform1f(u.u_lodPunto, lod(1920)); gl.uniform1f(u.u_escala, foto.lineal ? foto.base : 1);
       gl.uniform4f(u.u_cuarto, ...col(q.cuarto?.c ?? '#ffffff'), 0.03 + 0.97 * ((q.cuarto?.f ?? 100) / 100)); gl.uniform4f(u.u_fondo, ...col(q.fondo?.c ?? '#ffffff'), ((q.fondo?.f ?? 0) / 100) ** 1.3 * 2);
+      gl.uniform1f(u.u_mitad, doble ? h : 0); gl.uniform4f(u.u_hora, ...horaLuz(q)); gl.uniform4f(u.u_puntos, ...col(q.am?.pc ?? '#ffb46a'), ((q.am?.p ?? 0) / 100) * 1.6); if (l.length) gl.uniform1fv(u['u_velo[0]'], l.map((x) => ((x.v ?? 0) / 100) ** 1.5 * 0.9 * ((x.f ?? 45) / 60)));
     });
   }
   #compilarLentes() {
@@ -618,7 +631,7 @@ export class Motor {
     const forma = (u) => { gl.uniform1i(u.u_tipoLente, tipo); gl.uniform1i(u.u_forma, FORMAS.indexOf(a.formaLente)); gl.uniform2f(u.u_centro, cx, cy); gl.uniform1f(u.u_aspecto, asp); };
     const pasa = (p, d, entra, mas) => { const { prog, u } = p; gl.useProgram(prog); gl.uniform2f(u.u_pixel, 1 / d.w, 1 / d.h); gl.uniform1f(u.u_radio, radio); if (entra) this.#textura(1, entra.tex, u.u_entra); mas?.(u); this.#hacia(d); gl.drawArrays(gl.TRIANGLES, 0, 3); return d; };
     const foco = this.#destino('lente-foco', w, h, F), puntos = this.#mips('lente-puntos', w, h);
-    gl.useProgram(P.foco.prog); this.#comunes(P.foco.u, a); this.#textura(14, a.reluz ? this.destinos.reluz.tex : this.vacia, P.foco.u.u_reluz); gl.uniform1i(P.foco.u.u_conReluz, a.reluz ? 1 : 0);
+    gl.useProgram(P.foco.prog); this.#comunes(P.foco.u, a); this.#conReluz(P.foco.u, a);
     { const { u } = P.foco; this.#textura(1, this.mascaras.distancia?.tex ?? this.vacia, u.u_distancia); gl.uniform1f(u.u_paso, paso); gl.uniform1f(u.u_radio, radio); forma(u);
       gl.uniform4f(u.u_foco, a.foco ?? this.focoAuto ?? 1, (a.margenFoco / 100) * 0.6, this.mascaras.distancia ? 1 : 0, a.foco == null ? 1 : 0);
       gl.uniform4f(u.u_zonaLente, cx, cy, tipo === 6 ? (a.anchoMaqueta / 100) * 1.0 : (a.radioPetalo / 100) * 0.9, (a.giroMaqueta * Math.PI) / 180); }

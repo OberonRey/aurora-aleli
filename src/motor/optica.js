@@ -7,9 +7,27 @@ export const NITIDA = `
 uniform sampler2D u_capaLente;   // foto desenfocada; en alfa, el radio del desenfoque
 uniform sampler2D u_reluz;       // luces añadidas: cuánto multiplica cada punto
 uniform bool u_conReluz;
+uniform vec4 u_hora;             // cantidad de ambiente, exposición, compresión de las luces, desaturación; x < 0: sin ambiente
+uniform float u_horaLod;         // nivel de la foto donde se lee la luz de alrededor
+uniform vec3 u_horaSombra, u_horaLuz;      // color de las zonas en sombra y de las que recibían el sol
+// Otra hora del día. Se calcula en cada punto de la foto, a tamaño real: así no asoman bordes claros junto al pelo.
+vec3 otraHora(vec3 x, float e) {
+  float y = max(dot(x, vec3(0.26, 0.68, 0.06)), 1e-5), t = y / (y + 0.5);
+  float k = u_hora.y / (1.0 + 6.0 * u_hora.z * max(0.5 * (y + e) - 0.10, 0.0)) * mix(1.0, y / (y + 0.045), min(u_hora.z * 1.3, 1.0));      // se mira también el entorno: así las manchas de sol no se quedan en gris
+  vec3 c = mix(x, vec3(y), u_hora.w) * mix(u_horaSombra, u_horaLuz, smoothstep(0.06, 0.86, t)) * k;
+  return mix(x, c, u_hora.x);
+}
+vec3 reluzar(vec3 x, vec2 s) {
+  if (u_hora.x < 0.0) return x * texture(u_reluz, s).rgb;
+  // La textura lleva dos mitades: lo que suman las lámparas y el resplandor que dejan en el aire.
+  float m = 0.5 / float(textureSize(u_reluz, 0).y), v = clamp(s.y * 0.5, m, 0.5 - m);
+  float y = dot(x, vec3(0.26, 0.68, 0.06)); vec3 pinta = x / (1.0 + 1.6 * u_hora.z * u_hora.x * y);      // lo que estaba al sol no puede brillar más que lo demás bajo una lámpara
+  float e = dot(aEscena(textureLod(u_foto, s, u_horaLod).rgb), vec3(0.26, 0.68, 0.06));
+  return otraHora(x, e) + pinta * texture(u_reluz, vec2(s.x, v)).rgb + texture(u_reluz, vec2(s.x, v + 0.5)).rgb;
+}
 vec3 nitida(vec2 px, float paso) {
   vec3 x = aEscena(leer(px, paso)) * g_luz;
-  return u_conReluz ? x * texture(u_reluz, g_sitio / u_tamF).rgb : x;
+  return u_conReluz ? reluzar(x, g_sitio / u_tamF) : x;
 }
 // Lectura rápida para promediar o desviar: sin el arreglo fino de bordes de color.
 vec3 suave(vec2 px, float paso) {
@@ -18,7 +36,7 @@ vec3 suave(vec2 px, float paso) {
   float lod = max(0.0, log2(paso * finura()) - 1.0); vec2 a = paso * vec2(0.125, 0.375) / u_tamF, b = paso * vec2(0.375, -0.125) / u_tamF;
   vec4 m = 0.25 * (textureLod(u_foto, s + a, lod) + textureLod(u_foto, s - a, lod) + textureLod(u_foto, s + b, lod) + textureLod(u_foto, s - b, lod));
   vec3 x = aEscena(m.rgb) * v; g_det = m.a;
-  return u_conReluz ? x * texture(u_reluz, s).rgb : x;
+  return u_conReluz ? reluzar(x, s) : x;
 }
 vec2 girar(vec2 v, float t) { float c = cos(t), s = sin(t); return vec2(c * v.x + s * v.y, c * v.y - s * v.x); }
 `;

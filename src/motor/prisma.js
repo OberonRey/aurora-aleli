@@ -51,7 +51,7 @@ vec3 una(vec2 px, float paso) {
 #if LENTE == 0
   px = clamp(px, vec2(0.5), u_tam - 0.5); vec2 s = enArchivo(px); float v = 1.0;
   if (u_lente) { vec2 c = (s - 0.5) * u_tamF; float q = dot(c, c) * u_radios.y * u_radios.y; v = 1.0 / max(1.0 + q * (u_vin.x + q * (u_vin.y + q * u_vin.z)), 0.1); }
-  vec4 m = textureLod(u_foto, s, max(0.0, log2(paso * finura()))); g_det = m.a; vec3 x = aEscena(m.rgb) * v; return u_conReluz ? x * texture(u_reluz, s).rgb : x;
+  vec4 m = textureLod(u_foto, s, max(0.0, log2(paso * finura()))); g_det = m.a; vec3 x = aEscena(m.rgb) * v; return u_conReluz ? reluzar(x, s) : x;
 #else
   return desviada(px, paso);
 #endif

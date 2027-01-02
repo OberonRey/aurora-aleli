@@ -1,4 +1,5 @@
 // Sala de revelado: la foto, su panel y las herramientas que se usan encima de ella.
+import { colocar, vieneDeLaDerecha } from './luces.js';
 import { Motor, AJUSTES, EFECTOS, cargarPeliculas, filtroDe, preparada } from './motor/motor.js';
 import { PELICULAS, porId } from './motor/peliculas.js';
 import { codificar, decodificar, aEscena, deCamara, revelar, revelarDatos } from './motor/curva.js';
@@ -416,6 +417,22 @@ function ctxEfectos() {
       const f = mascaras.figura, m = motor.salida({ ...ajustes, marco: '' }); if (!f || !motor.foto) return null; const b = mascaras.base(0); let x = 0, y = 0, s = 0; const alto = f.findIndex((q) => q > 0.6), y0 = Math.floor(alto / b.width), tope = y0 + b.height * 0.28;      // la cabeza, no el centro del cuerpo
       for (let i = 0; i < Math.min(f.length, tope * b.width); i += 3) if (f[i] > 0.5) { x += i % b.width; y += Math.floor(i / b.width); s++; } if (s < 30) return null;
       const [u, v] = aPantalla({ ...ajustes, marco: '' }, { ...m, x: 0, y: 0 }, x / s / b.width, y / s / b.height), l = (q) => +Math.min(0.95, Math.max(0.05, q)).toFixed(4); return [l((u + origen[0]) / vista.zoom / m.w), l((v + origen[1]) / vista.zoom / m.h)];
+    },
+    /** Un ambiente de luz colocado en esta foto: sigue a la cara, entra por donde ya entraba la luz y se guarda en coordenadas del archivo. */
+    colocarLuces(r) {
+      const { w, h } = motor.foto, a = { ...ajustes, marco: '' }, m = motor.salida(a), e = encuadre(a, w, h), L = lente(perfil, a, w, h), f = mascaras.figura, b = mascaras.base(0), centro = this.centroSujeto?.() ?? undefined, [cx, cy] = centro ?? [0.5, 0.3];
+      const sitio = (u, v) => aFuente(e, L, w, h, u * m.w, v * m.h), en = (u, v) => { const [x, y] = sitio(u, v), c = (q, n) => Math.min(n - 1, Math.max(0, Math.round(q * (n - 1)))); return c(y, b.height) * b.width + c(x, b.width); };
+      const im = { width: 96, height: 64, data: new Uint8ClampedArray(96 * 64 * 4) }; for (let i = 0; i < 96 * 64; i++) { const k = en((i % 96) / 95, Math.floor(i / 96) / 63) * 4; for (let q = 0; q < 3; q++) im.data[i * 4 + q] = b.data[k + q]; }      // la foto sin efectos
+      const cara = (u, v) => { if (!f || Math.abs(v - cy) > 0.16 || Math.abs(u - cx) > 0.16) return 0.15; return f[en(u, v)] > 0.5 ? 1 : 0.15; };
+      const q = colocar(r, { centro, derecha: vieneDeLaDerecha(im, cara, cx) }), lim = (v) => +Math.min(1.25, Math.max(-0.25, v)).toFixed(4);
+      for (const l of q.luces) { const [x, y] = sitio(l.x, l.y); l.x = lim(x); l.y = lim(y); if (l.barra && ajustes.giro) l.ang = ((((l.ang ?? 0) - ajustes.giro * 90 + 90) % 180) + 180) % 180 - 90; }
+      return q;
+    },
+    /** Si no se conocía la figura, espera a que la IA la encuentre. Devuelve si acaba de llegar. */
+    async esperarFigura() {
+      const f = archivo; if (mascaras.figura || !modelos.sujeto) return false; prepararIa();
+      for (const t = Date.now(); f === archivo && !mascaras.figura && Date.now() - t < 25000;) await new Promise((r) => setTimeout(r, 120));
+      return f === archivo && !!mascaras.figura;
     },
     encuadreAncho() {
       const { w, h } = motor.foto, [W, H] = orientada(ajustes, w, h), P = 2.39, c = this.centroSujeto?.() ?? [0.5, 0.5], r0 = ajustes.recorte ?? [0, 0, 1, 1]; cambiar({ proporcion: '2.39:1' }); ajustes = recorteDe(ajustes, w, h, P);

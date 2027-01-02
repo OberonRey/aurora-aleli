@@ -247,6 +247,9 @@ export const L_RELUZ = `${LUZ_COMUN}
 uniform float u_lodLuz, u_lodPunto, u_escala;
 uniform vec4 u_cuarto, u_fondo;    // color y cantidad
 uniform vec2 u_pixelSombra;
+uniform vec4 u_hora, u_puntos;    // como en NITIDA; puntos de luz del fondo, con su color
+uniform float u_velo[4];          // resplandor de cada lámpara en el aire
+uniform float u_mitad;            // filas de la primera mitad; 0: una sola
 out vec4 sale;
 const vec3 LUMA = vec3(0.26, 0.68, 0.06);
 vec4 sombras(vec2 uv, float d) {
@@ -254,13 +257,29 @@ vec4 sombras(vec2 uv, float d) {
   for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) { vec2 o = vec2(x, y), u = uv + o * 1.35 * u_pixelSombra; float e = texture(u_relieve, u).a - d, k = exp(-dot(o, o) * 0.10 - e * e * 500.0) + 1e-5; s += k * texture(u_sombra, u); w += k; }
   return s / w;
 }
+// Resplandor en el aire: nace en la lámpara, se nota más en lo lejano y la figura que está delante lo tapa en parte.
+vec3 velo(vec2 uv) {
+  float d = texture(u_relieve, uv).a, fig = texture(u_mascara, uv).r; vec3 s = vec3(0.0);
+  for (int i = 0; i < u_n; i++) {
+    if (u_velo[i] <= 0.0) continue;
+    float R = length(uv * u_medida - lampara(i, vec3(uv * u_medida, 0.0)).xy), a = 0.10 + u_sitio[i].w * 0.55;
+    float g = 0.6 * exp(-R * R / (a * a * 0.45)) + 0.4 / (1.0 + pow(R / (a * 0.5), 2.6));
+    float delante = smoothstep(0.55, 0.15, u_sitio[i].z / 1.1);      // solo una luz que está detrás queda tapada
+    s += u_color[i].rgb * g * u_velo[i] * (0.45 + 0.55 * smoothstep(0.9, 0.15, d)) * (1.0 - 0.62 * fig * delante);
+  }
+  return s;
+}
 void main() {
-  vec2 uv = gl_FragCoord.xy * u_pixel; vec4 r = texture(u_relieve, uv); vec3 n = r.xyz; float d = r.a; vec3 p = vec3(uv * u_medida, d * HONDO);
+  vec2 uv = gl_FragCoord.xy * u_pixel;
+  if (u_mitad > 0.0 && gl_FragCoord.y > u_mitad) { sale = vec4(velo(vec2(uv.x, (gl_FragCoord.y - u_mitad) * u_pixel.y)), 1.0); return; }
+  vec4 r = texture(u_relieve, uv); vec3 n = r.xyz; float d = r.a; vec3 p = vec3(uv * u_medida, d * HONDO);
   // La luz que ya recibía la zona: una lámpara se nota más donde había poca.
-  float e = dot(textureLod(u_foto, uv, u_lodLuz).rgb * u_escala, LUMA), alza = pow(clamp(0.18 / (e + 0.02), 0.3, 4.0), 0.45);
+  float e = dot(textureLod(u_foto, uv, u_lodLuz).rgb * u_escala, LUMA), alza = u_mitad > 0.0 ? pow(clamp(0.18 / (e + 0.02), 0.3, 6.0), 0.8) : pow(clamp(0.18 / (e + 0.02), 0.3, 4.0), 0.45);
   float y = max(dot(textureLod(u_foto, uv, u_lodPunto).rgb * u_escala, LUMA), 1e-4);
   float fig = texture(u_mascara, uv).r, atras = (1.0 - fig) * smoothstep(0.85, 0.35, d);
-  vec3 x = u_cuarto.rgb * u_cuarto.a, suma = u_fondo.rgb * u_fondo.a * atras * alza;
+  vec3 x = u_cuarto.rgb * u_cuarto.a;
+  if (u_mitad > 0.0) x = vec3(mix(1.0, u_hora.y / (1.0 + 6.0 * u_hora.z * max(0.5 * (y + e) - 0.10, 0.0)), u_hora.x));      // el ambiente nuevo lo pone el sombreador de la foto
+  vec3 suma = u_fondo.rgb * u_fondo.a * atras * alza;
   vec4 libre = u_n > 0 ? sombras(uv, d) : vec4(1.0);
   for (int i = 0; i < u_n; i++) {
     vec3 v = lampara(i, p) - p; float R = length(v * vec3(1.0, 1.0, 1.25)); v /= max(length(v), 1e-3);
@@ -268,11 +287,18 @@ void main() {
     float brillo = pow(max(dot(n, normalize(v + vec3(0.0, 0.0, 1.0))), 0.0), 28.0) * 0.16 * fig;      // el lustre de la piel y la ropa
     float tras = smoothstep(0.0, 0.25, p.z - u_sitio[i].z);                                           // detrás de la figura: perfila su borde
     float filo = pow(max(1.0 - n.z, 0.0), 1.6) * smoothstep(0.0, 0.7, dot(n.xy, v.xy) / max(length(v.xy), 1e-3)) * fig;
+    if (u_mitad > 0.0) {
+      // El fondo está mucho más lejos de lo que cabe en el mapa: una lámpara junto a la persona casi no llega. Y sin figura, la forma es poco fiable.
+      luz = mix(mix(luz, 0.42, 0.7), luz, fig) * mix(1.0, mix(0.20, 0.34, tras), atras) * mix(1.0, 0.55, tras * (1.0 - fig));
+      luz = luz * (1.0 + 0.9 * tras) + brillo + 2.2 * tras * filo;
+    } else
     luz = luz * (1.0 + 1.4 * tras) + brillo + 2.6 * tras * filo;
     suma += u_color[i].rgb * u_color[i].a * luz * cae * mix(1.0, libre[i], u_dureza[i]) * alza;
   }
+  if (u_puntos.a > 0.0) suma += u_puntos.rgb * u_puntos.a * atras * smoothstep(1.5, 3.6, y / (e + 0.04)) * smoothstep(0.22, 0.7, y);      // lo que más brillaba al fondo pasa a ser una luz encendida
   // Las luces altas se comprimen en vez de quemarse, y pierden color como en una foto real.
-  vec3 t = x + suma; float Y = y * dot(t, LUMA), base = y * dot(x, LUMA), tope = Y < 0.42 ? Y : 0.42 + 0.58 * (1.0 - exp(-(Y - 0.42) / 0.58));
+  vec3 t = x + suma; float Y = y * dot(t, LUMA), base = y * dot(x, LUMA), noche = u_mitad > 0.0 ? u_hora.x * clamp(-log2(max(u_hora.y, 1e-3)) / 3.2, 0.0, 1.0) : 0.0;
+  float codo = mix(0.42, 0.20, noche), resto = mix(0.58, 0.20, noche), tope = Y < codo ? Y : codo + resto * (1.0 - exp(-(Y - codo) / resto));      // de noche nada llega a blanco: así el contorno no parece recortado
   tope = max(tope, min(Y, base)); t = mix(t, vec3(dot(t, LUMA)), 0.55 * smoothstep(0.35, 1.3, Y - base)) * (tope / max(Y, 1e-5));
-  sale = vec4(t, 1.0);
+  sale = vec4(u_mitad > 0.0 ? max(t - x, 0.0) : t, 1.0);
 }`;

@@ -3,6 +3,7 @@ import { AJUSTES, EFECTO_DE, EFECTOS, LENTES, VIDRIOS, conDistancia } from './mo
 import { ANCHO_REPITE, CENTRO_ARCO, MESA_CALEIDO, TALLA, dentroAnillo, esPrisma, largoArco, mesaDe, tallaCaleido } from './motor/prisma.js';
 import { deslizador, el, opciones } from './controles.js';
 import { analizarNiveles } from './igualar.js';
+import { AMBIENTES, alOtroLado } from './luces.js';
 
 const dpr = () => window.devicePixelRatio || 1, TAU = Math.PI * 2, rad = (g) => (g * Math.PI) / 180;
 const hoja = (c) => { const w = (c.width = Math.max(1, Math.round(c.clientWidth * dpr()))), h = (c.height = Math.max(1, Math.round(c.clientHeight * dpr()))); return [c.getContext('2d'), w, h]; };
@@ -52,14 +53,6 @@ function pintarPrisma(c, w, h, id) {
 
 const COLORES_LUZ = ['#ffffff', '#ffd9a0', '#ff9a40', '#ff4a3a', '#ff4fb0', '#7a5cff', '#3a7bff', '#35c9b4'];
 const LUZ = { x: 0.2, y: 0.2, z: 75, t: 50, f: 45, s: 50, c: '#ffd9a0' };
-const ESCENAS_LUZ = [
-  ['Retrato', { cuarto: { f: 64, c: '#ffffff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.22, y: 0.08, z: 84, t: 52, f: 58, s: 45, c: '#fff1dc' }] }],
-  ['Ventana', { cuarto: { f: 54, c: '#eef3ff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: -0.04, y: 0.3, z: 60, t: 66, f: 66, s: 65, c: '#fff1dc', barra: true, ang: 90, largo: 45 }] }],
-  ['Contraluz', { cuarto: { f: 74, c: '#ffffff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.82, y: 0.06, z: 14, t: 62, f: 62, s: 30, c: '#ffd9a0' }] }],
-  ['Atardecer', { cuarto: { f: 70, c: '#ffeedd' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 1.02, y: 0.3, z: 42, t: 72, f: 58, s: 55, c: '#ff9a40' }] }],
-  ['Neón', { cuarto: { f: 34, c: '#c3ccff' }, fondo: { f: 0, c: '#ffffff' }, luces: [{ x: 0.0, y: 0.35, z: 52, t: 48, f: 56, s: 40, c: '#ff4fb0' }, { x: 1.0, y: 0.35, z: 52, t: 48, f: 56, s: 40, c: '#3a7bff' }] }],
-  ['Fondo teñido', { cuarto: { f: 82, c: '#ffffff' }, fondo: { f: 40, c: '#ff4a3a' }, luces: [] }],
-];
 export const NOMBRE_EFECTO = {
   optica: (a) => `Lente ${LENTES[a.optica].nombre.toLowerCase()}`, vidrio: (a) => ({ acanalado: 'Vidrio acanalado', esmerilado: 'Vidrio esmerilado', cristal: 'Cristal tallado', reflejo: 'Reflejo de prisma', caleido: 'Caleidoscopio', fantasma: 'Doble fantasma', repite: 'Repetición en línea', anillo: 'Anillo de colores' })[a.vidrio], arcoiris: () => 'Arcoíris', chispas: () => 'Luces de cristal', reluz: () => 'Reiluminado',
   estrella: () => 'Estrella', niebla: () => 'Niebla', movimiento: () => 'Movimiento', resplandor: () => 'Sujeto que brilla', fuga: () => 'Fuga de luz', preexp: () => 'Preexpuesta', efecto: (a) => EFECTOS[a.efecto].nombre,
@@ -167,23 +160,29 @@ export function huecosEfectos(ctx) {
       let hojaLuz = 0; const q = () => ajustes().reluz, poner = (r) => mover('reluz', r), luz = (c) => poner({ ...q(), luces: q().luces.map((l, i) => (i === hojaLuz ? { ...l, ...c } : l)) }), parte = (k, c) => poner({ ...q(), [k]: { ...q()[k], ...c } });
       const ir = (i) => { hojaLuz = i; if (typeof i === 'number') ctx.luzViva = i; ver(ajustes()); ctx.pedir(); };
       const nueva = () => { const r = q() ?? { cuarto: { f: 80, c: '#ffffff' }, fondo: { f: 0, c: '#ff9a40' }, luces: [] }; if (r.luces.length >= 4) return; const l = { ...LUZ, x: r.luces.length % 2 ? 0.8 : 0.2, c: COLORES_LUZ[[1, 6, 4, 0][r.luces.length]] }; hojaLuz = ctx.luzViva = r.luces.length; aplicar({ reluz: { ...r, luces: [...r.luces, l] } }); };
-      const listas = el('div', { className: 'fila' }, ...ESCENAS_LUZ.map(([n, r]) => boton(n, () => { hojaLuz = r.luces.length ? 0 : 'fondo'; ctx.luzViva = 0; aplicar({ reluz: structuredClone(r) }); })));
+      const modos = [], elegirModo = async ({ nombre, r }) => {
+        const pon = () => ({ ...ctx.colocarLuces(r), modo: nombre }); let v = pon(); hojaLuz = r.luces.length ? 0 : 'fondo'; ctx.luzViva = 0; aplicar({ reluz: v });
+        if (r.luces.length && (await ctx.esperarFigura()) && ajustes().reluz === v) { mover('reluz', (v = pon())); soltar(); }      // ya se sabe dónde está la cara
+      };
+      const listas = el('div', { className: 'modos-luz' }, ...AMBIENTES.flatMap(([g, l]) => [el('h4', { textContent: g }), el('div', { className: 'fichas' }, ...l.map((m) => { const b = el('button', { type: 'button', className: 'opcion', textContent: m.nombre, title: m.nota, onclick: () => elegirModo(m) }); modos.push([m.nombre, b]); return b; }))]));
+      const lado = boton('Cambiar de lado', () => aplicar({ reluz: alOtroLado(q()) }));
       const pestanas = el('div', { className: 'fichas' }), cuerpo = el('div', { className: 'hueco' }), quitar = boton('Quitar todas las luces', () => aplicar({ reluz: null })), nota = el('p', { className: 'nota' });
       const d = (id, nombre, clave, extra, f = luz) => deslizador({ id: `luz-${id}`, nombre, min: 0, max: 100, inicial: LUZ[clave] ?? 0, ...extra }, (v) => f({ [clave]: v }), soltar);
       const paleta = (f) => { const libre = el('input', { type: 'color', oninput: () => f({ c: libre.value }), onchange: soltar }); libre.setAttribute('aria-label', 'Otro color de luz'); const b = COLORES_LUZ.map((k) => { const x = el('button', { type: 'button', style: `background:${k}`, onclick: () => { f({ c: k }); soltar(); } }); x.setAttribute('aria-label', `Luz ${k}`); return x; }); return { caja: el('div', { className: 'colores' }, ...b, libre), poner: (v) => { libre.value = v; b.forEach((x, i) => x.setAttribute('aria-pressed', COLORES_LUZ[i] === v)); } }; };
-      const L = { f: d('f', 'Fuerza', 'f'), c: paleta(luz), t: d('t', 'Alcance', 't', { ayuda: 'Lo lejos que llega y lo suave que cae' }), z: d('z', 'Profundidad', 'z', { ayuda: '0: detrás de la persona, perfila su borde. 100: delante, la ilumina de frente' }), s: d('s', 'Sombras', 's', { ayuda: 'Lo que oscurecen las sombras que proyecta esta luz' }) };
+      const L = { f: d('f', 'Fuerza', 'f'), c: paleta(luz), t: d('t', 'Alcance', 't', { ayuda: 'Lo lejos que llega y lo suave que cae' }), z: d('z', 'Profundidad', 'z', { ayuda: '0: detrás de la persona, perfila su borde. 100: delante, la ilumina de frente' }), s: d('s', 'Sombras', 's', { ayuda: 'Lo que oscurecen las sombras que proyecta esta luz' }), v: d('v', 'Resplandor', 'v', { ayuda: 'La luz que se queda en el aire alrededor de la lámpara' }) };
       const barra = el('input', { type: 'checkbox', onchange: () => { luz({ barra: barra.checked }); soltar(); } }), ang = d('ang', 'Dirección', 'ang', { min: -90, max: 90 }), largo = d('largo', 'Largo', 'largo', { min: 5, inicial: 40 }), off = el('input', { type: 'checkbox', onchange: () => { luz({ apagada: !off.checked }); soltar(); } });
-      const pLuz = el('div', {}, el('label', { className: 'casilla' }, off, 'Encendida'), L.f.caja, L.c.caja, L.z.caja, L.t.caja, L.s.caja, el('label', { className: 'casilla' }, barra, 'Tubo de luz'), ang.caja, largo.caja, boton('Quitar esta luz', () => { const l = q().luces.filter((_, i) => i !== hojaLuz); hojaLuz = ctx.luzViva = 0; if (!l.length) hojaLuz = 'cuarto'; aplicar({ reluz: { ...q(), luces: l } }); }));
-      const cf = d('cf', 'Luz de la foto', 'f', { inicial: 100, max: 150 }, (c) => parte('cuarto', c)), cc = paleta((c) => parte('cuarto', c)), pCuarto = el('div', {}, el('p', { className: 'nota', textContent: 'La luz que ya había: bájala o tíñela.' }), cf.caja, cc.caja);
+      const pLuz = el('div', {}, el('label', { className: 'casilla' }, off, 'Encendida'), L.f.caja, L.c.caja, L.z.caja, L.t.caja, L.s.caja, L.v.caja, el('label', { className: 'casilla' }, barra, 'Tubo de luz'), ang.caja, largo.caja, boton('Quitar esta luz', () => { const l = q().luces.filter((_, i) => i !== hojaLuz); hojaLuz = ctx.luzViva = 0; if (!l.length) hojaLuz = 'cuarto'; aplicar({ reluz: { ...q(), luces: l } }); }));
+      const cf = d('cf', 'Luz de la foto', 'f', { inicial: 100, max: 150 }, (c) => parte('cuarto', c)), cc = paleta((c) => parte('cuarto', c)), af = d('af', 'Cantidad', 'f', { inicial: 100, ayuda: 'Cuánto cambia la hora de la foto. A 0 queda como era y solo actúan las luces' }, (c) => parte('am', c)), ap = d('ap', 'Luces al fondo', 'p', { inicial: 0, ayuda: 'Da vida a las ventanas, farolas y brillos del fondo' }, (c) => parte('am', c)), pCuarto = el('div', {}, el('p', { className: 'nota', textContent: 'La luz que ya había: bájala o tíñela.' }), af.caja, cf.caja, ap.caja, cc.caja);
       const ff = d('ff', 'Luz del fondo', 'f', { inicial: 0 }, (c) => parte('fondo', c)), fc = paleta((c) => parte('fondo', c)), pFondo = el('div', {}, el('p', { className: 'nota', textContent: 'Ilumina solo lo que hay detrás del sujeto.' }), ff.caja, fc.caja);
-      cuerpo.append(pLuz, pCuarto, pFondo); caja.append(nota, listas, pestanas, cuerpo, quitar);
+      cuerpo.append(pLuz, pCuarto, pFondo); caja.append(nota, listas, pestanas, cuerpo, lado, quitar);
       function ver(a) {
-        const r = a.reluz; nota.hidden = !!r; nota.textContent = 'Elige una luz de partida o añade la tuya. Después, arrástrala sobre la foto.'; quitar.hidden = cuerpo.hidden = !r;
+        const r = a.reluz; nota.hidden = !!r; nota.textContent = 'Elige una luz de partida o añade la tuya. Después, arrástrala sobre la foto.'; quitar.hidden = cuerpo.hidden = !r; lado.hidden = !r?.luces.length; for (const [n, b] of modos) b.setAttribute('aria-pressed', r?.modo === n);
         if (r && typeof hojaLuz === 'number' && !r.luces[hojaLuz]) hojaLuz = r.luces.length ? 0 : 'cuarto';
         const f = (t, i) => { const b = el('button', { type: 'button', className: 'opcion', textContent: t, onclick: () => ir(i) }); b.setAttribute('aria-checked', hojaLuz === i); b.setAttribute('role', 'radio'); return b; };
         const mas = boton('+ Luz', nueva); mas.disabled = r?.luces.length >= 4; pestanas.replaceChildren(...(r ? [...r.luces.map((_, i) => f(`Luz ${i + 1}`, i)), f('Ambiente', 'cuarto'), f('Fondo', 'fondo')] : []), mas); if (!r) return;
         const l = r.luces[hojaLuz]; pLuz.hidden = !l; pCuarto.hidden = hojaLuz !== 'cuarto'; pFondo.hidden = hojaLuz !== 'fondo';
-        if (l) { for (const k of ['f', 'c', 't', 'z', 's']) L[k].poner(l[k] ?? LUZ[k]); off.checked = !l.apagada; barra.checked = !!l.barra; ang.poner(l.ang ?? 0); largo.poner(l.largo ?? 40); ang.caja.hidden = largo.caja.hidden = !l.barra; }
+        if (l) { for (const k of ['f', 'c', 't', 'z', 's']) L[k].poner(l[k] ?? LUZ[k]); L.v.poner(l.v ?? 0); L.v.caja.hidden = !r.am; off.checked = !l.apagada; barra.checked = !!l.barra; ang.poner(l.ang ?? 0); largo.poner(l.largo ?? 40); ang.caja.hidden = largo.caja.hidden = !l.barra; }
+        af.caja.hidden = ap.caja.hidden = !r.am; af.poner(r.am?.f ?? 100); ap.poner(r.am?.p ?? 0);
         cf.poner(r.cuarto?.f ?? 100); cc.poner(r.cuarto?.c ?? '#ffffff'); ff.poner(r.fondo?.f ?? 0); fc.poner(r.fondo?.c ?? '#ffffff');
       }
       ctx.elegirLuz = ir; return ver;
@@ -285,7 +284,7 @@ export function asasDe(a, sub, m, { luzElegida = 0, aFotoDe, aArchivoDe }) {
     l.push(a.tipoArco === 'destellos' ? { circulo: [X, Y, L] } : { linea: [X, Y, x1, y1] }, { x: x1, y: y1, tipo: 'giro', mueve: (x, y) => ({ giroArco: giroEn(X, Y)(x, y), largoArco: Math.round(lim((Math.hypot(x - X, y - Y) / menor - largoArco(0)) / (largoArco(1) - largoArco(0)), 0, 100)) }) }, { x: X, y: Y, tipo: 'rombo', mueve: (x, y) => ({ centroArco: uv(x, y) }), vuelve: { centroArco: null, giroArco: -25 } });
   }
   if (sub === 'luz' && a.reluz) a.reluz.luces.forEach((q, i) => {
-    const [x, y] = aFotoDe(q.x, q.y); l.push({ x, y, tipo: 'luz', color: q.c, n: i + 1, viva: i === luzElegida, apagada: q.apagada, barra: q.barra && [q.ang ?? 0, ((q.largo ?? 40) / 100) * 0.6], luz: i, mueve: (X, Y) => { const [u, v] = aArchivoDe(X, Y); return { reluz: { ...a.reluz, luces: a.reluz.luces.map((z, k) => (k === i ? { ...z, x: +lim(u, -0.25, 1.25).toFixed(4), y: +lim(v, -0.25, 1.25).toFixed(4) } : z)) } }; } });
+    const [x, y] = aFotoDe(q.x, q.y); l.push({ x, y, tipo: 'luz', color: q.c, n: i + 1, viva: i === luzElegida, apagada: q.apagada, barra: q.barra && [(q.ang ?? 0) + (a.giro ?? 0) * 90, ((q.largo ?? 40) / 100) * 0.6], luz: i, mueve: (X, Y) => { const [u, v] = aArchivoDe(X, Y); return { reluz: { ...a.reluz, luces: a.reluz.luces.map((z, k) => (k === i ? { ...z, x: +lim(u, -0.25, 1.25).toFixed(4), y: +lim(v, -0.25, 1.25).toFixed(4) } : z)) } }; } });
   });
   return l;
 }
