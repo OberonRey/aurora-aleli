@@ -10,7 +10,7 @@ foreach ($n in @('Aurora Aleli.exe', 'Licencias') + $(if ($Solo -ne 'ligero') { 
 New-Item -ItemType Directory -Force $Salida | Out-Null
 $inno = Join-Path $PSScriptRoot 'herramientas\inno\ISCC.exe'; $guion = Join-Path $PSScriptRoot 'instalador\aurora.iss'
 foreach ($t in @('completo', 'ligero') | Where-Object { -not $Solo -or $_ -eq $Solo }) {
-    $extra = if ($t -eq 'ligero') { @('/DLigera') } else { @() }
+    [string[]]$extra = if ($t -eq 'ligero') { @('/DLigera') } else { @() }
     & $inno /Q "/DVersion=$version" "/DOrigen=$Origen" "/DSalida=$Salida" @extra $guion
     if ($LASTEXITCODE) { throw "No se pudo crear el instalador $t." }
     Get-Item (Join-Path $Salida "Aurora-Aleli-$version-instalador$(if ($t -eq 'ligero') { '-ligero' }).exe") | ForEach-Object { '{0} ({1:N0} MB)' -f $_.Name, ($_.Length / 1MB) }
